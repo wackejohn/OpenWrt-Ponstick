@@ -17,12 +17,12 @@ msgstr ""
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/uboot.js
 #, python-format
 msgid "\"%s\" appears twice on the kernel command line"
-msgstr "“%s”在内核命令行中出现了两次"
+msgstr "＂%s＂在内核命令行中出现了两次"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
 #, python-format
 msgid "\"%s\" appears twice. List each item only once."
-msgstr "“%s”出现了两次。每项只列一次。"
+msgstr "＂%s＂出现了两次。每项只列一次。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
 #, python-format
@@ -31,24 +31,24 @@ msgid ""
 "example 257.3=340). Use the cell's format and write spaces in text as "
 "\"\\x20\". Set \"What the OLT sees\" values on the unit itself."
 msgstr ""
-"“%s”对此配置文件无效。每个值按 单元=值 的格式输入（例如 257.3=340）。使用该单"
-"元的格式，文本中的空格写成“\\x20”。“OLT 看到的内容”中的值在本机上设置。"
+"＂%s＂对此配置文件无效。每个值按 单元=值 的格式输入（例如 257.3=340）。使用该单"
+"元的格式，文本中的空格写成＂\\x20＂。＂OLT 看到的内容＂中的值在本机上设置。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
 #, python-format
 msgid ""
 "\"%s\" is not a policy item. Each is written NAME=WORD, with one of that "
 "row's words."
-msgstr "“%s”不是策略项。每项写作 NAME=WORD，WORD 取该行的可选词之一。"
+msgstr "＂%s＂不是策略项。每项写作 NAME=WORD，WORD 取该行的可选词之一。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
 #, python-format
 msgid "\"%s\" is not a row of this list. Rows are written %s."
-msgstr "\"%s\" 不是此列表的有效行。行的写法为 %s。"
+msgstr "＂%s＂ 不是此列表的有效行。行的写法为 %s。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/uboot.js
 msgid "\"Boots next\" must be image 0 or image 1"
-msgstr "“下次启动”必须是镜像 0 或镜像 1"
+msgstr "＂下次启动＂必须是镜像 0 或镜像 1"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_qos.js
 msgid ""
@@ -56,8 +56,8 @@ msgid ""
 "packet engine, the hardware that forwards the traffic. \"Not in the chip\": "
 "it was provisioned but is not configured."
 msgstr ""
-"“芯片中有”：OLT 通过 OMCI 下发的配置已在包处理引擎（转发流量的硬件）中配置。"
-"“芯片中没有”：已下发，但未配置。"
+"＂芯片中有＂：OLT 通过 OMCI 下发的配置已在包处理引擎（转发流量的硬件）中配置。"
+"＂芯片中没有＂：已下发，但未配置。"
 
 #: package/luci-app-gpon/msgids/gpon_keytext.js
 msgid ""
@@ -66,18 +66,18 @@ msgid ""
 "the fibre is down, as in the original firmware. Many routers then disable "
 "the port. Applied immediately on Save & Apply."
 msgstr ""
-"“开”（默认）即使没有光纤也向路由器报告有信号，使 LAN 链路和此页面保持可访问。"
-"“关”在光纤断开时报告信号丢失，与原版固件相同，许多路由器随后会关闭端口。点击"
-"“保存并应用”后立即生效。"
+"＂开＂（默认）即使没有光纤也向路由器报告有信号，使 LAN 链路和此页面保持可访问。"
+"＂关＂在光纤断开时报告信号丢失，与原版固件相同，许多路由器随后会关闭端口。点击"
+"＂保存并应用＂后立即生效。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
 #, python-format
 msgid "\"Reboot Once\" is set: the module reboots in %d s."
-msgstr "已设置“单次重启”：模块将在 %d 秒后重启。"
+msgstr "已设置＂单次重启＂：模块将在 %d 秒后重启。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
 msgid "\"\\0\" is allowed only as padding at the end."
-msgstr "“\\0”只能作为末尾的填充。"
+msgstr "＂\\0＂只能作为末尾的填充。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
 #, python-format
@@ -170,7 +170,7 @@ msgstr "%d 个 64 KiB 块 · 副本有效：%s · 模块从%s启动"
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
 #, python-format
 msgid "%d by \"Reboot When Not Registered\""
-msgstr "%d 次（由“未注册时重启”执行）"
+msgstr "%d 次（由＂未注册时重启＂执行）"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
 #, python-format
@@ -1077,7 +1077,7 @@ msgstr[0] "%s：已拒绝 — %d 次设置请求。"
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
 #, python-format
 msgid "%s: the OLT read \"%s\", and the module presents \"%s\"."
-msgstr "%s：OLT 读取到的是“%s”，而模块呈现的是“%s”。"
+msgstr "%s：OLT 读取到的是＂%s＂，而模块呈现的是＂%s＂。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
 #, python-format
@@ -1248,7 +1248,7 @@ msgstr "（%d 秒前读取）"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
 msgid "(set on ONU Configuration)"
-msgstr "（在“ONU 配置”中设置）"
+msgstr "（在＂ONU 配置＂中设置）"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
 msgid "(the OLT's set-up of this line overrides the device's own)"
@@ -1383,7 +1383,7 @@ msgid ""
 "holds from the flash itself."
 msgstr ""
 "16 MiB SPI NOR 闪存（%s）：引导程序、其设置以及两个固件映像——一个在运行，另一"
-"个待命。“检查”会直接从闪存读取映像内容。"
+"个待命。＂检查＂会直接从闪存读取映像内容。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js
 msgid ""
@@ -1392,7 +1392,7 @@ msgid ""
 "the flash itself."
 msgstr ""
 "16 MiB SPI NOR 闪存：引导程序、它的设置和两个固件镜像，一个在运行，另一个备"
-"用。“查看”直接从闪存读取镜像内容。"
+"用。＂查看＂直接从闪存读取镜像内容。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/profile.js
 msgid "1: processing error"
@@ -1517,7 +1517,7 @@ msgstr "无法应用在本模块上设置的 VLAN"
 msgid ""
 "A backslash must start \"\\0\" or \"\\xHH\"; write a backslash itself as "
 "\"\\x5c\"."
-msgstr "反斜杠只能用于“\\0”或“\\xHH”；反斜杠本身请写成“\\x5c”。"
+msgstr "反斜杠只能用于＂\\0＂或＂\\xHH＂；反斜杠本身请写成＂\\x5c＂。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js
 msgid ""
@@ -1530,7 +1530,7 @@ msgid ""
 "A calibration already exists in U-Boot. To replace it, enable \"Force "
 "Overwrite\" and paste the new data."
 msgstr ""
-"uboot_env 中已有校准信息。要替换的话，先勾选“强制覆盖”，再粘贴新的数据。"
+"uboot_env 中已有校准信息。要替换的话，先勾选＂强制覆盖＂，再粘贴新的数据。"
 
 #: package/luci-app-gpon/msgids/gpon_keytext.js
 msgid "A cardholder or circuit pack of any plug-in type is accepted."
@@ -1575,7 +1575,7 @@ msgstr "本模块的自定义配置文件"
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_models.js
 msgid ""
 "A custom profile of this module: its values are set on the ONT Profile page."
-msgstr "本模块的自定义配置文件：其中的值在“ONT 配置文件”页面设置。"
+msgstr "本模块的自定义配置文件：其中的值在＂ONT 配置文件＂页面设置。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/profile.js
 msgid ""
@@ -1838,7 +1838,7 @@ msgid ""
 "model\" means the model has no recorded value. The module sends the value "
 "for the model family or its own value."
 msgstr ""
-"“本机的值”只属于此模块。“此型号的值未知”表示该型号没有记录值，模块发送型号系"
+"＂本机的值＂只属于此模块。＂此型号的值未知＂表示该型号没有记录值，模块发送型号系"
 "列的值或自己的值。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/profile.js
@@ -1937,7 +1937,7 @@ msgstr "新增（%d）"
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_profile_doc.js
 msgid ""
 "Added to the list on the right. Select Undo there to reverse the change."
-msgstr "已添加到右侧列表。在那里选择“撤销”即可撤回此更改。"
+msgstr "已添加到右侧列表。在那里选择＂撤销＂即可撤回此更改。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/logger.js
@@ -1969,7 +1969,7 @@ msgstr ""
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_profile_doc.js
 msgid "Adds every value of this kind to this profile; Undo takes each back"
-msgstr "将此类的每个值加入此配置文件；“撤销”可逐个取回"
+msgstr "将此类的每个值加入此配置文件；＂撤销＂可逐个取回"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/uboot.js
 msgid ""
@@ -1979,15 +1979,15 @@ msgstr "将带有 LCT 地址（ONU 配置）的 ip=… 添加到此镜像的内�
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_profile_doc.js
 msgid "Adds it to this profile; Undo takes it back"
-msgstr "添加到此配置文件；“撤销”可将其取回"
+msgstr "添加到此配置文件；＂撤销＂可将其取回"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_profile_doc.js
 msgid "Adds them all to this profile; Undo takes each back"
-msgstr "全部加入此配置文件；“撤销”可逐个取回"
+msgstr "全部加入此配置文件；＂撤销＂可逐个取回"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/profile.js
 msgid "Adds this answer to the profile; Undo is in the list of changes"
-msgstr "将此应答加入配置文件；“撤销”在更改列表中"
+msgstr "将此应答加入配置文件；＂撤销＂在更改列表中"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js
 msgid "Advanced"
@@ -2118,7 +2118,7 @@ msgstr "所有曲线均已隐藏。点击上方的名称即可显示。"
 msgid ""
 "All values set here have been cleared from the page. Select Save & Apply to "
 "make the changes take effect."
-msgstr "此处设置的所有值已从页面清除。请选择“保存并应用”使更改生效。"
+msgstr "此处设置的所有值已从页面清除。请选择＂保存并应用＂使更改生效。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
 msgid ""
@@ -2204,7 +2204,7 @@ msgid ""
 "attempt."
 msgstr ""
 "日志服务启动后或无光 5 分钟后，首次收到光时开始一次尝试。同一次尝试中短暂失"
-"去 O5 计为“O5 丢失”。"
+"去 O5 计为＂O5 丢失＂。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js
 msgid "An earlier write that did not finish has to be completed first."
@@ -2380,11 +2380,11 @@ msgid ""
 "signal, the module reboots every few minutes. Applied immediately on Save & "
 "Apply."
 msgstr ""
-"启用 ONU 驱动的“stuck in O1”看门狗，只有已校准的模块才能启用。有光但无法与 "
-"OLT 下行信号同步、在 O1（初始）状态停留约 2 分钟后触发。模块记录“Reboot "
-"forced due GTC stuck in O1”并正常重启。无光时或注册、运行期间（O2-O5）不会触"
+"启用 ONU 驱动的＂stuck in O1＂看门狗，只有已校准的模块才能启用。有光但无法与 "
+"OLT 下行信号同步、在 O1（初始）状态停留约 2 分钟后触发。模块记录＂Reboot "
+"forced due GTC stuck in O1＂并正常重启。无光时或注册、运行期间（O2-O5）不会触"
 "发。默认关闭。如果原因持续存在，例如光信号劣化或不兼容，模块会每隔几分钟重启"
-"一次。点击“保存并应用”后立即生效。"
+"一次。点击＂保存并应用＂后立即生效。"
 
 #: package/luci-app-gpon/msgids/gpon_keytext.js
 msgid "As for an unknown class"
@@ -2454,7 +2454,7 @@ msgstr "助手：%s（%s）"
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
 #, python-format
 msgid "At most %d bytes (trailing \"\\0\" padding does not count)."
-msgstr "最多 %d 字节（末尾的“\\0”填充不计）。"
+msgstr "最多 %d 字节（末尾的＂\\0＂填充不计）。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
 #, python-format
@@ -2526,7 +2526,7 @@ msgstr "自动（推荐）"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js
 msgid "Automatic Maintenance"
-msgstr "自动维护"
+msgstr "自动维护设置"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/status/include/15_gpon.js
@@ -2540,7 +2540,7 @@ msgid ""
 "refuses the module with the automatic choice. A model whose IDs differ from "
 "the ones on this tab may itself be refused."
 msgstr ""
-"“自动”根据 Vendor ID 和 Equipment ID 选择型号，模块按该型号的方式应答 OLT。仅"
+"＂自动＂根据 Vendor ID 和 Equipment ID 选择型号，模块按该型号的方式应答 OLT。仅"
 "当 OLT 在自动选择下拒绝模块时才选择其他型号。如果所选型号的 ID 与此选项卡上的"
 "不同，它本身也可能被拒绝。"
 
@@ -2550,7 +2550,7 @@ msgid ""
 "the link holds. A fixed speed ends that search and is also the speed the "
 "module shows the router in its EEPROM."
 msgstr ""
-"“自动”跟随路由器：模块轮流尝试 2.5 Gbit/s 和 1 Gbit/s，直到链路保持稳定。固定"
+"＂自动＂跟随路由器：模块轮流尝试 2.5 Gbit/s 和 1 Gbit/s，直到链路保持稳定。固定"
 "速率会结束这一搜索，也是模块在其 EEPROM 中向路由器显示的速率。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_models.js
@@ -2571,7 +2571,7 @@ msgid ""
 "change is a trial: if you do not keep it, because the module cannot be "
 "reached any more, it goes back by itself."
 msgstr ""
-"“自动”适合几乎所有路由器。仅当链路无法保持或稳定在错误的速率时才选择速率。路"
+"＂自动＂适合几乎所有路由器。仅当链路无法保持或稳定在错误的速率时才选择速率。路"
 "由器必须运行相同的速率。从模块获取速率的路由器在启动时读取它：更改后请重启路"
 "由器，或在路由器的端口上设置速率。此更改为试用：如果因模块无法再访问而未保"
 "留，它会自动恢复。"
@@ -2588,12 +2588,12 @@ msgid ""
 "would fill the module's memory too and hold the router back. Choose Off if "
 "the router's link becomes unstable."
 msgstr ""
-"“自动”在与路由器的链路以 2.5 Gbit/s 运行时启用该功能。只有当路由器在模块所在"
+"＂自动＂在与路由器的链路以 2.5 Gbit/s 运行时启用该功能。只有当路由器在模块所在"
 "端口上接受 PAUSE 帧（流量控制）时才有效。链路进行协商时模块会请求这一点，提供"
 "该功能的路由器会自行开启。如果路由器拒绝，或者链路未进行协商且路由器忽略这些"
 "帧，则必须在路由器上开启 PAUSE 接收。在 1 Gbit/s 链路上，只有当线路下载速率不"
-"超过 1 Gbit/s 时才选择“开”：更快的下载也会填满模块的内存，并让路由器暂缓发"
-"送。如果路由器的链路变得不稳定，请选择“关”。"
+"超过 1 Gbit/s 时才选择＂开＂：更快的下载也会填满模块的内存，并让路由器暂缓发"
+"送。如果路由器的链路变得不稳定，请选择＂关＂。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js
 msgid "Available"
@@ -2940,7 +2940,7 @@ msgstr "更改此业务到达路由器的方式：%s"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_profile_doc.js
 msgid "Change it below, under \"Everything else\"."
-msgstr "请在下方“其他全部”中更改。"
+msgstr "请在下方＂其他全部＂中更改。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/about.js
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
@@ -2949,11 +2949,11 @@ msgstr "在 GPON → ONU 配置中切换 ›"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js
 msgid "Change it on Network › Interfaces › Devices"
-msgstr "在“网络 › 接口 › 设备”中更改"
+msgstr "在＂网络 › 接口 › 设备＂中更改"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js
 msgid "Change it on the Connection page"
-msgstr "在“连接状态”页面中更改"
+msgstr "在＂连接状态＂页面中更改"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
 msgid "Change it: Last-resort settings ›"
@@ -2961,7 +2961,7 @@ msgstr "更改：应急设置 ›"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/profile.js
 msgid "Change on ONU Configuration › What the OLT sees"
-msgstr "在“ONU 配置 › OLT 看到的内容”中更改"
+msgstr "在＂ONU 配置 › OLT 看到的内容＂中更改"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/logger.js
 msgid "Change on trial"
@@ -2982,7 +2982,7 @@ msgstr ""
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/profile.js
 msgid "Change the model on ONU Configuration ›"
-msgstr "在“ONU 配置”中更改型号 ›"
+msgstr "在＂ONU 配置＂中更改型号 ›"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
 msgid "Change the slot sizes?"
@@ -3277,11 +3277,11 @@ msgstr ""
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/uboot.js
 msgid "Chosen on the Flash page, with the images themselves."
-msgstr "在“闪存”页面上选择，与镜像本身在一起。"
+msgstr "在＂闪存＂页面上选择，与镜像本身在一起。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
 msgid "Chosen on the ONU Configuration page."
-msgstr "在“ONU 配置”页面中选择。"
+msgstr "在＂ONU 配置＂页面中选择。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/profile.js
 msgid "Chosen on this module."
@@ -3466,7 +3466,7 @@ msgid ""
 "The monitor resets the stored count to 0 when the ONU reaches O5. Other "
 "reboots and restarts are excluded."
 msgstr ""
-"截至本次启动，“未注册时重启”连续触发的重启次数。该选项位于“自动维护”标签页，"
+"截至本次启动，＂未注册时重启＂连续触发的重启次数。该选项位于＂自动维护＂标签页，"
 "默认关闭。ONU 进入 O5 时，monitor 会把保存的计数清零。其他重启不计入。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/mib.js
@@ -3983,7 +3983,7 @@ msgstr ""
 msgid ""
 "Download the report from the PON Logger page and send it so support for this "
 "entity can be added."
-msgstr "请在“PON 日志”页面下载报告并发送，以便添加对此实体的支持。"
+msgstr "请在＂PON 日志＂页面下载报告并发送，以便添加对此实体的支持。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_chart.js
 msgid "Download the shown data as CSV"
@@ -4087,7 +4087,7 @@ msgid ""
 "Downstream: only this module's own traffic and the shared TV are counted. "
 "\"Measure the whole fibre\" in ONU Configuration counts the rest."
 msgstr ""
-"下行：仅统计此模块自身的流量和共享电视。“ONU 配置”中的“测量整条光纤”会统计其"
+"下行：仅统计此模块自身的流量和共享电视。＂ONU 配置＂中的＂测量整条光纤＂会统计其"
 "余部分。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_widgets.js
@@ -4196,7 +4196,7 @@ msgstr ""
 "每份报告以 README.md 开头，这是写给人和 AI 助手的说明，其后是 INDEX.txt，汇总"
 "运行情况和光纤时间线。需要帮助时，把下载的文件交给 AI 助手，或附在论坛帖子"
 "中，并说明问题、你做了什么以及何时做的、运营商、连接类型和路由器。分享前请查"
-"看 INDEX.txt 中的个人数据一行：只有在关闭“包含个人数据”时生成的报告才可公开发"
+"看 INDEX.txt 中的个人数据一行：只有在关闭＂包含个人数据＂时生成的报告才可公开发"
 "布。其他报告，或由旧版固件生成的报告，只可私下分享。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/logger.js
@@ -4215,7 +4215,7 @@ msgstr ""
 msgid ""
 "Each time, the OLT restarted the set-up immediately after requesting \"%s\" "
 "(OMCI entity %d)."
-msgstr "每次 OLT 在请求“%s”（OMCI 实体 %d）后都立即重新开始配置。"
+msgstr "每次 OLT 在请求＂%s＂（OMCI 实体 %d）后都立即重新开始配置。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
 #, python-format
@@ -4286,11 +4286,11 @@ msgstr "留空 = 8000000，即原版固件的值（约每秒 1,000 帧）。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
 msgid "Empty, \"factory\", or a number from 0 to 255 (or 0x00 to 0xff)."
-msgstr "留空、“factory”，或 0 到 255 之间的数字（也可写作 0x00 到 0xff）。"
+msgstr "留空、＂factory＂，或 0 到 255 之间的数字（也可写作 0x00 到 0xff）。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
 msgid "Empty, \"factory\", or a number from 1 to 255 (units of 100 Mbit/s)."
-msgstr "留空、\"factory\"，或 1 到 255 之间的数字（单位为 100 Mbit/s）。"
+msgstr "留空、＂factory＂，或 1 到 255 之间的数字（单位为 100 Mbit/s）。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
 msgid "Emulated"
@@ -4310,7 +4310,7 @@ msgstr ""
 "或用于记录网络。模块每 30 秒通过 LLDP（IEEE 802.1AB）和 MNDP（MikroTik 邻居发"
 "现）通告其主机名、型号、固件版本以及管理接口的地址和 MAC。不会发送光纤链路、"
 "运营商或 GPON 凭据的任何信息，也不会向光纤方向发送任何内容。默认关闭，不发送"
-"通告。点击“保存并应用”后立即生效。"
+"通告。点击＂保存并应用＂后立即生效。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_metrics.js
 msgid "Encrypted data ports"
@@ -4326,11 +4326,11 @@ msgstr "引擎丢弃"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
 msgid "Enter a VLAN ID from 0 to 4094, \"u\", or \"x\"."
-msgstr "请输入 0 到 4094 之间的 VLAN ID、“u”或“x”。"
+msgstr "请输入 0 到 4094 之间的 VLAN ID、＂u＂或＂x＂。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
 msgid "Enter a VLAN ID from 0 to 4094, or \"u\"."
-msgstr "请输入 0 到 4094 之间的 VLAN ID，或“u”。"
+msgstr "请输入 0 到 4094 之间的 VLAN ID，或＂u＂。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
 msgid "Enter a VLAN ID from 1 to 4094."
@@ -4389,7 +4389,7 @@ msgid ""
 msgstr ""
 "输入运营商 ONT 标签上的型号名称，例如 HG8245H（最多 20 个字符）。OLT 会读取此"
 "名称，有些 OLT 只服务自家的型号。识别出的型号也决定模块如何应答。关闭此项则发"
-"送型号的值。无法键入的字节用“\\xHH”表示，末尾填充用“\\0”。"
+"送型号的值。无法键入的字节用＂\\xHH＂表示，末尾填充用＂\\0＂。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
 msgid "Enter the password"
@@ -4427,16 +4427,16 @@ msgid ""
 "router port. Do not combine it with a PVID. Untagged frames from the router "
 "pass unchanged unless a PVID or a u:V.R pair is set."
 msgstr ""
-"输入最多 16 组以逗号分隔的“路由器:运营商”VLAN 对。VLAN 取 0-4094，“u”表示 "
-"untag，“@0-7”表示优先级，“@8”表示沿用路由器的优先级，“x:V”表示不把运营商 "
+"输入最多 16 组以逗号分隔的＂路由器:运营商＂VLAN 对。VLAN 取 0-4094，＂u＂表示 "
+"untag，＂@0-7＂表示优先级，＂@8＂表示沿用路由器的优先级，＂x:V＂表示不把运营商 "
 "VLAN V 送给路由器。例如 2:41,3:43,4:u,5:44@5,x:46 表示路由器 VLAN 2 对应运营"
 "商 VLAN 41，3 对应 43，4 对应 untag，5 对应 44 并使用 802.1p 优先级 5；运营"
-"商 VLAN 46 不送往路由器。使用“S.V:V”（例如 200.41:41）时，路由器收发双层标签"
+"商 VLAN 46 不送往路由器。使用＂S.V:V＂（例如 200.41:41）时，路由器收发双层标签"
 "帧，运营商 VLAN V 在 VLAN S 内（TPID 0x8100），模块朝运营商方向去掉 VLAN S。"
-"如果运营商要求 VLAN R 在 VLAN V 内，而路由器无法打双层标签，请使用“R:V.R”（例"
+"如果运营商要求 VLAN R 在 VLAN V 内，而路由器无法打双层标签，请使用＂R:V.R＂（例"
 "如 100:1001.100）：路由器只收发 VLAN R，模块朝运营商方向添加外层 VLAN V"
 "（TPID 0x8100），朝路由器方向去掉。能自己打双层标签的路由器不需要这样的对。路"
-"由器端口为 untag 时使用“u:V.R”（例如 u:1001.100）：模块朝运营商方向添加 VLAN "
+"由器端口为 untag 时使用＂u:V.R＂（例如 u:1001.100）：模块朝运营商方向添加 VLAN "
 "V，内含 VLAN R（TPID 0x8100，优先级 0），朝路由器方向去掉两层。每个路由器端口"
 "只能用一组这样的对，且不要与 PVID 同时使用。除非设置了 PVID 或 u:V.R 对，来自"
 "路由器的 untag 帧原样通过。"
@@ -4567,7 +4567,7 @@ msgid ""
 "and address values are masked."
 msgstr ""
 "日志服务每 5 秒记录光纤状态、光功率、告警和新的日志行。每分钟还记录计数器、设"
-"置、驱动表和 OLT 的 OMCI 消息。未开启“包含个人数据”时，每条消息保留其类型和所"
+"置、驱动表和 OLT 的 OMCI 消息。未开启＂包含个人数据＂时，每条消息保留其类型和所"
 "携带的业务设置，其中的身份和地址值会被遮蔽。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_flash.js
@@ -5024,8 +5024,8 @@ msgid ""
 "storing\" reports success and stores nothing. When this is not set, the "
 "module follows the rule of the operator's ONT model above."
 msgstr ""
-"对于模块无法执行的 OLT 请求，“接受并保存”报告成功并保存该请求，“连接状态”页面"
-"会列出它。“拒绝”报告模块无法执行该请求。“接受但不保存”报告成功，但不保存任何"
+"对于模块无法执行的 OLT 请求，＂接受并保存＂报告成功并保存该请求，＂连接状态＂页面"
+"会列出它。＂拒绝＂报告模块无法执行该请求。＂接受但不保存＂报告成功，但不保存任何"
 "内容。未设置此项时，模块遵循上面运营商 ONT 型号的规则。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
@@ -5038,7 +5038,7 @@ msgid ""
 "For a one-shot reboot, set a delay in seconds below and select Save & Apply. "
 "Without a delay, nothing happens. The setting clears at the next boot."
 msgstr ""
-"要单次重启，请在下方设置以秒为单位的延迟，然后选择“保存并应用”。不设延迟则什"
+"要单次重启，请在下方设置以秒为单位的延迟，然后选择＂保存并应用＂。不设延迟则什"
 "么也不会发生。此设置在下次启动时清除。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
@@ -5073,7 +5073,7 @@ msgid ""
 "Status › System Log on every run. The log also includes the GPON monitor's "
 "commands during its first five rounds after start-up. Leave off otherwise."
 msgstr ""
-"用于排查问题：每次运行时，把设置服务的命令和失败记录到“状态 › 系统日志”。日志"
+"用于排查问题：每次运行时，把设置服务的命令和失败记录到＂状态 › 系统日志＂。日志"
 "还包括 GPON 监控服务启动后前五轮的命令。其他情况请保持关闭。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_goi.js
@@ -5330,7 +5330,7 @@ msgstr "GPON ONU 配置"
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js
 msgid "GPON SN"
-msgstr "GPON SN"
+msgstr "GPON 序列号"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js
 msgid "GPON driver interrupt"
@@ -5567,7 +5567,7 @@ msgstr "允许主机更改启动设置"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js
 msgid "How TV reaches the router is chosen on the Connection page."
-msgstr "电视如何送达路由器在“连接状态”页面上选择。"
+msgstr "电视如何送达路由器在＂连接状态＂页面上选择。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_fidelity.js
 msgid "How completely this ONT is modelled"
@@ -5841,7 +5841,7 @@ msgid ""
 "least 1 each. Off by default."
 msgstr ""
 "如果下面两个地址都停止响应，模块会关闭其 LAN 口（通往路由器的链路）5 秒后再打"
-"开。请填写两个地址，并把“LAN 口重启前检测次数”和“LAN 口重启次数”都设为至少 "
+"开。请填写两个地址，并把＂LAN 口重启前检测次数＂和＂LAN 口重启次数＂都设为至少 "
 "1。默认关闭。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_profile_doc.js
@@ -5860,10 +5860,10 @@ msgid ""
 "Apply."
 msgstr ""
 "如果 GPON 服务停止读取驱动事件（PLOAM、告警、链路变化），队列会溢出。选择内核"
-"日志中出现超过 25 行新的“FIFO[device] overflow”后的处理方式。“重启 GPON 服务”"
-"（默认）让模块向 OLT 重新注册，最多每 5 分钟一次。“重启模块”约 75 秒内重启整"
-"个模块，与原版固件相同。“仅记录日志”每次只记录一行，不做其他处理。点击“保存并"
-"应用”后一秒内生效。"
+"日志中出现超过 25 行新的＂FIFO[device] overflow＂后的处理方式。＂重启 GPON 服务＂"
+"（默认）让模块向 OLT 重新注册，最多每 5 分钟一次。＂重启模块＂约 75 秒内重启整"
+"个模块，与原版固件相同。＂仅记录日志＂每次只记录一行，不做其他处理。点击＂保存并"
+"应用＂后一秒内生效。"
 
 #: package/luci-app-gpon/msgids/gpon_keytext.js
 msgid ""
@@ -5877,8 +5877,8 @@ msgid ""
 "on. The module updates that copy first so the values persist."
 msgstr ""
 "如果板卡自身的 EEPROM 芯片在 A0h 上应答路由器，路由器只能收到写入该芯片的厂商"
-"字段。开启后，“保存并应用”会写入六个厂商字段和两个校验和；如果“向路由器显示的"
-"速率”填的是数字，还会写入比特率。其他字段不变。模块保存芯片的原始内容。断电"
+"字段。开启后，＂保存并应用＂会写入六个厂商字段和两个校验和；如果＂向路由器显示的"
+"速率＂填的是数字，还会写入比特率。其他字段不变。模块保存芯片的原始内容。断电"
 "后，会在下次启动时完成中断的写入。在 Zyxel PMG3000-D20B 上，引导程序每次上电"
 "都会从 uboot_env 重新载入芯片，模块会先更新该副本，因此这些值能够保留。"
 
@@ -5907,7 +5907,7 @@ msgstr "如果序列号正确，模块可以在全功率与降低功率之间交
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
 msgid "If the service does not work, report it from the PON Logger page."
-msgstr "如果业务无法使用，请在“PON 日志”页面报告。"
+msgstr "如果业务无法使用，请在＂PON 日志＂页面报告。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
 msgid ""
@@ -5963,7 +5963,7 @@ msgstr "选为下次启动的镜像 %d 无法启动"
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/uboot.js
 #, python-format
 msgid "Image %d: \"valid\" must be 0 or 1"
-msgstr "镜像 %d：“有效”必须为 0 或 1"
+msgstr "镜像 %d：＂有效＂必须为 0 或 1"
 
 #: package/luci-app-gpon/msgids/gpon_keytext.js
 msgid "Image 0 active"
@@ -6244,8 +6244,8 @@ msgid ""
 "0-4094, \"u\" = untagged, \"@0-8\" = priority, \"x:V\" = do not deliver VLAN "
 "V, once and not also in another pair)."
 msgstr ""
-"无效条目“%s”。请使用 2:41,3:43,4:u,5:44@5,x:46 这样的转换对（VLAN "
-"0-4094，“u” = untag，“@0-8” = 优先级，“x:V” = 不送达 VLAN V，只能出现一次，且"
+"无效条目＂%s＂。请使用 2:41,3:43,4:u,5:44@5,x:46 这样的转换对（VLAN "
+"0-4094，＂u＂ = untag，＂@0-8＂ = 优先级，＂x:V＂ = 不送达 VLAN V，只能出现一次，且"
 "不能同时出现在另一个转换对中）。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_report.js
@@ -6291,7 +6291,7 @@ msgstr "它只改变 OLT 看到的内容；无论哪种，业务都会到达路�
 msgid ""
 "It does not fit the services the OLT set up. The ONU Configuration page says "
 "why it is not in force."
-msgstr "它与 OLT 配置的业务不符。“ONU 配置”页面会说明它为何未生效。"
+msgstr "它与 OLT 配置的业务不符。＂ONU 配置＂页面会说明它为何未生效。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon_svg.js
 #, python-format
@@ -6728,7 +6728,7 @@ msgid ""
 "loads for the Ethernet port, card and downstream queues. Only what the OLT "
 "sees changes. Services still reach the router."
 msgstr ""
-"除非“连接状态”页面报告 OLT 请求了其他槽位，否则请留空，并输入那里显示的编号。"
+"除非＂连接状态＂页面报告 OLT 请求了其他槽位，否则请留空，并输入那里显示的编号。"
 "OLT 按槽位和端口号查找以太网端口，这里是槽位 1、端口 1。运营商的 ONT 可能使用"
 "其他槽位，常见的是槽位 10。该编号写入 omcid 为以太网端口、板卡和下行队列加载"
 "的 MIB 文件。只改变 OLT 看到的内容，业务仍会到达路由器。"
@@ -6800,11 +6800,11 @@ msgstr "检测到光信号"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_goi.js
 msgid "Light for a 0"
-msgstr "“0”的光功率"
+msgstr "＂0＂的光功率"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_goi.js
 msgid "Light for a 1"
-msgstr "“1”的光功率"
+msgstr "＂1＂的光功率"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
 #, python-format
@@ -6876,8 +6876,8 @@ msgid ""
 "Apply."
 msgstr ""
 "限制从 LAN 到模块本身的流量（此网页和 SSH），不影响路由器的上网流量。原版固件"
-"约每秒 1,000 帧的限制可能导致页面卡住。“关”（默认）不限速。“开”使用下面两个"
-"值。点击“保存并应用”后立即生效。"
+"约每秒 1,000 帧的限制可能导致页面卡住。＂关＂（默认）不限速。＂开＂使用下面两个"
+"值。点击＂保存并应用＂后立即生效。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_report.js
 msgid "Line details (optional)"
@@ -6885,7 +6885,7 @@ msgstr "线路信息（可选）"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_metrics.js
 msgid "Line taken down by its switch in ONU Configuration"
-msgstr "线路已由“ONU 配置”中的开关关闭"
+msgstr "线路已由＂ONU 配置＂中的开关关闭"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_metrics.js
 msgid "Link Down"
@@ -7203,7 +7203,7 @@ msgid ""
 msgstr ""
 "端口类型要与运营商的 ONT 一致，有些 OLT 会拒绝另一种类型。光猫带以太网口、后"
 "接独立路由器时选 PPTP；光猫和路由器一体、使用虚拟端口时选 VEIP。每种类型有自"
-"己的 MIB 模板。“MIB 模板”（高级模式）提供其他运营商的变体，MIB 页面显示当前使"
+"己的 MIB 模板。＂MIB 模板＂（高级模式）提供其他运营商的变体，MIB 页面显示当前使"
 "用的模板。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_qos.js
@@ -7612,8 +7612,8 @@ msgid ""
 "No copy was kept: %s. To receive the next one on a computer, set \"Send "
 "Firmware Copy To\" in ONU Configuration."
 msgstr ""
-"未保留副本：%s。若要在电脑上接收下一次推送，请在“ONU 配置”中设置“固件副本发送"
-"至”。"
+"未保留副本：%s。若要在电脑上接收下一次推送，请在＂ONU 配置＂中设置＂固件副本发送"
+"至＂。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon_svg.js
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_metrics.js
@@ -7686,7 +7686,7 @@ msgstr "没有实时数据：模块的状态服务未运行。如果持续如此
 msgid ""
 "No longer used by this firmware: set the option on the ONU Configuration "
 "page, then remove it here."
-msgstr "此固件不再使用：请在“ONU 配置”页面设置该选项，然后在此处删除它。"
+msgstr "此固件不再使用：请在＂ONU 配置＂页面设置该选项，然后在此处删除它。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_mib.js
 msgid "No managed entity matches."
@@ -7702,14 +7702,14 @@ msgid ""
 "No model matches. Choose Automatic and set the values on ONU Configuration › "
 "What the OLT sees."
 msgstr ""
-"没有相符的型号。请选择“自动”，并在“ONU 配置 › OLT 看到的内容”中设置这些值。"
+"没有相符的型号。请选择＂自动＂，并在＂ONU 配置 › OLT 看到的内容＂中设置这些值。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
 msgid ""
 "No other finding explains them. If a service does not work, report it from "
 "the PON Logger page."
 msgstr ""
-"其他检查结果无法解释这些请求。如果某项业务无法使用，请在“PON 日志”页面报告。"
+"其他检查结果无法解释这些请求。如果某项业务无法使用，请在＂PON 日志＂页面报告。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/uboot.js
 msgid "No override is set."
@@ -7722,7 +7722,7 @@ msgid ""
 "value) or ten spaces (0x20) instead: if registration fails with an empty "
 "password, try those."
 msgstr ""
-"运营商未提供密码：留空即可，模块会发送十个零字节。有些 OLT 期望的是十个“0”字"
+"运营商未提供密码：留空即可，模块会发送十个零字节。有些 OLT 期望的是十个＂0＂字"
 "符（0x30，本模块的出厂值）或十个空格（0x20）：如果留空时注册失败，请尝试这两"
 "种。"
 
@@ -7773,7 +7773,7 @@ msgstr "尚无业务到达路由器。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
 msgid "No single quote; write it as \"\\x27\"."
-msgstr "不能使用单引号；请写成“\\x27”。"
+msgstr "不能使用单引号；请写成＂\\x27＂。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
 msgid "No space at the start or at the end."
@@ -7817,7 +7817,7 @@ msgid ""
 "None of the OLT's services carries VLAN %d, so the module cannot receive it. "
 "Check the management VLAN on the ONU Configuration page."
 msgstr ""
-"OLT 的业务都不承载 VLAN %d，因此模块无法接收它。请检查“ONU 配置”页面上的管理 "
+"OLT 的业务都不承载 VLAN %d，因此模块无法接收它。请检查＂ONU 配置＂页面上的管理 "
 "VLAN。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
@@ -7825,7 +7825,7 @@ msgid ""
 "None of the OLT's services carries the management VLAN, so the module cannot "
 "receive it. Check it on the ONU Configuration page."
 msgstr ""
-"OLT 的业务都不承载管理 VLAN，因此模块无法接收它。请在“ONU 配置”页面上检查。"
+"OLT 的业务都不承载管理 VLAN，因此模块无法接收它。请在＂ONU 配置＂页面上检查。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/profile.js
 msgid "None yet: the module answers with the model's values."
@@ -8058,7 +8058,7 @@ msgstr "1 Gbit/s 时不使用"
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js
 #, python-format
 msgid "Not used: \"%s\"."
-msgstr "未使用：“%s”。"
+msgstr "未使用：＂%s＂。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
@@ -8393,13 +8393,13 @@ msgstr "关"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/logger.js
 msgid "Off. Switch it on and press Save & Apply: the key then appears here."
-msgstr "已关闭。打开后点击“保存并应用”：密钥将显示在这里。"
+msgstr "已关闭。打开后点击＂保存并应用＂：密钥将显示在这里。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/logger.js
 msgid ""
 "Off. Switch it on and press Save & Apply: the text for the agent then "
 "appears here."
-msgstr "已关闭。打开后按“保存并应用”：给智能体的文本随后显示在这里。"
+msgstr "已关闭。打开后按＂保存并应用＂：给智能体的文本随后显示在这里。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
 #: package/luci-app-gpon/msgids/gpon_keytext.js
@@ -8456,8 +8456,8 @@ msgid ""
 "the IPv4 gateway, and under Advanced Settings a DNS server (for example, the "
 "same address)."
 msgstr ""
-"在模块上：网络 › 接口 › LCT › 编辑。把该路由器地址设为 IPv4 网关，并在“高级设"
-"置”中填写 DNS 服务器（例如同一个地址）。"
+"在模块上：网络 › 接口 › LCT › 编辑。把该路由器地址设为 IPv4 网关，并在＂高级设"
+"置＂中填写 DNS 服务器（例如同一个地址）。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_fidelity.js
 #, python-format
@@ -8480,7 +8480,7 @@ msgstr ""
 msgid ""
 "On the sticker under the operator's ONT, next to \"GPON SN\" or \"SN\". It "
 "looks like HWTC1234ABCD."
-msgstr "在运营商 ONT 底部的标签上，“GPON SN”或“SN”旁边，形如 HWTC1234ABCD。"
+msgstr "在运营商 ONT 底部的标签上，＂GPON SN＂或＂SN＂旁边，形如 HWTC1234ABCD。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
 msgid ""
@@ -8560,7 +8560,7 @@ msgstr ""
 msgid ""
 "Once a minute is often enough. For a new key, switch it off, press Save & "
 "Apply, then switch it on again."
-msgstr "每分钟一次就足够了。如需新密钥：关闭，点击“保存并应用”，然后再打开。"
+msgstr "每分钟一次就足够了。如需新密钥：关闭，点击＂保存并应用＂，然后再打开。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js
 msgid ""
@@ -8640,7 +8640,7 @@ msgid ""
 "Only environment copy %d is valid. Repair the environment on GPON › Flash "
 "(select env). Otherwise, the next change rewrites the other copy."
 msgstr ""
-"只有第 %d 份环境变量副本有效。请在“GPON › 闪存”中修复（选择 env），否则下次更"
+"只有第 %d 份环境变量副本有效。请在＂GPON › 闪存＂中修复（选择 env），否则下次更"
 "改会重写另一份副本。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slots.js
@@ -8679,7 +8679,7 @@ msgstr ""
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
 msgid "Only printable ASCII characters; write any other byte as \"\\xHH\"."
-msgstr "只能使用可打印的 ASCII 字符；其他字节请写成“\\xHH”。"
+msgstr "只能使用可打印的 ASCII 字符；其他字节请写成＂\\xHH＂。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
 msgid "Only the operator can add a channel for it."
@@ -8704,7 +8704,7 @@ msgstr "Open PON Foundation"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
 msgid "Open What the OLT sees"
-msgstr "打开“OLT 看到的内容”"
+msgstr "打开＂OLT 看到的内容＂"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_pages.js
 msgid "Open in Realtime"
@@ -8748,7 +8748,7 @@ msgstr "%s 上的 OpenWrt"
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
 #, python-format
 msgid "Opens the %s tab"
-msgstr "打开“%s”选项卡"
+msgstr "打开＂%s＂选项卡"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/profile.js
 msgid "Opens the report form with this file; nothing is sent before you agree"
@@ -8971,8 +8971,8 @@ msgid ""
 "PVID and VLAN translation change the VLANs between the router and the "
 "module; the OLT keeps its own. They apply immediately on Save & Apply."
 msgstr ""
-"PVID 和 VLAN 转换改变路由器与模块之间的 VLAN；OLT 保留自己的 VLAN。按“保存并"
-"应用”后立即生效。"
+"PVID 和 VLAN 转换改变路由器与模块之间的 VLAN；OLT 保留自己的 VLAN。按＂保存并"
+"应用＂后立即生效。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js
 msgid "PVID status"
@@ -9422,7 +9422,7 @@ msgstr "恢复型号自己的值；之后仍可再改"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_profile_doc.js
 msgid "Puts this order in the profile; Undo is in the list"
-msgstr "将此顺序写入配置文件；“撤销”在列表中"
+msgstr "将此顺序写入配置文件；＂撤销＂在列表中"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
 #, python-format
@@ -9862,7 +9862,7 @@ msgid ""
 "Reboots the module when it stays out of O5 with the fibre connected, up to "
 "the number of attempts set on ONU Configuration."
 msgstr ""
-"接入光纤时，如果模块一直不在 O5，则重启模块，最多重启在“ONU 配置”中设定的次"
+"接入光纤时，如果模块一直不在 O5，则重启模块，最多重启在＂ONU 配置＂中设定的次"
 "数。"
 
 #: package/luci-app-gpon/msgids/gpon_keytext.js
@@ -10246,8 +10246,8 @@ msgid ""
 "(the value of its goi_config variable). Save & Apply writes it to the U-Boot "
 "environment immediately; the laser uses it from the next reboot."
 msgstr ""
-"显示下方的导入框。粘贴此模块自己的校准备份（goi_config 变量的值）。“保存并应"
-"用”会立即把它写入 uboot_env；激光器下次重启后使用它。"
+"显示下方的导入框。粘贴此模块自己的校准备份（goi_config 变量的值）。＂保存并应"
+"用＂会立即把它写入 uboot_env；激光器下次重启后使用它。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js
 msgctxt "hardware revision"
@@ -10335,8 +10335,8 @@ msgid ""
 "Running shows whether the logger is active now. \"Starts at boot\" shows "
 "whether it starts automatically. System → Startup has the same switch."
 msgstr ""
-"“运行中”表示日志服务当前是否在运行。“开机时启动”表示是否自动启动。“系统 → 启"
-"动项”中有相同的开关。"
+"＂运行中＂表示日志服务当前是否在运行。＂开机时启动＂表示是否自动启动。＂系统 → 启"
+"动项＂中有相同的开关。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_fidelity.js
 msgid "Runs on users' lines."
@@ -10388,37 +10388,37 @@ msgstr "每次采样耗时"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/profile.js
 msgid "Save & Apply applies the changes immediately."
-msgstr "“保存并应用”会立即应用更改。"
+msgstr "＂保存并应用＂会立即应用更改。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
 msgid ""
 "Save & Apply makes the ONU re-register with the OLT. The connection is "
 "interrupted until the OLT completes the set-up, typically within a minute."
 msgstr ""
-"“保存并应用”会让 ONU 向 OLT 重新注册。在 OLT 完成配置前连接会中断，通常在一分"
+"＂保存并应用＂会让 ONU 向 OLT 重新注册。在 OLT 完成配置前连接会中断，通常在一分"
 "钟内恢复。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/profile.js
 msgid "Save & Apply makes the module re-register with the OLT."
-msgstr "“保存并应用”会让模块重新向 OLT 注册。"
+msgstr "＂保存并应用＂会让模块重新向 OLT 注册。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
 msgid "Save & Apply re-registers the ONU"
-msgstr "“保存并应用”会让 ONU 重新注册"
+msgstr "＂保存并应用＂会让 ONU 重新注册"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
 msgid "Save & Apply re-registers the ONU and reboots the module"
-msgstr "“保存并应用”会让 ONU 重新注册并重启模块"
+msgstr "＂保存并应用＂会让 ONU 重新注册并重启模块"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
 msgid "Save & Apply reboots the module"
-msgstr "“保存并应用”会重启模块"
+msgstr "＂保存并应用＂会重启模块"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js
 msgid ""
 "Save & Apply reboots the module once, after the delay below (a delay must be "
 "set)."
-msgstr "“保存并应用”后，模块会在下方设定的延迟后重启一次（必须设置延迟）。"
+msgstr "＂保存并应用＂后，模块会在下方设定的延迟后重启一次（必须设置延迟）。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js
 msgid "Save Debug Log Before Reboot"
@@ -10802,8 +10802,8 @@ msgid ""
 "Set values no listed model provides (Vendor ID, Equipment ID, versions) on "
 "ONU Configuration › What the OLT sees."
 msgstr ""
-"列表中任何型号都没有提供的值（Vendor ID、Equipment ID、版本），请在“ONU 配"
-"置 › OLT 看到的内容”中设置。"
+"列表中任何型号都没有提供的值（Vendor ID、Equipment ID、版本），请在＂ONU 配"
+"置 › OLT 看到的内容＂中设置。"
 
 #: package/luci-app-gpon/msgids/gpon_keytext.js
 msgid ""
@@ -10867,7 +10867,7 @@ msgid ""
 "Settings on this module that change VLANs between the router and the "
 "operator. They apply immediately on Save & Apply."
 msgstr ""
-"此模块上在路由器与运营商之间更改 VLAN 的设置。按“保存并应用”后立即生效。"
+"此模块上在路由器与运营商之间更改 VLAN 的设置。按＂保存并应用＂后立即生效。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js
 #, python-format
@@ -10914,7 +10914,7 @@ msgstr "该查表引擎非空闲的采样比例。"
 msgid ""
 "Share of the downstream that carries traffic for all modules on this fibre. "
 "Measured only while \"Measure the whole fibre\" is on."
-msgstr "此光纤上承载所有模块流量的下行份额。仅在“测量整条光纤”开启时测量。"
+msgstr "此光纤上承载所有模块流量的下行份额。仅在＂测量整条光纤＂开启时测量。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_metrics.js
 msgid "Share of the processor this interrupt's thread uses."
@@ -10990,7 +10990,7 @@ msgid ""
 "own backup. Save & Apply writes the new value to the U-Boot environment "
 "immediately. The laser uses it from the next reboot."
 msgstr ""
-"只有在用此模块自己的备份替换校准信息时，才显示下方的导入框。“保存并应用”会立"
+"只有在用此模块自己的备份替换校准信息时，才显示下方的导入框。＂保存并应用＂会立"
 "即把新值写入 uboot_env，激光器在下次重启后使用。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_profile_doc.js
@@ -11095,7 +11095,7 @@ msgid ""
 "Simple mode: only what is needed to get online. A setting that differs from "
 "its default is always shown, under \"Set on this unit\"."
 msgstr ""
-"简易模式：只显示上网所需的内容。与默认值不同的设置始终显示在“本机修改项”中。"
+"简易模式：只显示上网所需的内容。与默认值不同的设置始终显示在＂本机修改项＂中。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/mib.js
 msgid "Since the last view"
@@ -11125,7 +11125,7 @@ msgstr "快照"
 msgid ""
 "Snapshot kept in this browser. Choose it under \"Compare with\" after the "
 "next change."
-msgstr "快照已保存在本浏览器中。下次变化后，可在“比较对象”中选择它。"
+msgstr "快照已保存在本浏览器中。下次变化后，可在＂比较对象＂中选择它。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/mib.js
 #, python-format
@@ -11188,7 +11188,7 @@ msgid ""
 msgstr ""
 "有些 OLT（ZTE）会在 ONT 上配置多条上网连接，每个 IP 主机一条。模块只提供一个 "
 "IP 主机，对额外的主机按所选设备的方式应答运营商，这些连接由路由器运行。需要"
-"时，“连接状态”页面会提供主机数量。"
+"时，＂连接状态＂页面会提供主机数量。"
 
 #: package/luci-app-gpon/msgids/gpon_keytext.js
 msgid ""
@@ -11228,7 +11228,7 @@ msgid ""
 "padding."
 msgstr ""
 "有些运营商还会检查第二个软件镜像。请输入运营商 ONT 报告的第二个版本。关闭此项"
-"则发送型号的值。无法键入的字节用“\\xHH”表示，末尾填充用“\\0”。"
+"则发送型号的值。无法键入的字节用＂\\xHH＂表示，末尾填充用＂\\0＂。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
 msgid "Some operators give a LOID and its password with the contract."
@@ -11243,8 +11243,8 @@ msgid ""
 "reverted. Leave empty to disable this setting."
 msgstr ""
 "有些运营商要求模块先在单独的管理 VLAN 上获得地址，才提供上网服务。请在此输入"
-"管理 VLAN，不要输入上网 VLAN。模块自行请求地址，不影响路由器的流量。在“网"
-"络 › 接口”中的更改会被还原。留空则关闭此设置。"
+"管理 VLAN，不要输入上网 VLAN。模块自行请求地址，不影响路由器的流量。在＂网"
+"络 › 接口＂中的更改会被还原。留空则关闭此设置。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
 msgid "Some services do not reach the router"
@@ -11488,14 +11488,14 @@ msgstr "如果智能体停止使用，将在 %s 后自动关闭。"
 msgid ""
 "Switches off the fibre-loss check, and with it \"Restore Defaults After 5 "
 "Signal Losses\"."
-msgstr "关闭光纤丢失检测，同时关闭“5 次信号丢失后恢复默认设置”。"
+msgstr "关闭光纤丢失检测，同时关闭＂5 次信号丢失后恢复默认设置＂。"
 
 #: package/luci-app-gpon/msgids/gpon_keytext.js
 msgid ""
 "Switches the LAN port off for 5 seconds and on again when both track "
 "addresses set on ONU Configuration stop answering."
 msgstr ""
-"当在“ONU 配置”中设定的两个目标地址都不再应答时，将 LAN 口关闭 5 秒后重新打"
+"当在＂ONU 配置＂中设定的两个目标地址都不再应答时，将 LAN 口关闭 5 秒后重新打"
 "开。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/realtime.js
@@ -11840,8 +11840,8 @@ msgid ""
 "LOID and passwords. Without consent to personal data, reports also mask "
 "identity and address values while preserving the service structure."
 msgstr ""
-"内存中 128 KiB 的日志完整保存与 OLT 交换的每条消息及其时间戳，重启后丢失。“连"
-"接状态”和 MIB 页面会读取它。“分享版”的报告和记录始终不包含序列号、LOID 和密"
+"内存中 128 KiB 的日志完整保存与 OLT 交换的每条消息及其时间戳，重启后丢失。＂连"
+"接状态＂和 MIB 页面会读取它。＂分享版＂的报告和记录始终不包含序列号、LOID 和密"
 "码。未同意包含个人数据时，报告还会遮盖身份和地址值，但保留业务结构。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js
@@ -12001,8 +12001,8 @@ msgid ""
 "The MAC address of the module's own IP host, which the OLT reads. It is the "
 "address of the host interface: change it on Network › Interfaces › Devices."
 msgstr ""
-"模块自身 IP 主机的 MAC 地址，由 OLT 读取。它就是 host 接口的地址：在“网络 › "
-"接口 › 设备”中更改。"
+"模块自身 IP 主机的 MAC 地址，由 OLT 读取。它就是 host 接口的地址：在＂网络 › "
+"接口 › 设备＂中更改。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/mib.js
 msgid ""
@@ -12084,7 +12084,7 @@ msgid ""
 "settings (Firmware version to report)."
 msgstr ""
 "OLT 之前已激活过同一固件，其版本仍然未知。模块已报告下载失败，以免 OLT 再次重"
-"启模块。如果您知道版本，请在“应急设置”（上报的固件版本）中输入。"
+"启模块。如果您知道版本，请在＂应急设置＂（上报的固件版本）中输入。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_mib.js
 msgid ""
@@ -12217,7 +12217,7 @@ msgstr "OLT 已禁用此模块。"
 msgid ""
 "The OLT has not accepted the module yet. The Authentication tab holds what "
 "the OLT checks."
-msgstr "OLT 尚未接受此模块。OLT 检查的内容在“身份认证”选项卡中。"
+msgstr "OLT 尚未接受此模块。OLT 检查的内容在＂身份认证＂选项卡中。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
 msgid "The OLT has not connected the router's port to any service yet."
@@ -12235,7 +12235,7 @@ msgstr "OLT 尚未配置任何业务。"
 msgid ""
 "The OLT has not set up any services yet. The settings under \"What the OLT "
 "sees\" determine which services it sets up."
-msgstr "OLT 尚未配置任何业务。“OLT 看到的内容”中的设置决定它配置哪些业务。"
+msgstr "OLT 尚未配置任何业务。＂OLT 看到的内容＂中的设置决定它配置哪些业务。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
 msgid "The OLT has set up no TV for the router's port."
@@ -12367,8 +12367,8 @@ msgid ""
 "for trailing padding."
 msgstr ""
 "OLT 读取此硬件版本。可在运营商 ONT 网页的 Device Information 中找到。最多 14 "
-"个字符。关闭此项则发送型号的值。无法键入的字节用“\\xHH”表示，末尾填充"
-"用“\\0”。"
+"个字符。关闭此项则发送型号的值。无法键入的字节用＂\\xHH＂表示，末尾填充"
+"用＂\\0＂。"
 
 #: package/luci-app-gpon/msgids/gpon_keytext.js
 msgid ""
@@ -12379,8 +12379,8 @@ msgid ""
 "\"\\0\" for trailing padding."
 msgstr ""
 "OLT 读取此软件版本，有些 OLT 只接受自家 ONT 的版本。在运营商 ONT 网页上找"
-"到“Software version”（例如 V5R019C10S125）。最多 14 个字符。关闭此项则发送型"
-"号的值。无法键入的字节用“\\xHH”表示，末尾填充用“\\0”。"
+"到＂Software version＂（例如 V5R019C10S125）。最多 14 个字符。关闭此项则发送型"
+"号的值。无法键入的字节用＂\\xHH＂表示，末尾填充用＂\\0＂。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
 msgid "The OLT received a different identity than the configured one"
@@ -12450,7 +12450,7 @@ msgstr ""
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
 #, python-format
 msgid "The OLT requested \"%s\" (OMCI entity %d)."
-msgstr "OLT 请求了“%s”（OMCI 实体 %d）。"
+msgstr "OLT 请求了＂%s＂（OMCI 实体 %d）。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
 #, python-format
@@ -12541,11 +12541,11 @@ msgid ""
 "router either way. This setting is ignored if you choose a MIB template "
 "explicitly. If set, \"Ethernet Port Slot\" below overrides slot 14."
 msgstr ""
-"选“原版”时，OLT 在槽位 1（0x0101）看到虚拟端口（VEIP），与原版固件相"
-"同。“PRX126 / 8311”使用槽位 14（0x0e01），与装有 8311 固件的 WAS-110 模块相"
+"选＂原版＂时，OLT 在槽位 1（0x0101）看到虚拟端口（VEIP），与原版固件相"
+"同。＂PRX126 / 8311＂使用槽位 14（0x0e01），与装有 8311 固件的 WAS-110 模块相"
 "同，仅当线路要求该模块时才选择。只改变上报给 OLT 的槽位，两种情况下业务都能到"
-"达路由器。如果明确选择了 MIB 模板，此设置会被忽略。如果设置了下面的“以太网端"
-"口槽位”，它将代替槽位 14。"
+"达路由器。如果明确选择了 MIB 模板，此设置会被忽略。如果设置了下面的＂以太网端"
+"口槽位＂，它将代替槽位 14。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
 msgid "The OLT sends the configuration once the module is registered."
@@ -12650,9 +12650,9 @@ msgid ""
 "header offset\" or \"Always without an offset\". Applied immediately on Save "
 "& Apply."
 msgstr ""
-"OLT 使用两种上行时序方案之一。“自动”（默认）在模块拒绝 OLT 的授权时调整模块的"
-"时序。“与原版固件相同”只在 OLT 重新开始注册时调整。如果“自动”找不到正确的时"
-"序，可用“始终带帧头偏移”或“始终不带偏移”强制指定一种方案。点击“保存并应用”后"
+"OLT 使用两种上行时序方案之一。＂自动＂（默认）在模块拒绝 OLT 的授权时调整模块的"
+"时序。＂与原版固件相同＂只在 OLT 重新开始注册时调整。如果＂自动＂找不到正确的时"
+"序，可用＂始终带帧头偏移＂或＂始终不带偏移＂强制指定一种方案。点击＂保存并应用＂后"
 "立即生效。"
 
 #: package/luci-app-gpon/msgids/gpon_keytext.js
@@ -12715,7 +12715,7 @@ msgid ""
 "recorded them. The files \"for sharing\" leave out the serial number, the "
 "LOID and the passwords."
 msgstr ""
-"运营商与模块之间的 OMCI 消息，按模块记录的原样保存。“分享版”文件不含序列号、"
+"运营商与模块之间的 OMCI 消息，按模块记录的原样保存。＂分享版＂文件不含序列号、"
 "LOID 和密码。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_mib.js
@@ -13004,7 +13004,7 @@ msgstr "重置后引导程序设置将无法容纳。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_flash_words.js
 msgid "The boot loader settings would not pass the Boot loader page's checks."
-msgstr "引导程序设置将无法通过“引导程序”页面的检查。"
+msgstr "引导程序设置将无法通过＂引导程序＂页面的检查。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_flash_words.js
 msgid "The boot loader's kernel read size would not fit a slot."
@@ -13080,8 +13080,8 @@ msgid ""
 "\"begin-base64 644 goi_config@\" and ends with \"@====@\" (or \"@====\"). It "
 "is checked for that shape before saving."
 msgstr ""
-"goi_config 格式的校准数据，写成一行：以“begin-base64 644 goi_config@”开头，"
-"以“@====@”（或“@====”）结尾。保存前会检查格式。"
+"goi_config 格式的校准数据，写成一行：以＂begin-base64 644 goi_config@＂开头，"
+"以＂@====@＂（或＂@====＂）结尾。保存前会检查格式。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_flash.js
 msgid "The calibration changed after the download: download it again."
@@ -13370,7 +13370,7 @@ msgid ""
 "the link. Enable only if the system log shows this message during brief "
 "disconnections. Disable again if the disconnections continue."
 msgstr ""
-"驱动忽略“PLOAM Rx - message lost”事件，不再重启链路。仅当系统日志在短暂断线期"
+"驱动忽略＂PLOAM Rx - message lost＂事件，不再重启链路。仅当系统日志在短暂断线期"
 "间出现此消息时才开启。如果断线仍然持续，请重新关闭。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_goi.js
@@ -13410,7 +13410,7 @@ msgstr ""
 "增强选项标志（EEPROM 页 A0h，字节 93）告诉路由器哪些信号可以通过 I2C 读取："
 "位 6 为 TX disable，位 5 为 TX fault，位 4 为信号丢失。没有相应 SFP 引脚的路"
 "由器会通过 I2C 轮询，一次读取失败就可能看起来像故障并导致链路断开。清零某一位"
-"会对没有该引脚的路由器隐藏该状态，有引脚的路由器不受影响。“出厂值”（留空，默"
+"会对没有该引脚的路由器隐藏该状态，有引脚的路由器不受影响。＂出厂值＂（留空，默"
 "认）使用出厂值，例如 0xE0（位 7、6 和 5）。若由板卡自身的 EEPROM 芯片应答路由"
 "器，此设置不起作用。"
 
@@ -13456,8 +13456,8 @@ msgstr ""
 "芯片会短暂地同时接收其他用户的流量，每次一小部分，计数后立即丢弃：这些流量从"
 "不被读取、保存或转发，只保留一个总数。一旦出现可能干扰本户自身业务的迹象，安"
 "全检查会自动关闭测量；此后测量保持关闭，直到将该选项关闭后再重新开启，或模块"
-"重启。关闭（默认）：仍会测量此模块自身的流量、共享电视和上行。点击“保存并应"
-"用”后立即生效。"
+"重启。关闭（默认）：仍会测量此模块自身的流量、共享电视和上行。点击＂保存并应"
+"用＂后立即生效。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/logger.js
 msgid ""
@@ -13525,14 +13525,14 @@ msgid ""
 "report)."
 msgstr ""
 "固件已完整接收并通过校验（%s）。模块无法读取其版本，因此上报之前的版本。如果 "
-"OLT 再次发送该固件，请在“应急设置”（上报的固件版本）中输入其版本。"
+"OLT 再次发送该固件，请在＂应急设置＂（上报的固件版本）中输入其版本。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
 #, python-format
 msgid ""
 "The firmware arrived intact and passed verification (%s). The module reports "
 "version %s, as set under Last-resort settings."
-msgstr "固件已完整接收并通过校验（%s）。模块按“应急设置”中的设置上报版本 %s。"
+msgstr "固件已完整接收并通过校验（%s）。模块按＂应急设置＂中的设置上报版本 %s。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
 #, python-format
@@ -13624,7 +13624,7 @@ msgstr "无法读取闪存布局：%s"
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js
 msgid ""
 "The flash partition the module booted from (\"ram\" when booted from RAM)."
-msgstr "模块启动所用的闪存分区（从 RAM 启动时显示“ram”）。"
+msgstr "模块启动所用的闪存分区（从 RAM 启动时显示＂ram＂）。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
 msgid "The full backup holds this part."
@@ -13664,7 +13664,7 @@ msgid ""
 "changes too."
 msgstr ""
 "主机路由器可以通过模块的 EEPROM 发送命令（时间、TTL 控制台），有些命令还会改"
-"变模块的启动方式。“关”（默认）阻止并记录启动方面的更改，但允许其他命令。“开”"
+"变模块的启动方式。＂关＂（默认）阻止并记录启动方面的更改，但允许其他命令。＂开＂"
 "也允许启动方面的更改。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/uboot.js
@@ -13789,7 +13789,7 @@ msgid ""
 "The laser sends a 1 brighter than a 0; the extinction ratio is how much "
 "brighter. Power levels 1 and 2 are the lower powers the OLT can request."
 msgstr ""
-"激光器发送“1”比“0”更亮；消光比表示亮多少。功率等级 1 和 2 是 OLT 可以请求的较"
+"激光器发送＂1＂比＂0＂更亮；消光比表示亮多少。功率等级 1 和 2 是 OLT 可以请求的较"
 "低功率。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_goi.js
@@ -13823,7 +13823,7 @@ msgstr[0] "上次测试在 %d 个块后中断；已发现的结果会保留。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js
 msgid "The last-resort settings are on the Connection page."
-msgstr "应急设置位于“连接状态”页面。"
+msgstr "应急设置位于＂连接状态＂页面。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
 msgid ""
@@ -13925,7 +13925,7 @@ msgstr "接入光纤后线路长时间处于未注册状态，重启后可恢复
 msgid ""
 "The line stops at Registered: the OLT requests the serial number but never "
 "accepts the module."
-msgstr "线路停留在“已注册”：OLT 请求序列号，但从不接纳模块。"
+msgstr "线路停留在＂已注册＂：OLT 请求序列号，但从不接纳模块。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
 msgid "The link to the router"
@@ -14000,7 +14000,7 @@ msgid ""
 msgstr ""
 "OLT 读取的厂商代码是运营商 ONT 序列号的前 4 个字母，例如 HWTC（Huawei）、ALCL"
 "（Nokia/Alcatel-Lucent）和 ZTEG（ZTE）。关闭此项则发送型号的值。无法键入的字"
-"节用“\\xHH”表示，末尾填充用“\\0”。"
+"节用＂\\xHH＂表示，末尾填充用＂\\0＂。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
 msgid "The management VLAN does not reach the module"
@@ -14085,7 +14085,7 @@ msgid ""
 msgstr ""
 "模块给来自路由器的 untag 帧加上此 VLAN 标签后发往运营商，回程时去掉。留空则自"
 "动选择：如果运营商的规则能到达某项业务，模块保留该规则，否则自行找出 VLAN。"
-"“连接状态”页面显示所用的 VLAN。输入值可覆盖它，输入“u”则以 untag 方式转发帧。"
+"＂连接状态＂页面显示所用的 VLAN。输入值可覆盖它，输入＂u＂则以 untag 方式转发帧。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
 msgid ""
@@ -14103,34 +14103,34 @@ msgid ""
 "link. The original firmware froze until the hardware watchdog reset it. "
 "Applied immediately on Save & Apply."
 msgstr ""
-"模块始终监视 LAN 口。如果接收错误后上行流量立即停止，日志会显示“LAN upstream "
-"traffic stuck!”。选“关”（默认）时只记录日志，每分钟最多一次。选“开”时还会重启"
+"模块始终监视 LAN 口。如果接收错误后上行流量立即停止，日志会显示＂LAN upstream "
+"traffic stuck!＂。选＂关＂（默认）时只记录日志，每分钟最多一次。选＂开＂时还会重启"
 "一次。一串坏帧后紧跟一秒静默就可能触发检查，此时重启会中断正常工作的链路。原"
-"版固件会卡死，直到硬件看门狗将其复位。点击“保存并应用”后立即生效。"
+"版固件会卡死，直到硬件看门狗将其复位。点击＂保存并应用＂后立即生效。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
 #, python-format
 msgid "The module answered \"unknown item\" for OMCI entity %d"
-msgstr "模块对 OMCI 实体 %d 答复了“未知项目”"
+msgstr "模块对 OMCI 实体 %d 答复了＂未知项目＂"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
 #, python-format
 msgid "The module answered \"unknown item\" once."
 msgid_plural "The module answered \"unknown item\" %d times."
-msgstr[0] "模块应答了 %d 次“未知项”。"
+msgstr[0] "模块应答了 %d 次＂未知项＂。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
 msgid "The module answered \"unknown item\"."
-msgstr "模块应答了“未知项”。"
+msgstr "模块应答了＂未知项＂。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
 #, python-format
 msgid "The module answered \"unknown port\" to requests for port number %d."
-msgstr "对端口号 %d 的请求，模块应答“未知端口”。"
+msgstr "对端口号 %d 的请求，模块应答＂未知端口＂。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
 msgid "The module answered \"unknown port\"."
-msgstr "模块应答了“未知端口”。"
+msgstr "模块应答了＂未知端口＂。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
 #, python-format
@@ -14140,7 +14140,7 @@ msgid ""
 msgid_plural ""
 "The module answered \"unknown\" to %d requests for another internet "
 "connection."
-msgstr[0] "模块对 %d 个新增上网连接的请求应答了“未知”。"
+msgstr[0] "模块对 %d 个新增上网连接的请求应答了＂未知＂。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
 msgid ""
@@ -14292,7 +14292,7 @@ msgid ""
 "The module could not connect this service to the router. See Services for "
 "the affected service and For experts for details."
 msgstr ""
-"模块无法将此业务连接到路由器。受影响的业务见“业务”，详细信息见“高级信息”。"
+"模块无法将此业务连接到路由器。受影响的业务见＂业务＂，详细信息见＂高级信息＂。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_flash.js
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash.js
@@ -14485,7 +14485,7 @@ msgstr ""
 "模块从不安装运营商发送的固件。它可以把任意大小的镜像流式传到电脑，无需在内存"
 "中保存整个镜像。监听程序（例如 nc -l PORT > image.bin）填 tcp://HOST:PORT，接"
 "受上传的 TFTP 服务器填 tftp://HOST/NAME，FTP 服务器填 ftp://USER:PASS@HOST/"
-"DIR/。推送开始前电脑必须已在监听。“连接状态”页面显示最近一次的结果。留空（默"
+"DIR/。推送开始前电脑必须已在监听。＂连接状态＂页面显示最近一次的结果。留空（默"
 "认）则不自动发送。仍可用 ssh root@MODULE omng olt_image follow --wait > "
 "image.bin 获取固件。"
 
@@ -14499,9 +14499,9 @@ msgid ""
 "to prevent another download. With \"Refuse\", the module reports failure and "
 "some OLTs repeatedly resend the image."
 msgstr ""
-"模块从不安装运营商发送的固件，会保留当前固件和设置。选“下载并保留”（默认）"
-"时，模块校验下载内容，空间允许时在内存中保留一份副本，可在“连接状态”页面下"
-"载。镜像从不写入闪存。OLT 请求激活时，模块上报新版本，以免再次下载。选“拒绝”"
+"模块从不安装运营商发送的固件，会保留当前固件和设置。选＂下载并保留＂（默认）"
+"时，模块校验下载内容，空间允许时在内存中保留一份副本，可在＂连接状态＂页面下"
+"载。镜像从不写入闪存。OLT 请求激活时，模块上报新版本，以免再次下载。选＂拒绝＂"
 "时，模块报告失败，有些 OLT 会反复重发镜像。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
@@ -14607,7 +14607,7 @@ msgstr "模块拒绝了插槽 %d 中虚拟端口的 VLAN 设置（此处没有�
 msgid ""
 "The module refused it, as set in ONU Configuration (Firmware From the "
 "Operator)."
-msgstr "模块已按“ONU 配置”中的设置（运营商推送的固件）予以拒绝。"
+msgstr "模块已按＂ONU 配置＂中的设置（运营商推送的固件）予以拒绝。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
 msgid "The module refused other requests of the OLT"
@@ -14647,10 +14647,10 @@ msgid ""
 msgstr ""
 "模块向路由器报告标称比特率（EEPROM 页 A0h，单位为 100 Mbit/s）。出厂数据为 "
 "1.2 Gbit/s，但模块实际运行在 2.5 Gbit/s，使用该值的路由器会以 1 Gbit/s 建立链"
-"路。“自动”（留空，默认）报告 2.5 Gbit/s，除非“与路由器的链路速率”设为 1 Gbit/"
-"s。如果更改后无法建立链路，请选择“出厂值”恢复出厂值。在由板卡自身 EEPROM 芯片"
-"应答路由器的板卡上（Zyxel PMG3000-D20B 和 Nokia 板卡），只有开启“将这些值存入"
-"模块的芯片”时才会写入数字。“自动”不改动芯片。尚未在这类板卡上验证。路由器在模"
+"路。＂自动＂（留空，默认）报告 2.5 Gbit/s，除非＂与路由器的链路速率＂设为 1 Gbit/"
+"s。如果更改后无法建立链路，请选择＂出厂值＂恢复出厂值。在由板卡自身 EEPROM 芯片"
+"应答路由器的板卡上（Zyxel PMG3000-D20B 和 Nokia 板卡），只有开启＂将这些值存入"
+"模块的芯片＂时才会写入数字。＂自动＂不改动芯片。尚未在这类板卡上验证。路由器在模"
 "块下次上电时或再次读取模块时获得新值。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
@@ -14701,7 +14701,7 @@ msgid ""
 "at the next boot."
 msgstr ""
 "模块保存与此 OLT 配合正常的上行时序，供下次启动使用。它会继续检查，必要时自动"
-"调整时序。选“关”时，每次启动都使用原版固件的时序。更改在下次启动时生效。"
+"调整时序。选＂关＂时，每次启动都使用原版固件的时序。更改在下次启动时生效。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js
 msgid ""
@@ -14896,7 +14896,7 @@ msgid ""
 "router can use. Set \"Identity Source\" below to Automatic or Emulated."
 msgstr ""
 "由模块自身的 EEPROM 芯片响应路由器，但其中没有路由器可用的识别信息。请将下方"
-"的“识别信息来源”设为“自动”或“模拟”。"
+"的＂识别信息来源＂设为＂自动＂或＂模拟＂。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js
 msgid ""
@@ -14954,7 +14954,7 @@ msgstr ""
 "模块的上行队列很短。队列填满时，模块会丢弃数据包，上传到远处服务器的速度随之"
 "下降。开启上行抑制后，模块会向路由器发送 PAUSE 帧，让路由器等待而不是丢包。前"
 "提是路由器在模块所在端口上接受 PAUSE 帧（流量控制）。如果不接受，请在路由器上"
-"开启流量控制。该设置位于“连接状态”页面的应急设置中。"
+"开启流量控制。该设置位于＂连接状态＂页面的应急设置中。"
 
 #: package/luci-app-gpon/msgids/gpon_keytext.js
 msgid ""
@@ -15033,8 +15033,8 @@ msgid ""
 "or SSH access from the router. Applied immediately on Save & Apply."
 msgstr ""
 "运营商可以通过光纤上的管理 VLAN 访问模块，例如用于 TR-069。原版固件把这条路径"
-"限制为 512 kbit/s，此模块默认不限速。“开”使用下面两个值。这不影响路由器的上"
-"网、电视或语音流量，也不影响此页面和从路由器发起的 SSH 访问。点击“保存并应用”"
+"限制为 512 kbit/s，此模块默认不限速。＂开＂使用下面两个值。这不影响路由器的上"
+"网、电视或语音流量，也不影响此页面和从路由器发起的 SSH 访问。点击＂保存并应用＂"
 "后立即生效。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
@@ -15227,7 +15227,7 @@ msgstr "接收光功率低于此阈值时，光器件驱动报告信号丢失。
 msgid ""
 "The optics driver's state machine; \"run\" = the laser is calibrated and in "
 "service."
-msgstr "optic 驱动的状态机；“run” = 激光器已校准并投入工作。"
+msgstr "optic 驱动的状态机；＂run＂ = 激光器已校准并投入工作。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_goi.js
 msgid "The optics tool never reads this value."
@@ -15271,7 +15271,7 @@ msgid ""
 "The output contains personal data. Send it as a file using \"Send data from "
 "my original ONT…\". Never paste it."
 msgstr ""
-"输出包含个人数据。请通过“发送原版 ONT 的数据…”以文件形式发送，切勿直接粘贴。"
+"输出包含个人数据。请通过＂发送原版 ONT 的数据…＂以文件形式发送，切勿直接粘贴。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slots.js
 msgid "The package list could not be read."
@@ -15901,7 +15901,7 @@ msgstr "从下次启动起，串口适配器必须使用新的速率。"
 msgid ""
 "The serial console is enabled in ONU Configuration. Enable the console "
 "option here to see kernel messages."
-msgstr "“ONU 配置”中已启用 TTL 控制台。在此启用控制台选项即可看到内核消息。"
+msgstr "＂ONU 配置＂中已启用 TTL 控制台。在此启用控制台选项即可看到内核消息。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/uboot.js
 msgid "The serial console is on, but the kernel does not use it"
@@ -15911,7 +15911,7 @@ msgstr "TTL 控制台已开启，但内核未使用它"
 msgid ""
 "The serial console pins are disabled in ONU Configuration. Kernel messages "
 "cannot appear on those pins."
-msgstr "“ONU 配置”中已禁用 TTL 控制台引脚，内核消息不会出现在这些引脚上。"
+msgstr "＂ONU 配置＂中已禁用 TTL 控制台引脚，内核消息不会出现在这些引脚上。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/uboot.js
 msgid "The serial console speed changes"
@@ -15930,7 +15930,7 @@ msgstr ""
 "TTL 控制台占用 SFP 金手指引脚（3.3 V UART）。在 Huawei MA5671A 系列上，主机可"
 "能把控制台信号读成发射故障（TX_FAULT）。在 Nokia G-010S-A 上，控制台占用 "
 "module-present 和 TX_DISABLE 引脚，开启期间，检查 module-present 的路由器无法"
-"检测到模块。在支持的板卡上（G-010S-A），“保存并应用”会立即切换引脚，否则更改"
+"检测到模块。在支持的板卡上（G-010S-A），＂保存并应用＂会立即切换引脚，否则更改"
 "在下次启动时生效。模块会保留此设置，以便用控制台救砖。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js
@@ -15960,7 +15960,7 @@ msgid ""
 "part of the identity. They are set on ONU Configuration › Authentication and "
 "no model or profile changes them."
 msgstr ""
-"序列号、PLOAM 密码、LOID 及其密码不属于识别信息。它们在“ONU 配置 › 认证”中设"
+"序列号、PLOAM 密码、LOID 及其密码不属于识别信息。它们在＂ONU 配置 › 认证＂中设"
 "置，任何型号或配置文件都不会改变它们。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/uboot.js
@@ -16203,8 +16203,8 @@ msgid ""
 "listed below. Press \"Continue\" to restore the backup and reboot, or "
 "\"Cancel\" to abort the operation."
 msgstr ""
-"上传的备份归档有效，并且包含以下列出的文件。点击“继续”恢复备份并重新启动，或"
-"点击“取消”中止操作。"
+"上传的备份归档有效，并且包含以下列出的文件。点击＂继续＂恢复备份并重新启动，或"
+"点击＂取消＂中止操作。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash.js
 msgid "The uploaded backup archive is not readable"
@@ -16239,7 +16239,7 @@ msgid ""
 "The whole log packed into one file (%s). \"Download report\" re-packs it "
 "first, so the download is current."
 msgstr ""
-"整个日志打包成的一个文件（%s）。“下载报告”会先重新打包，因此下载的内容是最新"
+"整个日志打包成的一个文件（%s）。＂下载报告＂会先重新打包，因此下载的内容是最新"
 "的。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
@@ -16477,7 +16477,7 @@ msgid ""
 "This is not a calibration block: it must start with \"begin-base64 …@\" and "
 "end with \"@====\" or \"@====@\" (the format of the goi_config variable)."
 msgstr ""
-"这不是校准数据：必须以“begin-base64 …@”开头，以“@====”或“@====@”结尾"
+"这不是校准数据：必须以＂begin-base64 …@＂开头，以＂@====＂或＂@====@＂结尾"
 "（goi_config 变量的格式）。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_report.js
@@ -16550,8 +16550,8 @@ msgid ""
 "If the upload stops working after a reconnection, report it from the PON "
 "Logger page."
 msgstr ""
-"此模块处理新顺序的方式与原版固件相同。如果重新连接后上传停止工作，请在“PON 日"
-"志”页面报告。"
+"此模块处理新顺序的方式与原版固件相同。如果重新连接后上传停止工作，请在＂PON 日"
+"志＂页面报告。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_flash.js
 msgid ""
@@ -16643,7 +16643,7 @@ msgid ""
 "Signal Losses\". It also cancels any pending restore. Off by default, so the "
 "check runs."
 msgstr ""
-"此选项会关闭光纤丢失检测和“5 次信号丢失后恢复默认设置”，同时取消任何待执行的"
+"此选项会关闭光纤丢失检测和＂5 次信号丢失后恢复默认设置＂，同时取消任何待执行的"
 "恢复。默认关闭，即检测正在运行。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_profile_doc.js
@@ -16654,7 +16654,7 @@ msgstr[0] "此配置文件更改了 %d 项："
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/profile.js
 msgid "This profile is chosen: Save & Apply makes it the one in use."
-msgstr "已选择此配置文件：“保存并应用”后即启用。"
+msgstr "已选择此配置文件：＂保存并应用＂后即启用。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/profile.js
 msgid ""
@@ -16750,7 +16750,7 @@ msgstr "吞吐量"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_report.js
 msgid "Tick \"Send it sealed\" to send a file the module cannot read."
-msgstr "勾选“密封发送”即可发送模块无法读取的文件。"
+msgstr "勾选＂密封发送＂即可发送模块无法读取的文件。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_report.js
 msgid "Tick the agreement to publish first."
@@ -16795,7 +16795,7 @@ msgid ""
 "To reset this module to its factory defaults, click \"Perform reset\"."
 msgstr ""
 "要恢复配置文件，请上传在此页面制作的备份存档。要将本模块恢复为出厂默认设置，"
-"请点击“执行重置”。"
+"请点击＂执行重置＂。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js
 msgid "Track IP 1"
@@ -17186,7 +17186,7 @@ msgid ""
 "GPON serial number (except its maker code), passwords, LOID and encryption "
 "keys are never recorded, even with that option enabled."
 msgstr ""
-"除非在下方开启“包含个人数据”，否则每个 MAC 地址只保留厂商部分，IP 地址、主机"
+"除非在下方开启＂包含个人数据＂，否则每个 MAC 地址只保留厂商部分，IP 地址、主机"
 "名以及模块和 OLT 上报的 Equipment ID 和版本会被遮蔽。Vendor ID、端口布局和 "
 "OLT 建立的业务会保留。GPON 序列号（厂商代码除外）、密码、LOID 和加密密钥从不"
 "记录，即使开启该选项也一样。"
@@ -17356,7 +17356,7 @@ msgid ""
 "example 0x1234) are padded with zeros. Switching formats preserves the same "
 "bytes. The line below the password shows the 10 bytes sent."
 msgstr ""
-"“文本”用于按原样输入、最多 10 个字符的密码，较短的用零字节补齐。“十六进制”用"
+"＂文本＂用于按原样输入、最多 10 个字符的密码，较短的用零字节补齐。＂十六进制＂用"
 "于运营商以十六进制提供或含有无法键入字节的密码，输入 20 位十六进制数；以 0x "
 "开头的较短值（例如 0x1234）用零补齐。切换格式时字节保持不变。密码下方一行显示"
 "实际发送的 10 个字节。"
@@ -17404,10 +17404,10 @@ msgid ""
 "stepping only delays registration. Applied immediately on Save & Apply."
 msgstr ""
 "仅当 OLT 请求序列号却始终不注册模块时使用。到达 OLT 的信号可能太弱或太强。选"
-"“开”时，模块从请求的功率开始，在注册前每 10 次序列号应答调整一次功率（满功"
-"率、−3 dB、−6 dB，然后再回到满功率）。OLT 之后的功率命令照常执行。“关”（默"
+"＂开＂时，模块从请求的功率开始，在注册前每 10 次序列号应答调整一次功率（满功"
+"率、−3 dB、−6 dB，然后再回到满功率）。OLT 之后的功率命令照常执行。＂关＂（默"
 "认）保持请求的功率，与原版固件相同。如果 OLT 已经能收到信号，调整功率只会推迟"
-"注册。点击“保存并应用”后立即生效。"
+"注册。点击＂保存并应用＂后立即生效。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/uboot.js
 msgid "Use only letters, digits and _ . , : = / + - (no spaces)."
@@ -17487,7 +17487,7 @@ msgstr "不计入模块识别的用户设置"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/status/include/15_gpon.js
 msgid "Uses each box's own Hide button. Show brings it back."
-msgstr "用的是每个卡片自己的“隐藏”按钮，点“显示”即可恢复。"
+msgstr "用的是每个卡片自己的＂隐藏＂按钮，点＂显示＂即可恢复。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js
 msgid "Utilisation per CPU"
@@ -17616,7 +17616,7 @@ msgstr "VLAN 设置 ›"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js
 msgid "VLAN tag added to untagged frames from the router (0-4094, or \"u\")."
-msgstr "给路由器发来的 untag 帧加上的 VLAN（0-4094，或“u”）。"
+msgstr "给路由器发来的 untag 帧加上的 VLAN（0-4094，或＂u＂）。"
 
 #: package/luci-app-gpon/msgids/gpon_keytext.js
 msgid "VLAN translation"
@@ -17890,7 +17890,7 @@ msgid ""
 "\"Save & Apply\"."
 msgstr ""
 "OLT 检查和读取的内容、业务如何到达路由器，以及如何维护模块。每项设置都注明了"
-"按“保存并应用”后更改何时生效。"
+"按＂保存并应用＂后更改何时生效。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon_svg.js
 msgid "What the OLT provisioned"
@@ -18012,7 +18012,7 @@ msgid ""
 "What the module presents to the OLT, value by value, and the custom profiles "
 "that change the model's values. Save & Apply applies them."
 msgstr ""
-"模块逐项向 OLT 呈现的值，以及修改型号值的自定义配置文件。点击“保存并应用”后生"
+"模块逐项向 OLT 呈现的值，以及修改型号值的自定义配置文件。点击＂保存并应用＂后生"
 "效。"
 
 #: package/luci-app-gpon/msgids/gpon_keytext.js
@@ -18024,7 +18024,7 @@ msgid ""
 "What the operator needs to let this module connect. Each setting shows when "
 "changes take effect after \"Save & Apply\"."
 msgstr ""
-"运营商允许此模块接入所需的内容。每项设置都注明了按“保存并应用”后更改何时生"
+"运营商允许此模块接入所需的内容。每项设置都注明了按＂保存并应用＂后更改何时生"
 "效。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon_svg.js
@@ -18113,9 +18113,9 @@ msgid ""
 "and to the next push. Use \"\\xHH\" for a byte you cannot type."
 msgstr ""
 "运营商推送固件时，模块会尽可能从镜像中读取版本并上报给 OLT，就像运营商的 ONT "
-"安装后那样。如果“连接状态”页面显示版本无法读取，或版本有误，请输入该固件在运"
+"安装后那样。如果＂连接状态＂页面显示版本无法读取，或版本有误，请输入该固件在运"
 "营商 ONT 上显示的版本。设置会立即应用于 OLT 最近推送的镜像，以及下一次推送。"
-"无法键入的字节用“\\xHH”表示。"
+"无法键入的字节用＂\\xHH＂表示。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js
 msgid ""
@@ -18272,7 +18272,7 @@ msgid ""
 "personal data\" on the Logger card."
 msgstr ""
 "这次采集是按读取到的原样保留个人数据（MAC 和 IP 地址、主机名、Equipment ID 和"
-"版本），还是将其遮蔽。用“日志服务”面板上的“包含个人数据”设置。"
+"版本），还是将其遮蔽。用＂日志服务＂面板上的＂包含个人数据＂设置。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/uboot.js
 msgid "Which image boots"
@@ -18329,12 +18329,12 @@ msgid ""
 "simultaneous responses, the module ignores this choice if a chip holds valid "
 "module data."
 msgstr ""
-"选“自动”（默认）时，模块在启动时、在路由器的 I2C 总线上应答之前先检查 A0h。如"
+"选＂自动＂（默认）时，模块在启动时、在路由器的 I2C 总线上应答之前先检查 A0h。如"
 "果有芯片应答，路由器从该芯片读取识别信息，除非它是空白的（所有字节均为 "
 "0xFF）。芯片空白或不存在时，由模拟 EEPROM 应答。如果检查无法得出结论，模拟 "
-"EEPROM 会等待路由器的首次读取，只有在没有其他设备应答时才应答。“模块自身的 "
-"EEPROM 芯片”会关闭模拟的识别信息，因此路由器不再收到上面的字段。如果 A0h 上没"
-"有其他设备应答，此选项会被忽略，以确保路由器仍能获得识别信息。“模拟”提供模拟"
+"EEPROM 会等待路由器的首次读取，只有在没有其他设备应答时才应答。＂模块自身的 "
+"EEPROM 芯片＂会关闭模拟的识别信息，因此路由器不再收到上面的字段。如果 A0h 上没"
+"有其他设备应答，此选项会被忽略，以确保路由器仍能获得识别信息。＂模拟＂提供模拟"
 "的识别信息。为避免同时应答，如果芯片存有有效模块数据，模块会忽略此选项。"
 
 #: package/luci-app-gpon/msgids/gpon_keytext.js
@@ -18390,8 +18390,8 @@ msgid ""
 "Switch one on only for the symptom it names under \"What each switch does\", "
 "or when a set-up guide for this line names it."
 msgstr ""
-"针对特定 OLT 的兼容措施，除非所选型号设置了某一项，否则全部关闭。仅在出现“各"
-"开关的作用”中所述的症状，或此线路的设置指南指明时，才开启某一项。"
+"针对特定 OLT 的兼容措施，除非所选型号设置了某一项，否则全部关闭。仅在出现＂各"
+"开关的作用＂中所述的症状，或此线路的设置指南指明时，才开启某一项。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
@@ -18431,7 +18431,7 @@ msgstr "路由器的写入"
 msgid ""
 "Writes them as this unit's identity; Save & Apply keeps them, Undo is in the "
 "list"
-msgstr "将其写为本设备的识别信息；“保存并应用”后保留，“撤销”在列表中"
+msgstr "将其写为本设备的识别信息；＂保存并应用＂后保留，＂撤销＂在列表中"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
 #, python-format
@@ -19306,7 +19306,7 @@ msgid ""
 "from — and his omci-utils, the base our omci-utils-ng grew from; and for "
 "testing Peter-Pon on his own fibre."
 msgstr ""
-"感谢他为 MA5671A 及同类模块发布的固件（其中“基于新版固件修改”beta 2026.08.14 "
+"感谢他为 MA5671A 及同类模块发布的固件（其中＂基于新版固件修改＂beta 2026.08.14 "
 "的用户态程序是 Peter-Pon 的起点），以及他的 omci-utils，我们的 omci-utils-ng "
 "正是在其基础上发展而来；也感谢他在自己的光纤上测试 Peter-Pon。"
 
@@ -21346,7 +21346,7 @@ msgstr "monitor：包处理引擎（COP）错误"
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js
 msgid ""
 "the monitor: not registered with the OLT (\"Reboot When Not Registered\")"
-msgstr "monitor：未在 OLT 上注册（“未注册时重启”）"
+msgstr "monitor：未在 OLT 上注册（＂未注册时重启＂）"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/profile.js
 msgid "the name of a member at the top of the file"
@@ -21496,7 +21496,7 @@ msgstr "原版固件"
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_profile_doc.js
 #, python-format
 msgid "the text \"%s\""
-msgstr "文本“%s”"
+msgstr "文本＂%s＂"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/profile.js
 msgid "the value, as the unit holds it"
@@ -21948,7 +21948,7 @@ msgstr ""
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js:1006
 #, python-format
 msgid "\"%s\" is named twice; each is named at most once."
-msgstr "“%s”出现了两次；每项最多出现一次。"
+msgstr "＂%s＂出现了两次；每项最多出现一次。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js:1004
 #, python-format
@@ -21957,8 +21957,8 @@ msgid ""
 "example 257.3=340), in that cell's own form, a space inside a text as "
 "\"\\x20\"; the values of \"What the OLT sees\" are set on the unit itself."
 msgstr ""
-"“%s”不是此配置文件的值。每项写作 CELL=VALUE（例如 257.3=340），使用该单元格自"
-"己的格式，文本中的空格写作“\\x20”；“OLT 看到的内容”中的值在本机上设置。"
+"＂%s＂不是此配置文件的值。每项写作 CELL=VALUE（例如 257.3=340），使用该单元格自"
+"己的格式，文本中的空格写作＂\\x20＂；＂OLT 看到的内容＂中的值在本机上设置。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js:957
 #, python-format
@@ -22005,7 +22005,7 @@ msgid_plural ""
 "%d more are not shown here: \"omng config_onu notice\" on the module lists "
 "every one."
 msgstr[0] ""
-"还有 %d 项未在此显示：在模块上运行“omng config_onu notice”可列出全部。"
+"还有 %d 项未在此显示：在模块上运行＂omng config_onu notice＂可列出全部。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_fidelity.js:92
 #, python-format
@@ -22193,7 +22193,7 @@ msgid ""
 "module after that many seconds; without a delay nothing happens. The setting "
 "clears itself at the next boot."
 msgstr ""
-"一次性操作：下方设置了延迟时，“保存并应用”后模块在这么多秒后重启；没设置延迟"
+"一次性操作：下方设置了延迟时，＂保存并应用＂后模块在这么多秒后重启；没设置延迟"
 "则什么也不做。下次启动时自动清除。"
 
 #: package/luci-app-gpon/msgids/gpon_keytext.js:73
@@ -22256,7 +22256,7 @@ msgid ""
 "known for this model\" means no record states the model's value: the model's "
 "family's or the module's own is sent."
 msgstr ""
-"标为“本机的值”的值属于本模块，而不属于型号。“此型号的值未知”表示没有任何记录"
+"标为＂本机的值＂的值属于本模块，而不属于型号。＂此型号的值未知＂表示没有任何记录"
 "给出型号的值：此时发送型号所属系列的值或模块自己的值。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:2731
@@ -22264,8 +22264,8 @@ msgid ""
 "A value no listed model gives (Vendor ID, Equipment ID, versions) is set on "
 "ONU Configuration › What the OLT sees."
 msgstr ""
-"列表中任何型号都没有的值（Vendor ID、Equipment ID、版本）在“ONU 配置 › OLT 看"
-"到的内容”中设置。"
+"列表中任何型号都没有的值（Vendor ID、Equipment ID、版本）在＂ONU 配置 › OLT 看"
+"到的内容＂中设置。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js:1229
 msgid ""
@@ -22332,7 +22332,7 @@ msgstr ""
 "接口的地址和 MAC。不会发送任何有关光纤线路、运营商或 GPON 认证信息的内容，也"
 "从不向光纤方向发送任何数据。开启后可从路由器上查到模块的地址（例如 MikroTik "
 "的 IP › Neighbors），或用于记录网络结构。关闭（默认）：不发送任何内容。点击"
-"“保存并应用”后立即生效。"
+"＂保存并应用＂后立即生效。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/about.js:187
 msgid ""
@@ -22347,7 +22347,7 @@ msgstr ""
 msgid ""
 "Another report from this module is being sent. Wait a moment, then press "
 "Send again."
-msgstr "此模块正在发送另一份报告。请稍候，然后再按“发送”。"
+msgstr "此模块正在发送另一份报告。请稍候，然后再按＂发送＂。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:1017
 msgid "Answered as done and kept; it has no effect on the traffic."
@@ -22381,11 +22381,11 @@ msgid ""
 "rebooting every few minutes. Only calibrated modules can arm it. Applied "
 "immediately on Save & Apply."
 msgstr ""
-"启用 ONU 驱动的“卡在 O1”看门狗。有光信号、但 ONU 约 2 分钟一直停在 O1（初始）"
-"状态（锁不上 OLT 的下行信号）时触发。模块会在日志中记录“Reboot forced due "
-"GTC stuck in O1”，然后正常重启。单纯断纤（无光）不会触发，ONU 正在注册或已注"
+"启用 ONU 驱动的＂卡在 O1＂看门狗。有光信号、但 ONU 约 2 分钟一直停在 O1（初始）"
+"状态（锁不上 OLT 的下行信号）时触发。模块会在日志中记录＂Reboot forced due "
+"GTC stuck in O1＂，然后正常重启。单纯断纤（无光）不会触发，ONU 正在注册或已注"
 "册（O2-O5）时也不会。默认关闭：如果重启后原因还在（例如光信号劣化或不兼容），"
-"模块会每隔几分钟重启一次。只有已校准的模块才能启用。“保存并应用”后立即生效。"
+"模块会每隔几分钟重启一次。只有已校准的模块才能启用。＂保存并应用＂后立即生效。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:1990
 #, python-format
@@ -22486,7 +22486,7 @@ msgid ""
 "as \"O5 lost\"."
 msgstr ""
 "从日志服务启动后（或连续无光 5 分钟后）的首次见光开始计算。短暂退出 O5 仍属于"
-"同一次尝试，并计为“O5 丢失”。"
+"同一次尝试，并计为＂O5 丢失＂。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/logger.js:202
 msgid ""
@@ -22503,7 +22503,7 @@ msgstr "关闭"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_profile_doc.js:1998
 msgid "Done: it is in the list on the right, where Undo takes it back."
-msgstr "完成：它已在右侧列表中，可在那里“撤销”。"
+msgstr "完成：它已在右侧列表中，可在那里＂撤销＂。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_profile_doc.js:2069
 msgid "Done: they are this unit's identity once you save."
@@ -22517,7 +22517,7 @@ msgstr "下行（限制）"
 msgid ""
 "Download the report from the PON Logger page and send it, so support for it "
 "can be added."
-msgstr "请在“PON 日志”页面下载报告并发送，以便添加对它的支持。"
+msgstr "请在＂PON 日志＂页面下载报告并发送，以便添加对它的支持。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js:629
 msgid ""
@@ -22563,7 +22563,7 @@ msgstr ""
 #, python-format
 msgid ""
 "Each time, the OLT restarted right after requesting \"%s\" (OMCI entity %d)."
-msgstr "每次 OLT 都在请求“%s”（OMCI 实体 %d）后立即重启了配置。"
+msgstr "每次 OLT 都在请求＂%s＂（OMCI 实体 %d）后立即重启了配置。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:495
 #, python-format
@@ -22592,7 +22592,7 @@ msgid ""
 msgstr "留空则保持模块当前呈现的值。清空字段不会恢复原值：要恢复，请输入原值。"
 
 msgid "Enter a VLAN ID from 0 to 4094 (optionally @0-7 for PCP, :1-4094 for source VLAN), \"u\", or \"x\"."
-msgstr "请输入 0 到 4094 之间的 VLAN ID（可选 @0-7 优先级、:1-4094 源 VLAN）、“u”或“x”。"
+msgstr "请输入 0 到 4094 之间的 VLAN ID（可选 @0-7 优先级、:1-4094 源 VLAN）、＂u＂或＂x＂。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_flash.js:448
 #, python-format
@@ -22621,7 +22621,7 @@ msgid ""
 "data\", only the kind of each message)."
 msgstr ""
 "日志服务每 5 秒记录一次光纤状态、光功率、告警和新的日志行；每分钟还记录一次计"
-"数器、设置、驱动表和 OLT 的 OMCI 消息（未开启“包含个人数据”时，只记录每条消息"
+"数器、设置、驱动表和 OLT 的 OMCI 消息（未开启＂包含个人数据＂时，只记录每条消息"
 "的类型）。"
 
 #: package/luci-app-gpon/msgids/gpon_keytext.js:75
@@ -22633,7 +22633,7 @@ msgid ""
 "mask identity and address values and keep the service structure."
 msgstr ""
 "与 OLT 交换的每条消息都连同时间完整保存在 RAM 中一个 128 KiB 的日志里，重启后"
-"丢失。“连接状态”和 MIB 页面读取它。“用于分享”的报告和记录始终不含序列号、"
+"丢失。＂连接状态＂和 MIB 页面读取它。＂用于分享＂的报告和记录始终不含序列号、"
 "LOID 和密码；未同意包含个人数据时，报告还会遮蔽身份和地址类的值，但保留业务结"
 "构。"
 
@@ -22656,7 +22656,7 @@ msgid ""
 "module answered it. Answers kept, or given as the operator's ONT gives them, "
 "are deliberate, not faults."
 msgstr ""
-"自 GPON 服务启动以来 OLT 发出的每个请求，以及模块如何应答。“已保存”的应答或按"
+"自 GPON 服务启动以来 OLT 发出的每个请求，以及模块如何应答。＂已保存＂的应答或按"
 "运营商 ONT 方式给出的应答是有意为之，不是故障。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/logger.js:251
@@ -22676,7 +22676,7 @@ msgstr "omcid 中的全部原始值，包括认证信息：不用于分享。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/profile.js:517
 msgid "Every value set here is removed from the page: Save & Apply to apply."
-msgstr "这里设置的所有值已从页面上删除：点击“保存并应用”后生效。"
+msgstr "这里设置的所有值已从页面上删除：点击＂保存并应用＂后生效。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js:513
 msgid ""
@@ -22732,7 +22732,7 @@ msgstr ""
 "开启：在模块注册之前，每 10 次序列号应答就切换一次功率（全功率、−3 dB、−6 "
 "dB、再回到全功率），从 OLT 请求的级别开始。之后 OLT 的功率命令照常执行。关闭"
 "（默认）：功率保持在 OLT 请求的级别，与原版固件相同。对于已能接收到此模块的 "
-"OLT，切换功率只会拖慢注册。在“保存并应用”时立即生效。"
+"OLT，切换功率只会拖慢注册。在＂保存并应用＂时立即生效。"
 
 #: package/luci-app-gpon/msgids/gpon_keytext.js:112
 msgid ""
@@ -22741,7 +22741,7 @@ msgid ""
 "monitor's commands during its first five rounds after start-up. Leave off "
 "otherwise."
 msgstr ""
-"用于排查问题：设置服务每次运行时，其命令及失败都会写入“状态 → 系统日志”；"
+"用于排查问题：设置服务每次运行时，其命令及失败都会写入＂状态 → 系统日志＂；"
 "GPON monitor 启动后前五轮执行的命令也会写入。其他情况下请保持关闭。"
 
 #: package/luci-app-gpon/msgids/gpon_keytext.js:105
@@ -22755,7 +22755,7 @@ msgid ""
 msgstr ""
 "来自路由器的不带标签的帧在发往运营商时会加上此 VLAN，返回时去掉标签。留空则由"
 "模块决定：运营商自己的规则能到达某项业务时保留该规则，否则模块自行找出 VLAN"
-"（“连接”页面会显示）。只有需要覆盖时才设置数值。输入“u”则不加标签转发。"
+"（＂连接＂页面会显示）。只有需要覆盖时才设置数值。输入＂u＂则不加标签转发。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_metrics.js:349
 #, python-format
@@ -22774,7 +22774,7 @@ msgstr "GitHub 未接受：%s"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_report.js:413
 msgid "GitHub sign-in expired. Press Send to try again."
-msgstr "GitHub 登录已过期。请按“发送”重试。"
+msgstr "GitHub 登录已过期。请按＂发送＂重试。"
 
 #: package/luci-app-gpon/root/usr/share/rpcd/acl.d/luci-app-gpon.json:3
 msgid "Grant access to the GPON ONU configuration pages"
@@ -22804,7 +22804,7 @@ msgid ""
 "started. The monitor sets the stored count back to 0 once the ONU reaches "
 "O5. No other reboot or restart is counted here."
 msgstr ""
-"本次启动时，“未注册时重启”（自动维护页，默认关闭）已经连续重启模块的次数。"
+"本次启动时，＂未注册时重启＂（自动维护页，默认关闭）已经连续重启模块的次数。"
 "ONU 进入 O5 后，monitor 会把保存的计数清零。其他重启都不计入。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js:628
@@ -22828,7 +22828,7 @@ msgstr ""
 "OLT 如何找到虚拟端口（VEIP）。原版：槽位 1（0x0101），与原版固件相同。"
 "PRX126 / 8311：槽位 14（0x0e01），与刷 8311 固件的 WAS-110 模块相同。仅当运营"
 "商线路期望该模块时才选择它。无论哪种，业务都会到达路由器；改变的只是 OLT 看到"
-"的内容。明确选择了 MIB 模板时忽略此项；如果设置了下方的“以太网端口槽位”，则用"
+"的内容。明确选择了 MIB 模板时忽略此项；如果设置了下方的＂以太网端口槽位＂，则用"
 "它代替 14 作为槽位。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_fidelity.js:85
@@ -22892,14 +22892,14 @@ msgid ""
 "its version in ONU Configuration (Firmware Version to Report)."
 msgstr ""
 "已完整接收并校验（%s）。模块无法读取其版本，因此上报之前的版本。如果 OLT 再次"
-"发送该固件，请在“ONU 配置”（上报的固件版本）中输入其版本。"
+"发送该固件，请在＂ONU 配置＂（上报的固件版本）中输入其版本。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:2853
 #, python-format
 msgid ""
 "It arrived complete and checked (%s). The module reports version %s, as set "
 "in ONU Configuration."
-msgstr "已完整接收并校验（%s）。模块按“ONU 配置”中的设置上报版本 %s。"
+msgstr "已完整接收并校验（%s）。模块按＂ONU 配置＂中的设置上报版本 %s。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:2854
 #, python-format
@@ -22975,7 +22975,7 @@ msgstr ""
 msgid ""
 "Its output is personal: send it as a file with \"Send data from my original "
 "ONT…\", never paste it."
-msgstr "其输出含个人信息：请用“发送原版 ONT 的数据…”以文件发送，不要粘贴。"
+msgstr "其输出含个人信息：请用＂发送原版 ONT 的数据…＂以文件发送，不要粘贴。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/profile.js:804
 msgid "Its verdict"
@@ -23075,7 +23075,7 @@ msgid ""
 msgstr ""
 "限制从 LAN 到模块本身的流量（本网页、SSH）。原版固件将其限制为约每秒 1,000 "
 "帧，可能导致页面卡顿。关闭（默认）：不限制。开启：按下面两个值限制。路由器的"
-"上网流量从不经过此路径。在“保存并应用”时立即生效。"
+"上网流量从不经过此路径。在＂保存并应用＂时立即生效。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/realtime.js:49
 msgid "Lost"
@@ -23090,7 +23090,7 @@ msgid ""
 "(except its maker code), the passwords, the LOID and the encryption keys are "
 "never recorded, even then."
 msgstr ""
-"除非开启下方的“包含个人数据”，MAC 地址只保留厂商部分，IP 地址替换为占位符。"
+"除非开启下方的＂包含个人数据＂，MAC 地址只保留厂商部分，IP 地址替换为占位符。"
 "OLT 读取的、不指向具体某台设备的识别信息（型号及其 Vendor ID、版本和端口布"
 "局）按输入原样保留。即使开启，也从不记录 GPON 序列号（厂商代码除外）、密码、"
 "LOID 和加密密钥。"
@@ -23113,13 +23113,13 @@ msgid ""
 "twice itself needs no pair. Untagged frames from the router pass unchanged "
 "unless a PVID is set."
 msgstr ""
-"把路由器侧 VLAN 映射为运营商侧 VLAN，多组用逗号分隔，格式“路由器:运营商”。示"
+"把路由器侧 VLAN 映射为运营商侧 VLAN，多组用逗号分隔，格式＂路由器:运营商＂。示"
 "例 2:41,3:43,4:u,5:44@5,x:46：路由器 VLAN 2 以运营商 VLAN 41 发出，3 对应 "
 "43，4 为 untag，5 对应 44 且 802.1p 优先级为 5，运营商 VLAN 46 不送达路由器。"
-"VLAN 范围 0-4094，“u” = untag，“@0-7” = 优先级，“@8” = 路由器的优先级，“x:V” "
-"= 不送达运营商 VLAN V。最多 16 对。“S.V:V”（例如 200.41:41）以双层标签送达运"
+"VLAN 范围 0-4094，＂u＂ = untag，＂@0-7＂ = 优先级，＂@8＂ = 路由器的优先级，＂x:V＂ "
+"= 不送达运营商 VLAN V。最多 16 对。＂S.V:V＂（例如 200.41:41）以双层标签送达运"
 "营商 VLAN V：路由器在外层 VLAN S（TPID 0x8100）内接收 V，并以同样方式发送；模"
-"块在发往运营商之前去掉 VLAN S。“R:V.R”（例如 100:1001.100）用于运营商要求路由"
+"块在发往运营商之前去掉 VLAN S。＂R:V.R＂（例如 100:1001.100）用于运营商要求路由"
 "器的 VLAN R 位于其 VLAN V 内、而路由器无法打两层标签的情况：路由器只收发 "
 "VLAN R；模块在发往运营商时在其外加上 VLAN V（TPID 0x8100），在发往路由器时去"
 "掉。自己能打两层标签的路由器不需要任何映射对。路由器发来的 untag 帧原样通过，"
@@ -23233,13 +23233,13 @@ msgstr "关于它的 OMCI 消息"
 msgid ""
 "ONU Configuration has the serial console on. Switch the console option on to "
 "see the kernel's messages."
-msgstr "“ONU 配置”中已开启 TTL 控制台。开启控制台选项即可看到内核消息。"
+msgstr "＂ONU 配置＂中已开启 TTL 控制台。开启控制台选项即可看到内核消息。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/uboot.js:111
 msgid ""
 "ONU Configuration has the serial console pins off, so the kernel's messages "
 "go nowhere."
-msgstr "“ONU 配置”中已关闭 TTL 控制台引脚，内核消息无处输出。"
+msgstr "＂ONU 配置＂中已关闭 TTL 控制台引脚，内核消息无处输出。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js:1310
 #, python-format
@@ -23267,7 +23267,7 @@ msgid ""
 msgstr ""
 "开启（默认）：模块始终向路由器报告有信号，所以即使没有光纤，LAN 链路和本页面"
 "也能访问。关闭：光纤断开时报告信号丢失，与原版固件相同；很多路由器会因此关闭"
-"该端口。在“保存并应用”时立即生效。"
+"该端口。在＂保存并应用＂时立即生效。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:1401
 msgid ""
@@ -23343,8 +23343,8 @@ msgid ""
 msgstr ""
 "运营商的设备会以两种方式之一安排此模块的上行数据。自动（默认）：当 OLT 的授权"
 "被拒收时，模块会自行调整上行时序。与原版固件相同：仅在 OLT 重新开始模块注册时"
-"调整。始终使用帧头偏移 / 始终不使用偏移：强制使用一种时序；仅当“自动”无法自行"
-"找到正确时序时，才使用其中之一。点击“保存并应用”后立即生效。"
+"调整。始终使用帧头偏移 / 始终不使用偏移：强制使用一种时序；仅当＂自动＂无法自行"
+"找到正确时序时，才使用其中之一。点击＂保存并应用＂后立即生效。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_report.js:471
 msgid "Optional: paste the line details into a secret gist at"
@@ -23379,8 +23379,8 @@ msgid ""
 "PVID and VLAN translation change the VLANs between the router and the "
 "module; the OLT keeps its own. They apply at once on Save & Apply."
 msgstr ""
-"PVID 和 VLAN 转换改变路由器与模块之间的 VLAN；OLT 保留自己的 VLAN。按“保存并"
-"应用”后立即生效。"
+"PVID 和 VLAN 转换改变路由器与模块之间的 VLAN；OLT 保留自己的 VLAN。按＂保存并"
+"应用＂后立即生效。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_metrics.js:290
 msgid "Packet engine view cost"
@@ -23461,8 +23461,8 @@ msgid ""
 "writes the new value to the U-Boot environment at once; the laser uses it "
 "from the next reboot."
 msgstr ""
-"显示下方的导入框，用于替换现有校准信息。只在恢复此模块自己的备份时这样做。“保"
-"存并应用”会立即把新值写入 uboot_env；激光器下次重启后使用它。"
+"显示下方的导入框，用于替换现有校准信息。只在恢复此模块自己的备份时这样做。＂保"
+"存并应用＂会立即把新值写入 uboot_env；激光器下次重启后使用它。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_goi.js:289
 msgid ""
@@ -23470,8 +23470,8 @@ msgid ""
 "(the value of its goi_config variable). Save & Apply writes it to the U-Boot "
 "environment at once; the laser uses it from the next reboot."
 msgstr ""
-"显示下方的导入框。粘贴此模块自己的校准备份（goi_config 变量的值）。“保存并应"
-"用”会立即把它写入 uboot_env；激光器下次重启后使用它。"
+"显示下方的导入框。粘贴此模块自己的校准备份（goi_config 变量的值）。＂保存并应"
+"用＂会立即把它写入 uboot_env；激光器下次重启后使用它。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js:2320
 #, python-format
@@ -23502,19 +23502,19 @@ msgid ""
 "Running = the logger process is alive now. \"Starts at boot\" = it is "
 "enabled in the init system (System → Startup shows the same switch)."
 msgstr ""
-"运行中 = 日志服务进程现在还在。“开机时启动” = 已在启动项中启用（“系统 → 启动"
-"项”里是同一个开关）。"
+"运行中 = 日志服务进程现在还在。＂开机时启动＂ = 已在启动项中启用（＂系统 → 启动"
+"项＂里是同一个开关）。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/profile.js:1353
 msgid "Save & Apply applies the changes at once."
-msgstr "“保存并应用”会立即应用更改。"
+msgstr "＂保存并应用＂会立即应用更改。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js:1338
 msgid ""
 "Save & Apply makes the module register with the OLT again: the connection "
 "stops until the OLT has set it up again, typically within a minute."
 msgstr ""
-"“保存并应用”会让模块重新向 OLT 注册：在 OLT 重新完成配置之前连接会中断，通常"
+"＂保存并应用＂会让模块重新向 OLT 注册：在 OLT 重新完成配置之前连接会中断，通常"
 "在一分钟内恢复。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js:1039
@@ -23574,7 +23574,7 @@ msgid ""
 "Settings on this module that change VLANs between the router and the "
 "operator. They apply at once on Save & Apply."
 msgstr ""
-"此模块上在路由器与运营商之间更改 VLAN 的设置。按“保存并应用”后立即生效。"
+"此模块上在路由器与运营商之间更改 VLAN 的设置。按＂保存并应用＂后立即生效。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_metrics.js:105
 msgid ""
@@ -23610,7 +23610,7 @@ msgid ""
 "the first snapshot, the last dark ones before the fibre was lit, the first "
 "minute after light and the first O5 snapshot."
 msgstr ""
-"光纤分析需要的快照会“固定”下来，不受大小上限影响：第一个快照、接光纤前最后几"
+"光纤分析需要的快照会＂固定＂下来，不受大小上限影响：第一个快照、接光纤前最后几"
 "个无光快照、见光后的第一分钟和首个 O5 快照。"
 
 #: package/luci-app-gpon/msgids/gpon_keytext.js:34
@@ -23622,7 +23622,7 @@ msgid ""
 "connection on them, the router does."
 msgstr ""
 "某些 OLT（中兴）会在 ONT 上配置多个互联网连接，每个 IP host 一个。本模块提供"
-"一个；对其余的，它按所呈现设备的方式应答，必要时“连接”页面会给出所需数量。额"
+"一个；对其余的，它按所呈现设备的方式应答，必要时＂连接＂页面会给出所需数量。额"
 "外的 IP host 只应答运营商：模块不在其上运行任何连接，由路由器负责。"
 
 #: package/luci-app-gpon/msgids/gpon_keytext.js:96
@@ -23635,7 +23635,7 @@ msgid ""
 "is completed at the next start."
 msgstr ""
 "有些板卡带有自己的 EEPROM 芯片，在 A0h 上响应路由器；此处设置的厂商字段只有写"
-"入该芯片才能到达路由器。开启后，模块会在“保存并应用”时写入它们：只更改六个厂"
+"入该芯片才能到达路由器。开启后，模块会在＂保存并应用＂时写入它们：只更改六个厂"
 "商字段和两个校验和，芯片最初的内容保存在模块上，因断电而中断的写入会在下次启"
 "动时完成。"
 
@@ -23646,7 +23646,7 @@ msgid ""
 "\"\\xHH\" writes a byte that cannot be typed; \"\\0\" pads at the end."
 msgstr ""
 "有些运营商还会检查第二个软件镜像。在此填写运营商 ONT 报告的第二个版本；关闭时"
-"发送型号的值。“\\xHH”表示无法键入的字节；“\\0”在末尾填充。"
+"发送型号的值。＂\\xHH＂表示无法键入的字节；＂\\0＂在末尾填充。"
 
 #: package/luci-app-gpon/msgids/gpon_keytext.js:39
 msgid ""
@@ -23660,7 +23660,7 @@ msgid ""
 msgstr ""
 "有些运营商会向模块推送自己的固件。本固件绝不会安装它：当前固件和设置保持不"
 "变。下载并保留（默认）：模块校验下载内容，内存足够时在内存中保留一份副本，可"
-"在“连接状态”页面下载。OLT 随后要求启动该固件时，模块报告新版本，这样 OLT 不会"
+"在＂连接状态＂页面下载。OLT 随后要求启动该固件时，模块报告新版本，这样 OLT 不会"
 "再次发送。不会向闪存写入任何内容。拒绝：模块报告下载失败；有些 OLT 会因此反复"
 "重发。"
 
@@ -23674,7 +23674,7 @@ msgid ""
 msgstr ""
 "有些运营商在线路上单独设置一个管理 VLAN，模块在其上获得地址后才开通上网服务。"
 "在此填写该 VLAN（不是上网 VLAN）：模块会自己在其上请求地址，路由器的流量不受"
-"影响。请在这里设置，而不是在“网络 → 接口”中设置（在那里做的更改会被还原）。留"
+"影响。请在这里设置，而不是在＂网络 → 接口＂中设置（在那里做的更改会被还原）。留"
 "空即关闭。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js:261
@@ -23713,7 +23713,7 @@ msgid ""
 "Signal Losses\"; switching it off also cancels a restore that is waiting. "
 "Off by default (the check runs)."
 msgstr ""
-"关闭光纤丢失检测，同时关闭“5 次信号丢失后恢复默认设置”；关闭检测还会取消正在"
+"关闭光纤丢失检测，同时关闭＂5 次信号丢失后恢复默认设置＂；关闭检测还会取消正在"
 "等待的恢复。默认关闭（检测在运行）。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:3263
@@ -23747,7 +23747,7 @@ msgid ""
 "together with short disconnections, and off again if the disconnections do "
 "not stop."
 msgstr ""
-"让驱动忽略“PLOAM Rx - message lost”事件，而不是重启链路。仅当系统日志中出现该"
+"让驱动忽略＂PLOAM Rx - message lost＂事件，而不是重启链路。仅当系统日志中出现该"
 "消息并伴随短暂掉线时才开启；如果掉线仍不停止，请重新关闭。"
 
 #: package/luci-app-gpon/msgids/gpon_keytext.js:103
@@ -23780,7 +23780,7 @@ msgstr "Alloc-ID 是 T-CONT 在运营商上行时隙时间表中的编号。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_report.js:454
 msgid "The GitHub sign-in is no longer valid. Press Send to sign in again."
-msgstr "GitHub 登录已失效。请按“发送”重新登录。"
+msgstr "GitHub 登录已失效。请按＂发送＂重新登录。"
 
 #: package/luci-app-gpon/msgids/gpon_keytext.js:65
 msgid ""
@@ -23818,7 +23818,7 @@ msgid ""
 msgstr ""
 "OLT 通过地址找到模块的以太网端口：端口所在的槽位以及该槽位上的端口——此处为槽"
 "位 1、端口 1。自有 ONT 编号方式不同的运营商（常见为槽位 10）会在那里查找。无"
-"论哪种，业务都会到达路由器：变化的只是 OLT 看到的内容。除非“连接”页面提示 "
+"论哪种，业务都会到达路由器：变化的只是 OLT 看到的内容。除非＂连接＂页面提示 "
 "OLT 请求了另一个槽位，否则请留空；届时页面会给出要输入的数字。该数字会写入 "
 "omcid 加载的 MIB 文件（以太网端口、其板卡及其下行队列）。"
 
@@ -23863,7 +23863,7 @@ msgid ""
 "the identity was copied. It does nothing while the ONT Version is empty."
 msgstr ""
 "OLT 会读取模块的硬件版本，还会再读取其中每块板卡的硬件版本。从运营商 ONT 复"
-"制 ONT 版本后，如果两者不同，有些 OLT 会拒绝此模块。“版本 = ONT 版本”把 ONT "
+"制 ONT 版本后，如果两者不同，有些 OLT 会拒绝此模块。＂版本 = ONT 版本＂把 ONT "
 "版本复制到每块板卡；第三项在三个值都已设置时，还会复制厂商和 Equipment ID。仅"
 "在复制身份信息后 OLT 拒绝模块时才使用此项。ONT 版本为空时此项不起作用。"
 
@@ -24003,8 +24003,8 @@ msgstr ""
 "模块告知路由器的比特率（EEPROM 页 A0h，单位为 100 Mbit/s）。本模块出厂时标注"
 "为 1.2 Gbit/s，但实际运行在 2.5 Gbit/s，因此信任该值的路由器会以 1 Gbit/s 建"
 "立链路。自动（留空，默认）：2.5 Gbit/s，除非 U-Boot 设置 sgmii_mode 使链路为 "
-"1 Gbit/s。出厂值：模块出厂时的设置。如果更改后路由器无法建立链路，请选择“出厂"
-"值”。"
+"1 Gbit/s。出厂值：模块出厂时的设置。如果更改后路由器无法建立链路，请选择＂出厂"
+"值＂。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash.js:194
 msgid ""
@@ -24088,7 +24088,7 @@ msgstr ""
 "不被读取、保存或转发，只保留一个总数。安全检查会监视测量过程，一旦出现可能干"
 "扰本户自身业务的迹象，便会自行关闭测量；此后测量保持关闭，直到将该选项关闭后"
 "再重新开启，或模块重启。关闭（默认）：仍会测量此模块自身的流量、共享电视和上"
-"行。点击“保存并应用”后立即生效。"
+"行。点击＂保存并应用＂后立即生效。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js:532
 msgid "The fibre you share with other homes"
@@ -24112,7 +24112,7 @@ msgid ""
 "\"\\0\" pads at the end."
 msgstr ""
 "OLT 读取的硬件版本。在哪里找：运营商 ONT 网页上的设备信息中。最多 14 个字符；"
-"关闭时发送型号的值。“\\xHH”表示无法键入的字节；“\\0”在末尾填充。"
+"关闭时发送型号的值。＂\\xHH＂表示无法键入的字节；＂\\0＂在末尾填充。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_metrics.js:97
 msgid ""
@@ -24191,7 +24191,7 @@ msgstr "线路变差：模块已自行恢复。"
 msgid ""
 "The line never gets past Registered: the OLT asks for the serial number but "
 "never accepts the module."
-msgstr "线路始终停留在“已注册”阶段，无法继续：OLT 请求序列号，但从不接纳模块。"
+msgstr "线路始终停留在＂已注册＂阶段，无法继续：OLT 请求序列号，但从不接纳模块。"
 
 #: package/luci-app-gpon/msgids/gpon_keytext.js:16
 msgid ""
@@ -24213,7 +24213,7 @@ msgid ""
 msgstr ""
 "OLT 读取的厂商代码，例如 HWTC（Huawei）、ALCL（Nokia/Alcatel-Lucent）或 ZTEG"
 "（ZTE）。在哪里找：运营商 ONT 序列号的前 4 个字母。关闭时发送型号的"
-"值。“\\xHH”表示无法键入的字节；“\\0”在末尾填充。"
+"值。＂\\xHH＂表示无法键入的字节；＂\\0＂在末尾填充。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_profile_doc.js:2129
 msgid "The model can learn these"
@@ -24229,7 +24229,7 @@ msgid ""
 msgstr ""
 "OLT 读取的型号名称；有些 OLT 只服务自家型号。模块认识的型号还会决定它如何应"
 "答 OLT。在哪里找：运营商 ONT 的标签上，例如 HG8245H。最多 20 个字符；关闭时发"
-"送型号的值。“\\xHH”表示无法键入的字节；“\\0”在末尾填充。"
+"送型号的值。＂\\xHH＂表示无法键入的字节；＂\\0＂在末尾填充。"
 
 #: package/luci-app-gpon/msgids/gpon_keytext.js:126
 msgid ""
@@ -24240,10 +24240,10 @@ msgid ""
 "bad frames followed by one quiet second can trip the check, and a reboot "
 "would drop a working link. Applied immediately on Save & Apply."
 msgstr ""
-"模块始终监视 LAN 口，在接收错误后上行流量立即停止时记录“LAN upstream traffic "
-"stuck!”。开启：随后重启一次。关闭（默认）：只记录，最多每分钟一次（原版固件会"
+"模块始终监视 LAN 口，在接收错误后上行流量立即停止时记录＂LAN upstream traffic "
+"stuck!＂。开启：随后重启一次。关闭（默认）：只记录，最多每分钟一次（原版固件会"
 "卡住，直到硬件看门狗将其复位）。一阵错误帧后紧跟一秒的静默也可能触发此检测，"
-"而重启会断开正常工作的链路。在“保存并应用”时立即生效。"
+"而重启会断开正常工作的链路。在＂保存并应用＂时立即生效。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:750
 msgid ""
@@ -24280,7 +24280,7 @@ msgid ""
 "The module could not connect it to the router. The Services section shows "
 "which one; For experts has the details."
 msgstr ""
-"模块无法将它连接到路由器。“业务”部分显示是哪一项；详细信息见“高级信息”。"
+"模块无法将它连接到路由器。＂业务＂部分显示是哪一项；详细信息见＂高级信息＂。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_report.js:430
 msgid "The module could not start the send."
@@ -24369,7 +24369,7 @@ msgstr ""
 "到您指定的电脑：tcp://HOST:PORT（监听程序，例如 nc -l PORT > image.bin）、"
 "tftp://HOST/NAME（接受上传的 TFTP 服务器）或 ftp://USER:PASS@HOST/DIR/（FTP "
 "服务器）。任何大小都可以：无需放入模块的内存。推送开始前，电脑必须已在监听。"
-"“连接状态”页面显示上一次发送的结果。留空（默认）：不发送任何内容；仍可用 ssh "
+"＂连接状态＂页面显示上一次发送的结果。留空（默认）：不发送任何内容；仍可用 ssh "
 "root@MODULE omng olt_image follow --wait > image.bin 取出固件。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js:1545
@@ -24421,7 +24421,7 @@ msgstr ""
 "取决于板卡：在 Huawei MA5671A 系列上，主机可能把它们读成发射故障"
 "（TX_FAULT）；在 Nokia G-010S-A 上，它们是模块在位（module-present）和 "
 "TX_DISABLE 引脚，因此控制台开启时，检查模块在位的路由器根本看不到模块。在模块"
-"能自行切换这些引脚的板卡上（G-010S-A），“保存并应用”会立即切换它们；其他情况"
+"能自行切换这些引脚的板卡上（G-010S-A），＂保存并应用＂会立即切换它们；其他情况"
 "下，更改在下次启动时生效。模块会按这里的设置保留控制台，因此可用作恢复控制"
 "台。"
 
@@ -24464,8 +24464,8 @@ msgid ""
 msgstr ""
 "运营商可以通过光纤、在管理 VLAN 上访问模块本身（例如用于 TR-069）。原版固件将"
 "该路径限制为 512 kbit/s；本模块默认不限制。开启：按下面两个值限制该路径。路由"
-"器的上网、电视和语音从不经过该路径，从路由器访问本网页和 SSH 也不经过。在“保"
-"存并应用”时立即生效。"
+"器的上网、电视和语音从不经过该路径，从路由器访问本网页和 SSH 也不经过。在＂保"
+"存并应用＂时立即生效。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js:2636
 #, python-format
@@ -24562,7 +24562,7 @@ msgstr "以表格显示"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_report.js:447
 msgid "The send stopped before it finished. Press Send to try again."
-msgstr "发送在完成前中断。请按“发送”重试。"
+msgstr "发送在完成前中断。请按＂发送＂重试。"
 
 #: package/luci-app-gpon/msgids/gpon_keytext.js:98
 msgid ""
@@ -24604,8 +24604,8 @@ msgid ""
 "be typed; \"\\0\" pads at the end."
 msgstr ""
 "OLT 读取的软件版本；有些 OLT 只接受自家 ONT 的版本。在哪里找：运营商 ONT 网页"
-"上“Software version”旁边，例如 V5R019C10S125。最多 14 个字符；关闭时发送型号"
-"的值。“\\xHH”表示无法键入的字节；“\\0”在末尾填充。"
+"上＂Software version＂旁边，例如 V5R019C10S125。最多 14 个字符；关闭时发送型号"
+"的值。＂\\xHH＂表示无法键入的字节；＂\\0＂在末尾填充。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_report.js:172
 msgid ""
@@ -24635,7 +24635,7 @@ msgid ""
 "This file includes personal data (the logger records with \"Include personal "
 "data\" on): do not post it publicly."
 msgstr ""
-"此文件包含个人数据（日志记录器在开启“包含个人数据”时记录）：请勿公开发布。"
+"此文件包含个人数据（日志记录器在开启＂包含个人数据＂时记录）：请勿公开发布。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_profile_doc.js:2039
 #, python-format
@@ -24817,7 +24817,7 @@ msgid ""
 "module's own maintenance. \"Save & Apply\" never reboots the module; each "
 "setting says when a change takes effect."
 msgstr ""
-"OLT 检查和读取的内容、业务如何到达路由器，以及模块自身的维护。“保存并应用”从"
+"OLT 检查和读取的内容、业务如何到达路由器，以及模块自身的维护。＂保存并应用＂从"
 "不重启模块；每项设置都会说明更改何时生效。"
 
 #: package/luci-app-gpon/msgids/gpon_keytext.js:289
@@ -24842,8 +24842,8 @@ msgid ""
 "Connection page lists it. Refuse: the module answers that it cannot do it. "
 "As the model: the rule of the operator's ONT model above."
 msgstr ""
-"OLT 请求模块无法执行的操作时，模块如何应答。 接受并保存：模块应答“完成”并保留"
-"该请求；“连接状态”页面会列出它。 拒绝：模块应答它无法执行。 与型号相同：上方"
+"OLT 请求模块无法执行的操作时，模块如何应答。 接受并保存：模块应答＂完成＂并保留"
+"该请求；＂连接状态＂页面会列出它。 拒绝：模块应答它无法执行。 与型号相同：上方"
 "运营商 ONT 型号的规则。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js:329
@@ -24851,7 +24851,7 @@ msgid ""
 "What the operator needs to let this module connect. \"Save & Apply\" does "
 "not reboot the module. Each setting says when a change takes effect."
 msgstr ""
-"运营商允许此模块连接所需的设置。“保存并应用”不会重启模块。每项设置都会说明更"
+"运营商允许此模块连接所需的设置。＂保存并应用＂不会重启模块。每项设置都会说明更"
 "改何时生效。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js:643
@@ -24892,7 +24892,7 @@ msgid ""
 "Attempts\" of at least 1. Off by default."
 msgstr ""
 "下方两个地址都不再应答时，把模块的 LAN 口（与路由器的连接）关闭 5 秒再打开。"
-"需要填写两个地址，并且“LAN 口重启前检测次数”和“LAN 口重启次数”都至少为 1。默"
+"需要填写两个地址，并且＂LAN 口重启前检测次数＂和＂LAN 口重启次数＂都至少为 1。默"
 "认关闭。"
 
 #: package/luci-app-gpon/msgids/gpon_keytext.js:200
@@ -24906,10 +24906,10 @@ msgid ""
 "per episode, nothing else. Applied within a second on Save & Apply."
 msgstr ""
 "GPON 服务不再读取驱动事件（PLOAM、告警、链路变化）时，其队列会溢出，内核日志"
-"出现“FIFO[device] overflow”。新出现超过 25 条这类日志时，按此选项处理。重启 "
+"出现＂FIFO[device] overflow＂。新出现超过 25 条这类日志时，按此选项处理。重启 "
 "GPON 服务（默认）：模块重新向 OLT 注册，最多每 5 分钟一次。重启模块：整个模块"
 "重启（约 75 秒），与原版固件相同。仅记录日志：每次只记一行日志，不做其他处"
-"理。在“保存并应用”后一秒内生效。"
+"理。在＂保存并应用＂后一秒内生效。"
 
 #: package/luci-app-gpon/msgids/gpon_keytext.js:205
 msgid ""
@@ -24933,9 +24933,9 @@ msgid ""
 "to the next push. \"\\xHH\" writes a byte that cannot be typed."
 msgstr ""
 "运营商推送固件时，模块会尽可能从镜像中读取其版本并上报给 OLT，就像运营商自己"
-"的 ONT 安装后那样。如果无法读取版本（“连接状态”页面会说明），或读取的版本有"
+"的 ONT 安装后那样。如果无法读取版本（＂连接状态＂页面会说明），或读取的版本有"
 "误，请输入该固件在运营商自己的 ONT 上显示的版本。设置会立即应用于 OLT 最近推"
-"送的镜像，以及下一次推送。“\\xHH”可写入无法键入的字节。"
+"送的镜像，以及下一次推送。＂\\xHH＂可写入无法键入的字节。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js:3237
 msgid "Where it is set now"
@@ -24981,7 +24981,7 @@ msgstr ""
 "运营商自己的 ONT 是后接独立路由器的光猫，还是集光猫和路由器于一体的设备。有"
 "些 OLT 只接受其中一种：请按运营商 ONT 的实际类型选择。技术名称：PPTP（以太网"
 "端口，接独立路由器）和 VEIP（路由器设备内部的虚拟端口）。每种都有自己的 MIB "
-"模板；“MIB 模板”（高级模式）提供其他运营商的变体，MIB 页面会显示当前使用的模"
+"模板；＂MIB 模板＂（高级模式）提供其他运营商的变体，MIB 页面会显示当前使用的模"
 "板。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_metrics.js:134
@@ -24993,7 +24993,7 @@ msgid ""
 "Whether this capture keeps MAC and IP addresses and host names as they are, "
 "or masked. Set it under Control."
 msgstr ""
-"这次采集是原样保留 MAC 和 IP 地址以及主机名，还是遮蔽后记录。在“控制”中设置。"
+"这次采集是原样保留 MAC 和 IP 地址以及主机名，还是遮蔽后记录。在＂控制＂中设置。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash.js:66
 msgid ""
@@ -25034,8 +25034,8 @@ msgid ""
 "Switch one on only for the symptom it names under \"What each switch does\", "
 "or when a setup guide for this line names it."
 msgstr ""
-"针对特定 OLT 的兼容措施，除非所选型号设置了某一项，否则全部关闭。仅在出现“各"
-"开关的作用”中所述的症状，或此线路的设置指南指明时，才开启某一项。"
+"针对特定 OLT 的兼容措施，除非所选型号设置了某一项，否则全部关闭。仅在出现＂各"
+"开关的作用＂中所述的症状，或此线路的设置指南指明时，才开启某一项。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/mib.js:158
 msgid "Worth a look"
@@ -25224,7 +25224,7 @@ msgid ""
 "source the next time it reads the module (unplug and re-insert it, or "
 "restart the router's SFP port)."
 msgstr ""
-"点击“保存并应用”后立即生效；路由器下次读取模块时，会从新的来源读取识别信息"
+"点击＂保存并应用＂后立即生效；路由器下次读取模块时，会从新的来源读取识别信息"
 "（拔出并重新插入模块，或重启路由器的 SFP 端口）。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js:1047
@@ -25245,7 +25245,7 @@ msgid ""
 "VLAN 1-4094, priority 0-7. Unicast traffic and the channel requests (IGMP) "
 "are not changed. Leave empty to keep the OLT's multicast VLAN."
 msgstr ""
-"改变运营商组播（电视）送往路由器时的 VLAN，即 19.07 固件的“组播 VLAN 转换”。"
+"改变运营商组播（电视）送往路由器时的 VLAN，即 19.07 固件的＂组播 VLAN 转换＂。"
 "典型用途：机顶盒要在 IPTV（认证）VLAN 上收电视，而运营商用单独的组播 VLAN 下"
 "发。\n"
 "只填一个 VLAN，例如 43 或 43@5：所有组播都以 VLAN 43 送到路由器（可选 802.1p "
@@ -25285,7 +25285,7 @@ msgid ""
 "How the module follows the OLT's upstream allocation scheme. On Automatic it "
 "remembers the timing that worked with this OLT and starts with it next time."
 msgstr ""
-"模块如何遵循 OLT 的上行分配方案。设为“自动”时，模块会记住在此 OLT 上有效的时"
+"模块如何遵循 OLT 的上行分配方案。设为＂自动＂时，模块会记住在此 OLT 上有效的时"
 "序，下次从它开始。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js:1077
@@ -25334,10 +25334,10 @@ msgid ""
 "priority, \"x:V\" = do not deliver operator VLAN V. At most 16 pairs. "
 "Untagged frames from the router pass unchanged unless a PVID is set."
 msgstr ""
-"把路由器侧 VLAN 映射为运营商侧 VLAN，多组用逗号分隔，格式“路由器:运营商”。示"
+"把路由器侧 VLAN 映射为运营商侧 VLAN，多组用逗号分隔，格式＂路由器:运营商＂。示"
 "例 2:41,3:43,4:u,5:44@5,x:46：路由器 VLAN 2 以运营商 VLAN 41 发出，3 对应 "
 "43，4 为 untag，5 对应 44 且 802.1p 优先级为 5，运营商 VLAN 46 不送达路由器。"
-"VLAN 范围 0-4094，“u” = untag，“@0-7” = 优先级，“@8” = 路由器的优先级，“x:V” "
+"VLAN 范围 0-4094，＂u＂ = untag，＂@0-7＂ = 优先级，＂@8＂ = 路由器的优先级，＂x:V＂ "
 "= 不送达运营商 VLAN V。最多 16 对。路由器发来的 untag 帧原样通过，除非设置了 "
 "PVID。"
 
@@ -25363,7 +25363,7 @@ msgstr "驱动事件队列溢出处理"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js:932
 msgid "Only if the log shows \"PLOAM Rx - message lost\" with short drops."
-msgstr "仅在日志中出现“PLOAM Rx - message lost”并伴随短暂掉线时启用。"
+msgstr "仅在日志中出现＂PLOAM Rx - message lost＂并伴随短暂掉线时启用。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js:1118
 msgid "Reboot When LAN Upstream Is Stuck"
@@ -25439,7 +25439,7 @@ msgid ""
 msgstr ""
 "有些运营商会向 ONU 推送自己的固件。本固件绝不会安装它：当前固件和设置保持不"
 "变。下载并保留（默认）：在空闲内存足够时，模块接受下载并进行校验，在内存中保"
-"留一份副本，可在“连接”页面下载。当运营商随后要求模块启动新固件时，模块会重新"
+"留一份副本，可在＂连接＂页面下载。当运营商随后要求模块启动新固件时，模块会重新"
 "连接并报告运营商的版本，因此运营商不会再次发送。不会向闪存写入任何内容。拒"
 "绝：模块应答下载失败。有些运营商会因此反复重发。"
 
@@ -25457,13 +25457,13 @@ msgid ""
 "set the VLAN here, not on the Network → Interfaces page; changes made there "
 "are reverted. Leave empty to turn it off."
 msgstr ""
-"有些运营商在线路上单独放一个“管理”VLAN（用于 TR-069 / ACS 管理），在模块拿到"
+"有些运营商在线路上单独放一个＂管理＂VLAN（用于 TR-069 / ACS 管理），在模块拿到"
 "该 VLAN 的 IP 地址之前不会开通上网服务。在这里填入该 VLAN（需与上面上网 PVID "
 "不同），模块会为该 VLAN 建立本地管理接口并运行 DHCP 客户端，让运营商看到设备"
 "拿到地址后放通业务。以太网口上的上网 VLAN 不受影响（视 OLT 下发规则和桥接模式"
 "而定，该管理 VLAN 仍可能透传到后端路由）。\n"
-"模块会自动创建并管理自己的“mgmt”网络接口——请在这里设置该 VLAN，不要在「网络 "
-"→ 接口」页面手动修改，那里的改动会被还原。留空即可关闭。"
+"模块会自动创建并管理自己的＂mgmt＂网络接口——请在这里设置该 VLAN，不要在＂网络 "
+"→ 接口＂页面手动修改，那里的改动会被还原。留空即可关闭。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js:1043
 msgid "Speed Shown to the Router"
@@ -25529,8 +25529,8 @@ msgid ""
 "when Save & Apply makes the ONU register with the OLT again (a note above "
 "the form says so before saving), or only after a manual reboot."
 msgstr ""
-"用于对接 OLT 的身份伪装、VLAN 及互通性配置。「保存并应用」不会重启模块，只有「自动维护」选项卡中的「单次重启」才会重启。每项设置的说明均注明了修改的生效时机：立即生效、保存并应用时触发 ONU 重新向 OLT 注册（保存前表单上方会提示），或仅在手动重启后生效。"
-"运营商允许此模块连接所需的设置。“保存并应用”不会重启模块。每项设置都会说明更"
+"用于对接 OLT 的身份伪装、VLAN 及互通性配置。＂保存并应用＂不会重启模块，只有＂自动维护＂选项卡中的＂单次重启＂才会重启。每项设置的说明均注明了修改的生效时机：立即生效、保存并应用时触发 ONU 重新向 OLT 注册（保存前表单上方会提示），或仅在手动重启后生效。"
+"运营商允许此模块连接所需的设置。＂保存并应用＂不会重启模块。每项设置都会说明更"
 "改何时生效。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js:1077
@@ -25741,7 +25741,7 @@ msgid ""
 "Applied immediately on Save & Apply without rebooting."
 msgstr ""
 "为 MAC 认证的 OLT 设置 PRX300 PON 主接口 (pon0) 的 MAC 地址。\n"
-"点击“保存并应用”后立即生效，无需重启。"
+"点击＂保存并应用＂后立即生效，无需重启。"
 
 msgid ""
 "Custom MAC address for the module's TR-069 / management interface (pon_mgmt, "
@@ -25766,7 +25766,7 @@ msgstr ""
 "留空时，若在 网络 → 接口 → 设备 中修改了 LCT 接口（eth0_0_1_lct / br-lan）的 "
 "MAC 地址（如克隆原厂光猫 MAC），pon_mgmt 也会自动跟随；否则从模块出厂基础 "
 "MAC 自动派生。\n"
-"点击「保存并应用」后立即生效，不会中断上网 VLAN。"
+"点击＂保存并应用＂后立即生效，不会中断上网 VLAN。"
 
 msgid "Active MAC address: %s"
 msgstr "当前生效 MAC 地址：%s"
@@ -25930,7 +25930,7 @@ msgid ""
 "and SPI-NAND mtd4 (\"calibration\"). Do not erase mtd4 or overwrite factory "
 "calibration tables in A2h."
 msgstr ""
-"PRX126 的出厂光学校准由光器件固件与 SPI-NAND mtd4（\"calibration\"）管理。切"
+"PRX126 的出厂光学校准由光器件固件与 SPI-NAND mtd4（＂calibration＂）管理。切"
 "勿擦除 mtd4 或覆写 A2h 页中的出厂校准表。"
 
 msgid "Hardware calibration (read-only)"
@@ -26239,7 +26239,7 @@ msgstr "已预留 %s（%s + %s）"
 msgid ""
 "Firmware updates on PRX126 are performed through System › Backup / Flash "
 "Firmware (sysupgrade)."
-msgstr "PRX126 的固件升级请通过“系统 › 备份/升级固件”（sysupgrade）完成。"
+msgstr "PRX126 的固件升级请通过＂系统 › 备份/升级固件＂（sysupgrade）完成。"
 
 msgid "Device"
 msgstr "设备"
@@ -26349,7 +26349,7 @@ msgid "unset"
 msgstr "未设置"
 
 msgid "Bank selection and validity flags are managed on the Flash page."
-msgstr "启动分区选择与有效标记在“闪存”页面中进行管理。"
+msgstr "启动分区选择与有效标记在＂闪存＂页面中进行管理。"
 
 msgid "1 (enabled)"
 msgstr "1（启用）"
@@ -26490,7 +26490,7 @@ msgid ""
 "and on Save & Apply."
 msgstr ""
 "警告：启用 TTL UART 发送脚会驱动 SFP 第 2 针，部分主机会将其识别为 TX_FAULT。"
-"开机时与 U-Boot 环境变量（uart_select / console_en）同步，点击“保存并应用”后"
+"开机时与 U-Boot 环境变量（uart_select / console_en）同步，点击＂保存并应用＂后"
 "会立即同步环境变量与 GPIO 状态。"
 
 msgid ""
@@ -26505,7 +26505,7 @@ msgstr ""
 "位于 SFP+ 金手指引脚的 3.3 V TTL 串口控制台（PRX126 GPIO 30 复用为 UART TX / "
 "TX_FAULT，GPIO 28 为 UART RX）。\n"
 "开机时会根据 U-Boot 环境变量（uart_select）自动同步该开关与 GPIO 状态；在页面"
-"修改并点击“保存并应用”后，会立即通过 GPIO 生效并同步写入 U-Boot 的 "
+"修改并点击＂保存并应用＂后，会立即通过 GPIO 生效并同步写入 U-Boot 的 "
 "uart_select 与 console_en。\n"
 "关闭后会设置 uart_select=off 并将 UART 发送脚拉低，使监测 SFP 第 2 针的主机不"
 "再触发 TX_FAULT。"
@@ -26513,7 +26513,7 @@ msgstr ""
 msgid ""
 "Whether the Linux TTL serial console is enabled (syncs with ONU "
 "Configuration)."
-msgstr "是否启用 Linux 阶段 TTL 串口控制台（与“ONU 配置”同步）。"
+msgstr "是否启用 Linux 阶段 TTL 串口控制台（与＂ONU 配置＂同步）。"
 
 msgid "Controls U-Boot UART mux before Linux starts."
 msgstr "控制进入 Linux 之前 U-Boot 阶段的串口复用方式。"
@@ -26536,7 +26536,7 @@ msgid ""
 "saved."
 msgstr ""
 "控制 Linux 运行阶段的 TTL UART GPIO（GPIO 30 发送 / GPIO 28 接收），并与 "
-"uart_select 及“GPON › ONU 配置”同步，保存后立即生效。"
+"uart_select 及＂GPON › ONU 配置＂同步，保存后立即生效。"
 
 msgid "U-Boot UART mux (uart_select)"
 msgstr "U-Boot 串口复用（uart_select）"
@@ -26548,7 +26548,7 @@ msgid ""
 "GPIOs low."
 msgstr ""
 "控制 U-Boot 引导脚本（flash_flash）中 uart_set_cmd 的行为，并作为 Linux 启动"
-"时 TTL 串口开关的权威状态来源。默认开启串口；\"off\" 通过 CHIPTOP IFMUX_CFG"
+"时 TTL 串口开关的权威状态来源。默认开启串口；＂off＂ 通过 CHIPTOP IFMUX_CFG"
 "（0xB6180121=0xf8）关闭串口并在启动时同步拉低 GPIO。"
 
 msgid "XGS-PON module"
@@ -26581,7 +26581,7 @@ msgstr "IGMP 版本"
 msgid ""
 "Override the IGMP version used for multicast (IPTV). Leave automatic to "
 "follow the OLT."
-msgstr "覆盖用于组播（IPTV）的 IGMP 版本。保持“自动”则跟随 OLT 下发配置。"
+msgstr "覆盖用于组播（IPTV）的 IGMP 版本。保持＂自动＂则跟随 OLT 下发配置。"
 
 msgid "Automatic (OLT)"
 msgstr "自动 (OLT)"
@@ -26625,7 +26625,7 @@ msgstr ""
 "在独立 VLAN 中访问模块的 LuCI / SSH，与其他上网业务 VLAN 隔离。\n"
 "此项为 eth0_0_1_lct 上的本地管理通道（不同于上方运营商 TR-069 管理 VLAN），请"
 "勿与任何 PON 业务 VLAN 冲突。\n"
-"点击「保存并应用」后立即生效，不会中断上网业务。"
+"点击＂保存并应用＂后立即生效，不会中断上网业务。"
 
 msgid "LCT VLAN Mode"
 msgstr "LCT VLAN 模式"
@@ -26651,7 +26651,7 @@ msgid ""
 "(configure the router's matching VLAN first so you do not lose access)."
 msgstr ""
 "新增独立接口（默认）：在 LAN 防火墙区域新建基于 lct.<vid>（底层 "
-"eth0_0_1_lct）的 \"lct_vlan\" 接口，同时保留无标签 br-lan 的管理访问作为兜"
+"eth0_0_1_lct）的 ＂lct_vlan＂ 接口，同时保留无标签 br-lan 的管理访问作为兜"
 "底。\n"
 "替换 LAN 端口：将 br-lan 桥接端口由 eth0_0_1_lct 替换为 lct.<vid>，保存后将立"
 "即关闭无标签管理入口（请先在路由器侧配置好对应 VLAN，以免失联）。"
@@ -26716,7 +26716,7 @@ msgid "LCT VLAN Status"
 msgstr "LCT VLAN 状态"
 
 msgid "Not saved yet. Click Save & Apply to activate the LCT VLAN interface."
-msgstr "尚未保存。点击「保存并应用」以启用 LCT VLAN 接口。"
+msgstr "尚未保存。点击＂保存并应用＂以启用 LCT VLAN 接口。"
 
 msgid ""
 "Conflicts with PON service VLAN %d — GSWIP will divert VLAN %d frames away "
@@ -26780,7 +26780,7 @@ msgid ""
 "page."
 msgstr ""
 "轻量级 TR-069 客户端，用于运营商自动注册下发 WAN/VLAN 配置表、光功率遥测上报"
-"及远程管理（7547 反向连接 / 远程重启）。使用前请先在「ONU 配置」页面设置管理 "
+"及远程管理（7547 反向连接 / 远程重启）。使用前请先在＂ONU 配置＂页面设置管理 "
 "VLAN（pon_mgmt）。"
 
 msgid "TR-069 Runtime Status"
@@ -26952,7 +26952,7 @@ msgid "Details (BRAS / DHCP IP / DNS / SIP)"
 msgstr "详情（BRAS / DHCP IP / DNS / SIP）"
 
 msgid "No probe results yet. Click \"Probe VLANs Now\" after PON reaches O5."
-msgstr "暂无探测结果。请在光路进入 O5 状态后点击“立即探测 VLAN”。"
+msgstr "暂无探测结果。请在光路进入 O5 状态后点击＂立即探测 VLAN＂。"
 
 msgid "Recommended"
 msgstr "推荐配置"
@@ -27052,7 +27052,7 @@ msgid ""
 "region — use VLAN Discovery on ONU Configuration or enter your local VoIP "
 "VLAN."
 msgstr ""
-"自动填充常见 PCP、IMS 网段与域名模板。各地区 VoIP VLAN 不同，请在“ONU 配置”中"
+"自动填充常见 PCP、IMS 网段与域名模板。各地区 VoIP VLAN 不同，请在＂ONU 配置＂中"
 "使用 VLAN 探测获取或手动填写本地 VoIP VLAN。"
 
 msgid "-- Custom / Keep Current --"
@@ -27074,7 +27074,7 @@ msgid ""
 "Local carrier VoIP VLAN (varies by province/city; can be auto-filled from "
 "ONU Configuration -> Delivery -> VLAN Discovery)."
 msgstr ""
-"本地运营商语音 VLAN（各省市不同，可通过“ONU 配置 -> 转发 -> VLAN 探测”自动填"
+"本地运营商语音 VLAN（各省市不同，可通过＂ONU 配置 -> 转发 -> VLAN 探测＂自动填"
 "充）。"
 
 msgid "VoIP 802.1p Priority (PCP)"
@@ -27309,7 +27309,7 @@ msgid "No recognizable ONT fields found in pasted text."
 msgstr "未在粘贴内容中识别到有效的光猫配置字段。"
 
 msgid "Imported %d field(s): %s. Click Save & Apply or reload page to review."
-msgstr "已导入 %d 项配置：%s。请点击“保存并应用”或刷新页面确认。"
+msgstr "已导入 %d 项配置：%s。请点击＂保存并应用＂或刷新页面确认。"
 
 msgid "Enable STUN / UDP ConnectionRequest"
 msgstr "启用 STUN / UDP 反向连接"
@@ -27429,7 +27429,7 @@ msgid ""
 "minutes. Only calibrated modules can arm it. Applied immediately on Save & "
 "Apply."
 msgstr ""
-"启用 ONU 驱动的“卡在 O1 状态”看门狗。当存在光信号但 ONU 持续停留在 O1 初始态"
+"启用 ONU 驱动的＂卡在 O1 状态＂看门狗。当存在光信号但 ONU 持续停留在 O1 初始态"
 "（无法锁定 OLT 下行信号）约 2 分钟时，模块将记录日志并平滑重启。\n"
 "纯断纤（无光）或已进入注册/在线状态（O2-O5）时不会触发。\n"
 "默认关闭：若光路衰减或制式不兼容等根因持续存在，开启后会导致每隔几分钟循环重"
@@ -27480,7 +27480,7 @@ msgid ""
 "down. Applied immediately on Save & Apply."
 msgstr ""
 "控制 ONU 驱动 LAN 流量看门狗的动作。看门狗每秒检查一次 LAN 口：当检测到超长帧"
-"与接收溢出且下一秒上行包计数停滞时，会记录“LAN upstream traffic stuck!”。\n"
+"与接收溢出且下一秒上行包计数停滞时，会记录＂LAN upstream traffic stuck!＂。\n"
 "开启：平滑重启模块一次。\n"
 "关闭（默认）：仅记录日志（每分钟最多一次），保持运行（原厂固件会卡死驱动直至"
 "硬件看门狗复位）。\n"
@@ -27494,9 +27494,9 @@ msgid ""
 "number, the LOID and the passwords; without consent to personal data the "
 "report also masks identity and address values, keeping the service structure."
 msgstr ""
-"每条 OMCI 报文均带时间戳完整保存在内存中（128 KiB 环形缓冲，重启清空），供“连"
-"接”与“MIB”页面读取。\n"
-"仅导出离开模块的数据会被脱敏：PON 日志报告及“分享用”抓包始终剔除序列号、LOID "
+"每条 OMCI 报文均带时间戳完整保存在内存中（128 KiB 环形缓冲，重启清空），供＂连"
+"接＂与＂MIB＂页面读取。\n"
+"仅导出离开模块的数据会被脱敏：PON 日志报告及＂分享用＂抓包始终剔除序列号、LOID "
 "和密码；未勾选个人数据授权时还会隐藏身份与地址字段，仅保留业务结构。"
 
 msgid ""
@@ -27549,7 +27549,7 @@ msgstr ""
 "路由器发来的无标签帧在发往运营商方向时会打上此 VLAN 标签，下行返回时自动剥"
 "离。\n"
 "留空由模块自动决定（优先沿用运营商规则，否则自动识别）。仅需覆盖时填写；输入 "
-"\"u\" 表示保持无标签透传。"
+"＂u＂ 表示保持无标签透传。"
 
 msgid ""
 "How the VEIP is numbered in the OMCI MIB file omcid loads.\n"
@@ -27567,7 +27567,7 @@ msgstr ""
 "原厂（Stock）：VEIP 与内部以太网口为实例 0x0101（槽位 1 端口 1）。\n"
 "PRX126 / 8311：采用 WAS-110 / 8311 风格编号（槽位 14，实例 0x0e01，卡槽/电路"
 "板 0x010e）。实际流量仍走同一网口，仅改变 OLT 看到的 OMCI 结构。\n"
-"手动指定 MIB 模板时忽略此项；若下方设置了“以太网口槽位”，则优先使用该槽位号。"
+"手动指定 MIB 模板时忽略此项；若下方设置了＂以太网口槽位＂，则优先使用该槽位号。"
 
 msgid ""
 "Maps VLANs on the router side to VLANs on the operator side, as comma-"
@@ -27578,10 +27578,10 @@ msgid ""
 "priority. At most 16 pairs.\n"
 "Untagged frames from the router pass unchanged unless a PVID is set."
 msgstr ""
-"将路由器侧 VLAN 映射到运营商侧 VLAN，格式为逗号分隔的“路由器:运营商”对。\n"
+"将路由器侧 VLAN 映射到运营商侧 VLAN，格式为逗号分隔的＂路由器:运营商＂对。\n"
 "示例 2:41,3:43,4:u,5:44@5 — 路由器 VLAN 2 映射为运营商 41，3 映射为 43，4 去"
 "标签，5 映射为 44 且 802.1p 优先级为 5。\n"
-"VLAN 取值 0-4094，\"u\" 表示去标签，\"@0-7\" 指定优先级，\"@8\" 保留原优先"
+"VLAN 取值 0-4094，＂u＂ 表示去标签，＂@0-7＂ 指定优先级，＂@8＂ 保留原优先"
 "级，最多 16 组。\n"
 "未设置 PVID 时，路由器的无标签帧保持不变。"
 
@@ -27607,7 +27607,7 @@ msgstr ""
 "部分运营商会同时校验双分区软件版本（当前镜像 0 与备用镜像 1）。此处填写原光猫"
 "上报的第二个版本号；留空则双分区均发送上方的软件版本（若上方也留空则使用 "
 "omcid 默认版本）。\n"
-"支持 \"\\0\" 末尾补零与 \"\\xHH\" 十六进制字节。"
+"支持 ＂\\0＂ 末尾补零与 ＂\\xHH＂ 十六进制字节。"
 
 msgid ""
 "Some operators push their own firmware to the ONU. This firmware never "
@@ -27623,7 +27623,7 @@ msgid ""
 msgstr ""
 "部分运营商会通过 OMCI 向光猫推送固件。本固件绝不会真的刷写，始终保留当前系统"
 "与配置。\n"
-"下载并暂存（默认）：接受下载并在内存足够时暂存（可在“连接”页导出），当 OLT 要"
+"下载并暂存（默认）：接受下载并在内存足够时暂存（可在＂连接＂页导出），当 OLT 要"
 "求激活时重连并伪报新版本号，避免反复推送，绝不写闪存。\n"
 "拒绝：直接回复下载失败（部分 OLT 可能会持续重试推送）。"
 
@@ -27686,7 +27686,7 @@ msgstr ""
 "OLT 通过槽位号和端口号定位光猫以太网口（默认槽位 1 端口 1）。部分运营商光猫使"
 "用其他槽位号（如槽位 10）。修改此项仅改变 OLT 看到的 OMCI 结构，不影响业务到"
 "达路由器。\n"
-"除非“连接”页提示 OLT 请求了其他槽位，否则请留空。"
+"除非＂连接＂页提示 OLT 请求了其他槽位，否则请留空。"
 
 msgid ""
 "The OLT reads a hardware version for the whole ONU (the ONT Version above) "
@@ -27702,7 +27702,7 @@ msgid ""
 msgstr ""
 "OLT 除读取整机硬件版本（上方 ONT 版本）外，还会读取每张板卡的版本（OMCI ME 6 "
 "电路板）。部分 OLT 会比对两者一致性。\n"
-"“版本 = ONT 版本”会将 ONT 版本同步到所有板卡；第三项还会一并同步厂商 ID 与设"
+"＂版本 = ONT 版本＂会将 ONT 版本同步到所有板卡；第三项还会一并同步厂商 ID 与设"
 "备 ID。\n"
 "仅在修改身份后被 OLT 拒收时启用；ONT 版本为空时不生效。"
 
@@ -27736,7 +27736,7 @@ msgstr ""
 "光猫以太网口的 OMCI 模型：\n"
 "PPTP：物理以太网口（ME 11），经典桥接 SFU 模式；\n"
 "VEIP：虚拟以太网接口（ME 329），常见于路由型 HGU 光猫。\n"
-"请与原光猫类型保持一致；其他专用模板可在专家模式的“ONT 配置模板”页选择。"
+"请与原光猫类型保持一致；其他专用模板可在专家模式的＂ONT 配置模板＂页选择。"
 
 msgid ""
 "The ONU driver hands its events (PLOAM, alarms, link changes) to each "
@@ -27752,7 +27752,7 @@ msgid ""
 "Only log it: one log line per episode, nothing else.\n"
 "Applied within a second on Save & Apply."
 msgstr ""
-"当 ONU 驱动事件队列溢出（内核日志出现大量 \"FIFO[device] overflow\"）超过 25 "
+"当 ONU 驱动事件队列溢出（内核日志出现大量 ＂FIFO[device] overflow＂）超过 25 "
 "次时的处理策略：\n"
 "重启 omcid（默认）：仅重启 omcid 并重新注册（每 5 分钟最多一次）；\n"
 "重启模块：整机重启（约 75 秒，原厂行为）；\n"
@@ -27810,7 +27810,7 @@ msgid ""
 msgstr ""
 "OLT 读取的设备型号（OMCI ME 257 ONU2-G），如原光猫型号；最多 20 字节，末尾补"
 "零，留空默认发送 SPGMAC。\n"
-"保存并应用后将重新向 OLT 注册。支持 \"\\0\" 末尾补零与 \"\\xHH\" 任意字节。"
+"保存并应用后将重新向 OLT 注册。支持 ＂\\0＂ 末尾补零与 ＂\\xHH＂ 任意字节。"
 
 msgid ""
 "The equipment ID, ONT version and software versions have a fixed length. A "
@@ -27821,7 +27821,7 @@ msgid ""
 "values are right."
 msgstr ""
 "设备型号、ONT 版本与软件版本为定长字段，短于定长时默认补零字节。部分运营商光"
-"猫使用空格填充；仅在身份值正确但仍被 OLT 拒收时改用“空格填充”。"
+"猫使用空格填充；仅在身份值正确但仍被 OLT 拒收时改用＂空格填充＂。"
 
 msgid ""
 "The hardware version the OLT reads from this ONU (OMCI ME 256 ONU-G), copied "
@@ -27834,7 +27834,7 @@ msgid ""
 msgstr ""
 "OLT 读取的硬件版本（OMCI ME 256 ONU-G），从原光猫复制。最多 14 字节，末尾补"
 "零，留空发送 MIB 默认值（CC4.A）。\n"
-"保存并应用后重新注册生效。支持 \"\\0\" 与 \"\\xHH\"。"
+"保存并应用后重新注册生效。支持 ＂\\0＂ 与 ＂\\xHH＂。"
 
 msgid ""
 "The interoperability (IOP) mask omcid gets when it starts, one switch per "
@@ -27870,7 +27870,7 @@ msgid ""
 "\"\\0\" is a zero byte (padding at the end), \"\\xHH\" any byte."
 msgstr ""
 "OLT 读取的软件版本（OMCI ME 7 软件镜像），用于校验版本号的 OLT。最多 14 字"
-"节，留空发送 omcid 默认版本。支持 \"\\0\" 与 \"\\xHH\"。"
+"节，留空发送 omcid 默认版本。支持 ＂\\0＂ 与 ＂\\xHH＂。"
 
 msgid ""
 "The vendor code the OLT reads from this ONU (OMCI ME 256 ONU-G, 4 bytes), "
@@ -27882,7 +27882,7 @@ msgid ""
 msgstr ""
 "OLT 读取的 4 字节厂商代码（OMCI ME 256 ONU-G），如华为 HWTC、诺基亚/阿朗 "
 "ALCL、中兴 ZTEG。留空默认发送 SPGA。\n"
-"保存并应用后重新注册生效。支持 \"\\0\" 与 \"\\xHH\"。"
+"保存并应用后重新注册生效。支持 ＂\\0＂ 与 ＂\\xHH＂。"
 
 msgid ""
 "What the module answers when the OLT requests something it cannot carry "
@@ -27893,7 +27893,7 @@ msgid ""
 "As the model: the rule of the operator's ONT model above."
 msgstr ""
 "当 OLT 下发本模块不支持的请求时的应答方式：\n"
-"接受并记录：回复成功并记录请求（在“连接”页查看）；\n"
+"接受并记录：回复成功并记录请求（在＂连接＂页查看）；\n"
 "拒绝：回复不支持；\n"
 "跟随型号：采用上方所选光猫型号的默认策略。"
 
@@ -27917,7 +27917,7 @@ msgid ""
 "exclusive. Switching modes hides and clears the other method's credentials "
 "on Save & Apply. GPON SN is always sent regardless of this choice."
 msgstr ""
-"LOID 认证与 PLOAM 密码认证互斥。切换方式并在点击「保存并应用」后，会自动隐藏"
+"LOID 认证与 PLOAM 密码认证互斥。切换方式并在点击＂保存并应用＂后，会自动隐藏"
 "并清空另一组凭据。无论选择哪一项，GPON SN 始终正常发送。"
 
 msgid ""
@@ -27951,11 +27951,11 @@ msgid ""
 "same way; the module removes VLAN S before the operator. Untagged frames "
 "from the router pass unchanged unless a PVID is set."
 msgstr ""
-"把路由器侧 VLAN 映射为运营商侧 VLAN，多组用逗号分隔，格式“路由器:运营商”。示"
+"把路由器侧 VLAN 映射为运营商侧 VLAN，多组用逗号分隔，格式＂路由器:运营商＂。示"
 "例 2:41,3:43,4:u,5:44@5,x:46：路由器 VLAN 2 以运营商 VLAN 41 发出，3 对应 "
 "43，4 为 untag，5 对应 44 且 802.1p 优先级为 5，运营商 VLAN 46 不送达路由器。"
-"VLAN 范围 0-4094，“u” = untag，“@0-7” = 优先级，“@8” = 路由器的优先级，“x:V” "
-"= 不送达运营商 VLAN V。最多 16 对。“S.V:V”（例如 200.41:41）以双层标签送达运"
+"VLAN 范围 0-4094，＂u＂ = untag，＂@0-7＂ = 优先级，＂@8＂ = 路由器的优先级，＂x:V＂ "
+"= 不送达运营商 VLAN V。最多 16 对。＂S.V:V＂（例如 200.41:41）以双层标签送达运"
 "营商 VLAN V：路由器在外层 VLAN S（TPID 0x8100）内接收 V，并以同样方式发送；模"
 "块在发往运营商之前去掉 VLAN S。路由器发来的 untag 帧原样通过，除非设置了 "
 "PVID。"
@@ -27973,7 +27973,7 @@ msgstr "OMCI 增强安全认证 (ME 332 PSK)"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js
 msgid "Optional pre-shared key for ITU-T G.988 ME 332 mutual authentication. Leave empty to disable, select \"auto\" to derive from LOID / Password / SN, or enter a custom ASCII / 32-hex-digit PSK."
-msgstr "ITU-T G.988 ME 332 双向安全认证预共享密钥（可选）。留空为关闭，选择“自动”按 LOID / 密码 / SN 派生，或手动输入自定义 ASCII / 32 位十六进制 PSK。"
+msgstr "ITU-T G.988 ME 332 双向安全认证预共享密钥（可选）。留空为关闭，选择＂自动＂按 LOID / 密码 / SN 派生，或手动输入自定义 ASCII / 32 位十六进制 PSK。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js
 msgid "Auto (LOID / Password / SN)"
@@ -28250,7 +28250,7 @@ msgstr "A2h 第 0–95 字节（阈值与校准，96 字节）：%s"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
 msgid "Restoring the EEPROM writes only changed bytes in the SFF-8472 identity area (A0h bytes 0–95). A0h bytes 96–255 and A2h are never modified so the transceiver's internal optical calibration is preserved."
-msgstr "恢复 EEPROM 仅写入 SFF-8472 身份区（A0h 第 0–95 字节）中有变化的字节，绝不修改 A0h 第 96–255 字节及 A2h，以保护光模块内部光校准数据。"
+msgstr "恢复 EEPROM 仅写入 SFF-8472 身份区（A0h 第 0–95 字节）中有变化的字节，不修改 A0h 第 96–255 字节及 A2h，以保护光模块内部光校准数据。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
 msgid "Restoring the EEPROM writes only changed bytes in the SFF-8472 identity area (A0h bytes 0–95) and A2h bytes 0–95. Wrong data or another module's backup can stop the optical link and the line. Only restore a backup made on this module."
@@ -28310,7 +28310,7 @@ msgstr "写入期间请勿断电。写入后必须重启模块才能使用新的
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
 msgid "If you have not backed up this module's EEPROM yet, cancel and use \"Download EEPROM backup\" first."
-msgstr "如果尚未备份本模块的 EEPROM，请先取消并使用“下载 EEPROM 备份”。"
+msgstr "如果尚未备份本模块的 EEPROM，请先取消并使用＂下载 EEPROM 备份＂。"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
 msgid "I understand the risk and want to write this backup to the EEPROM"
@@ -28380,7 +28380,7 @@ msgid "Link & Services"
 msgstr "链路与业务"
 
 msgid "IPTV Proxy (msd_lite)"
-msgstr "IPTV 转发 (msd_lite)"
+msgstr "IPTV 转发"
 
 msgid "Diagnostics & Logs"
 msgstr "诊断日志"
@@ -28410,7 +28410,7 @@ msgid "Active."
 msgstr "已生效。"
 
 msgid "Ignored: \"%s\"."
-msgstr "已忽略：“%s”。"
+msgstr "已忽略：＂%s＂。"
 
 msgid "Configure PON authentication, ONT identity, VLAN mapping, and hardware options. Save & Apply takes effect per-field without rebooting."
 msgstr "配置 PON 认证、ONT 身份伪装、VLAN 映射及硬件参数；保存并应用按项生效，不触发重启。"
@@ -28431,7 +28431,7 @@ msgid "Local VLAN translation, multicast, and management interfaces (not reporte
 msgstr "本地 VLAN 转换、组播转发及管理接口配置（不上报给 OLT）。"
 
 msgid "Compatibility overrides are in Link & Services."
-msgstr "兼容性排障参数位于「链路与业务」页面。"
+msgstr "兼容性排障参数位于＂链路与业务＂页面。"
 
 msgid "Watchdog & Recovery"
 msgstr "故障自愈"
@@ -28505,7 +28505,7 @@ msgid "Up to 10 bytes (GPON) or 36 bytes (XG/XGS-PON). Leave empty to send zeros
 msgstr "GPON 上限 10 字节，XG/XGS-PON 上限 36 字节；留空发送全 0。"
 
 msgid "Empty sends 0x00 padding. Some OLTs expect ASCII \"0\" (0x30) or spaces (0x20) instead when no password is set."
-msgstr "留空时发送 0x00 填充；部分 OLT 在无密码时要求填写 ASCII \"0\"（0x30）或空格（0x20）。"
+msgstr "留空时发送 0x00 填充；部分 OLT 在无密码时要求填写 ASCII ＂0＂（0x30）或空格（0x20）。"
 
 msgid "OMCI Pre-Shared Key (ME 332)"
 msgstr "OMCI 预共享密钥 (ME 332)"
@@ -28562,13 +28562,13 @@ msgid "Unavailable"
 msgstr "未获取"
 
 msgid "Configure via Management / IP Host MAC (VLAN & Services)"
-msgstr "前往「VLAN 与业务 › 管理 / IP Host MAC」修改"
+msgstr "前往＂VLAN 与业务 › 管理 / IP Host MAC＂修改"
 
 msgid "Follows Management MAC, cloned LCT MAC, or factory ethaddr + 1"
 msgstr "随管理 MAC、克隆的 LCT MAC 或出厂 ethaddr + 1 自动派生"
 
 msgid "Edit in Network › Interfaces › Devices"
-msgstr "前往「网络 › 接口 › 设备」修改"
+msgstr "前往＂网络 › 接口 › 设备＂修改"
 
 msgid ""
 "MAC address reported to the OLT in OMCI ME 134/347.\n"
@@ -28618,25 +28618,25 @@ msgid "Auto-Discover on First O5"
 msgstr "首次 O5 自动探测"
 
 msgid "Run VLAN discovery once upon first O5 registration if no Internet VLAN is configured."
-msgstr "未配置宽带 VLAN 时，首次进入 O5 自动执行一次 VLAN 探测。"
+msgstr "未配置上网 VLAN 时，首次进入 O5 自动执行一次 VLAN 探测。"
 
 msgid "Default VLAN (PVID)"
 msgstr "默认 VLAN (PVID)"
 
 msgid "Tag untagged ingress frames from the router with this VID (0-4094, or \"u\")."
-msgstr "为路由器发出的无标签帧添加此 VLAN ID（0-4094，或 \"u\"）。"
+msgstr "为路由器发出的无标签帧添加此 VLAN ID（0-4094，或 ＂u＂）。"
 
 msgid "Map router VIDs to OLT VIDs as router:olt pairs, e.g. 2:41,3:43,4:u,5:44@5."
-msgstr "按「路由器:OLT」格式映射 VLAN，如 2:41,3:43,4:u,5:44@5。"
+msgstr "按＂路由器:OLT＂格式映射 VLAN，如 2:41,3:43,4:u,5:44@5。"
 
 msgid "Also configurable per service in Link & Services."
-msgstr "亦可在「链路与业务」按单条业务配置。"
+msgstr "也可以在＂链路与业务＂按单条业务配置。"
 
 msgid "Open Link & Services"
 msgstr "打开链路与业务"
 
 msgid "Comma-separated router:olt pairs (max 16). VID 0-4094, \"u\" = untagged, \"@0-7\" = 802.1p PCP, \"@8\" = preserve router PCP."
-msgstr "逗号分隔的 路由器:OLT 对（最多 16 组）。VID 0-4094，\"u\"=无标签，\"@0-7\"=802.1p 优先级，\"@8\"=保留原优先级。"
+msgstr "逗号分隔的 路由器:OLT 对（最多 16 组）。VID 0-4094，＂u＂=无标签，＂@0-7＂=802.1p 优先级，＂@8＂=保留原优先级。"
 
 msgid "Applied live on Save & Apply."
 msgstr "保存并应用后实时生效。"
@@ -28889,7 +28889,7 @@ msgid "Maximum burst size in bytes (1–16777215)."
 msgstr "最大突发字节数（1–16777215）。"
 
 msgid "Suppress link reset on \"PLOAM Rx - message lost\" events."
-msgstr "收到“PLOAM Rx - message lost”事件时不复位链路。"
+msgstr "收到＂PLOAM Rx - message lost＂事件时不复位链路。"
 
 msgid "Enable only when debugging weak-signal or spurious PLOAM RX loss disconnects."
 msgstr "仅在排查弱光或误报 PLOAM 丢帧断连时启用。"
@@ -29169,7 +29169,7 @@ msgid "Set as Next Boot"
 msgstr "设为下次启动分区"
 
 msgid "Use System › Backup / Flash Firmware (sysupgrade) to flash firmware updates."
-msgstr "固件刷写请前往「系统 › 备份与更新 (sysupgrade)」。"
+msgstr "固件刷写请前往＂系统 › 备份与更新 (sysupgrade)＂。"
 
 msgid "Switch Boot Slot to %s?"
 msgstr "切换启动分区至 %s？"
@@ -29271,7 +29271,7 @@ msgid "OLT deactivated this ONU (O7 Emergency Stop)."
 msgstr "OLT 已停用此 ONU（O7 紧急停止）。"
 
 msgid "Not yet registered (O5). Check credentials in Authentication."
-msgstr "尚未注册成功（O5），请检查「注册认证」中的凭据配置。"
+msgstr "尚未注册成功（O5），请检查＂注册认证＂中的凭据配置。"
 
 msgid "Vendor ID / Equipment ID differs from the selected ONT preset."
 msgstr "厂商 ID 或设备型号 ID 与所选 ONT 预设不一致。"
@@ -29441,3 +29441,619 @@ msgstr "查看并编辑 U-Boot 环境变量，修改将在下次重启后生效�
 msgid "1 service does not reach the host router."
 msgid_plural "%d services do not reach the host router."
 msgstr[0] "有 %d 条业务未送达宿主路由器。"
+
+msgid "PON PLOAM Status"
+msgstr "PON 认证状态"
+
+msgid "RX Power"
+msgstr "接收光功率"
+
+msgid "TX Power"
+msgstr "发送光功率"
+
+msgid "ETH Speed"
+msgstr "ETH 速率"
+
+msgid "PON Status ›"
+msgstr "PON 状态 ›"
+
+msgid "No signal"
+msgstr "无光信号"
+
+msgid "Optic / CPU0 / CPU1"
+msgstr "激光器 / CPU0 / CPU1"
+
+msgid "Optic / CPU"
+msgstr "激光器 / CPU"
+
+msgid "Host SFP+ interface"
+msgstr "宿主侧 SFP+ 接口"
+
+msgid "Reboot Status"
+msgstr "重启状态"
+
+msgid "Basic Authentication"
+msgstr "基本认证设置"
+
+msgid "Advanced Settings"
+msgstr "高级设置"
+
+msgid "LOID CheckCode (Password)"
+msgstr "LOID 校验码（密码）"
+
+msgid "PPTP (Bridge ONT)"
+msgstr "PPTP（桥接型光猫）"
+
+msgid "VEIP (Router ONT)"
+msgstr "VEIP（路由型光猫）"
+
+msgid "Add VLAN tag to untagged packets (1-4094), or enter \"u\" for untagged-to-untagged."
+msgstr "为无标签报文添加默认 VLAN（1-4094），填写＂u＂启用 untag 转 untag 模式。"
+
+msgid "VLAN Translation / Binding"
+msgstr "VLAN 转换 / 绑定"
+
+msgid "Multicast VLAN Translation"
+msgstr "下行组播 VLAN 转换"
+
+msgid "N:1 VLAN Translation Mode"
+msgstr "N:1 VLAN 转换模式"
+
+msgid "Disable RX_LOS Reporting"
+msgstr "禁用 RX_LOS 上报"
+
+msgid "Mask RX_LOS so host SFP+ link stays up when fiber is removed or unplugged. Applied live."
+msgstr "移除或未插光纤时屏蔽 RX_LOS 上报，保持宿主 SFP+ 网口连通；实时生效。"
+
+msgid "Enable TTL Console (UART)"
+msgstr "启用 TTL 控制台（UART）"
+
+msgid "Enable TTL Console (ASC0)"
+msgstr "启用 TTL 控制台（ASC0）"
+
+msgid "Ignore RX_LOSS Messages"
+msgstr "忽略 RX_LOSS 消息"
+
+msgid "Ignore \"PLOAM Rx - message lost\" events to prevent temporary disconnections."
+msgstr "使 ONU 驱动忽略 RX_LOSS 消息，避免因＂PLOAM Rx - message lost＂导致短暂掉线。"
+
+msgid "OMCID Log Redirect"
+msgstr "OMCID 日志输出重定向"
+
+msgid "Redirect OMCID logs to the TTL serial console."
+msgstr "将 OMCID 日志重定向输出至 TTL 串口控制台。"
+
+msgid "OMCID Log Level"
+msgstr "OMCID 日志级别"
+
+msgid "VLAN Script Debug Log"
+msgstr "VLAN 脚本调试日志"
+
+msgid "Wait Checks Before Reboot"
+msgstr "重启前等待次数"
+
+msgid "Maximum consecutive automatic reboots (5–10 recommended)."
+msgstr "允许连续自动重启的最大次数（推荐 5–10 次）。"
+
+msgid "Restart LCT Interface Attempts"
+msgstr "重启 LCT 接口次数"
+
+msgid "Maximum consecutive LCT interface restarts (5–10 recommended)."
+msgstr "尝试重启 LCT 接口的最大次数（推荐 5–10 次）。"
+
+msgid "Wait Checks Before Restart LCT"
+msgstr "重启 LCT 接口前等待次数"
+
+msgid "Consecutive failed pings before restarting LCT interface (5–10 recommended)."
+msgstr "触发重启 LCT 接口前的连续 Ping 失败次数（推荐 5–10 次）。"
+
+msgid "Reachable LAN IP to monitor via Ping (e.g. gateway router)."
+msgstr "用于 Ping 追踪的可达局域网 IP（如上级路由器）。"
+
+msgid "Secondary reachable LAN IP to monitor via Ping."
+msgstr "备用 Ping 追踪局域网 IP。"
+
+msgid "Disable Optic Signal Detection"
+msgstr "禁用光纤状态检测"
+
+msgid "Disable fiber unplug/re-plug reset function."
+msgstr "禁用拔插光纤重置功能。"
+
+msgid "Save Debug Log"
+msgstr "保存调试日志"
+
+msgid "Save debug log to /root/ before automatic reboot."
+msgstr "在自动重启前保存调试日志至 /root/。"
+
+msgid "Reboot OpenWrt Directly"
+msgstr "直接重启 OpenWrt"
+
+msgid "Wait Time Before Reboot"
+msgstr "重启前等待时间"
+
+msgid "Wait time before reboot (60–300s recommended)."
+msgstr "重启前的等待时间（推荐 60–300 秒）。"
+
+msgid "Switch Active Partition"
+msgstr "切换启动分区"
+
+msgid "Switch Active Partition to %s?"
+msgstr "确认将启动分区切换至 %s？"
+
+msgid "Switch Partition"
+msgstr "切换分区"
+
+msgid "Add a default VLAN tag to untagged packets from the router (VID 0-4094, e.g. 41). Enter \"u\" for untagged-to-untagged passthrough (for ISPs with untagged Internet). Leave empty to follow OLT automatically."
+msgstr "将路由器发出的无标签（Untagged）报文添加默认 VLAN（范围 0-4094，如 41）；填写＂u＂启用 untag 转 untag 透传模式（原光猫上网无 VLAN 时可填）；留空跟随 OLT 自动处理。"
+
+msgid "Translate/bind router-side VLANs to ISP VLANs as comma-separated pairs (max 16), e.g. \"2:41,3:43,4:u,5:44@5,x:46\" — maps router VLANs 2→41, 3→43, 4→untagged, 5→44 with priority 5, and blocks ISP VLAN 46 (VID 0-4094, u=untagged, @0-7=802.1p PCP, @8=keep PCP, x:V=drop; QinQ: S.V:V or R:V.R)."
+msgstr "按＂用户侧:网络侧＂格式转换/绑定多组 VLAN（英文逗号分隔，最多 16 组）。示例：＂2:41,3:43,4:u,5:44@5,x:46＂表示将路由器侧 VLAN 2、3、4、5 分别转换为运营商 VLAN 41、43、untag、44（优先级 5），并屏蔽运营商 VLAN 46（VID 0-4094，u=无标签，@0-7=802.1p 优先级，@8=保留原优先级，x:V=丢弃；QinQ 支持 S.V:V 或 R:V.R）。"
+
+msgid ""
+"Maps router-side VLANs to ISP/OLT VLANs as comma-separated \"router:olt\" pairs (max 16).\n"
+"Examples: 41:41 (tagged passthrough), 2:41,3:43 (cross-VLAN translation), 4:u (router VLAN 4 ↔ OLT untagged), 5:44@5 (set upstream 802.1p PCP 0-7; @8 preserves router PCP), x:46 (block OLT VLAN 46), 200.41:41 (QinQ toward router), 100:1001.100 (QinQ toward OLT).\n"
+"Untagged frames from the router are controlled by PVID above."
+msgstr ""
+"按＂路由器侧:运营商侧＂格式映射 VLAN，英文逗号分隔（最多 16 组）。\n"
+"示例：41:41（原样透传）、2:41,3:43（跨 VLAN 转换）、4:u（路由器 VLAN 4 ↔ 运营商无标签）、5:44@5（指定上行 802.1p 优先级 0-7，@8 保留原优先级）、x:46（屏蔽运营商 VLAN 46）、200.41:41（双层 QinQ 送路由器）、100:1001.100（双层 QinQ 送 OLT）。\n"
+"路由器侧无标签报文由上方 PVID 控制。"
+
+msgid "Translate downstream IPTV multicast VLAN to the router IPTV (auth) VLAN: enter \"A[@P]\" (e.g. 43 or 43@5) to translate all multicast to VLAN A, or \"A[@P]:M\" (e.g. 43@5:40 or 45:4000) to also admit ISP multicast source VLAN M. Enter \"u\" for untagged, \"x\" to block, or leave empty to follow OLT (VID 1-4094, PCP 0-7)."
+msgstr "将运营商下行组播数据 VLAN 转换为路由器侧 IPTV 认证 VLAN：填＂A[@P]＂（如 43 或 43@5）将全部组播转为 VLAN A；填＂A[@P]:M＂（如 43@5:40 或 45:4000）同时放行运营商组播源 VLAN M；填＂u＂无标签输出、＂x＂屏蔽组播、留空跟随 OLT（VID 1-4094，优先级 0-7）。"
+
+msgid "Allow multiple router-side VLANs to translate/bind to the same ISP VLAN (e.g. tvlan \"10:100,20:100\") using hardware N:1 shared-VLAN MAC learning. Note: distinct client MAC addresses are required to distinguish different router VLANs."
+msgstr "启用后可实现多个用户侧 VLAN 转换/绑定为同一网络侧 VLAN（如 tvlan 填＂10:100,20:100＂），使用硬件 N:1 共享 VLAN MAC 学习（注意：需要不同 MAC 地址区分不同的用户侧 VLAN）。"
+
+msgid "ISP TR-069 / ACS management VLAN ID (1-4094, e.g. 46). Runs a local DHCP client on pon_mgmt; must differ from the Internet PVID. Leave empty to disable."
+msgstr "运营商 TR-069 / 管理通道 VLAN（1-4094，如 46）。在 pon_mgmt 上运行本地 DHCP 获取管理 IP，不可与上网 PVID 相同；留空关闭。"
+
+msgid "Dedicated local management VLAN ID (1-4094, e.g. 100) on eth0_0_1_lct for isolated Web/SSH access from the router SFP+ port. Do not reuse any PON service VLAN ID; leave empty for untagged LAN only."
+msgstr "在 eth0_0_1_lct 上创建独立的本地管理 VLAN（1-4094，如 100），用于路由器 SFP+ 口隔离访问 Web/SSH。切勿与任何 PON 业务 VLAN 冲突；留空仅使用无标签 LAN。"
+
+msgid "Active VLAN Status"
+msgstr "当前 VLAN 状态"
+
+msgid "SFP+ Link Speed"
+msgstr "SFP+链路速度"
+
+msgid "Link Status"
+msgstr "链路状态"
+
+msgid "Optic Status"
+msgstr "激光器状态"
+
+msgid "Enabled (Emitting)"
+msgstr "已经开启（正常发光）"
+
+msgid "Select LOID or PLOAM Password, SN is always sent independently."
+msgstr "选择 LOID 或 PLOAM 密码，SN 始终独立上报。"
+
+msgid "Custom MAC for PON0 (xx:xx:xx:xx:xx:xx). Leave empty to use U-Boot ethaddr."
+msgstr "自定义 PON0 MAC 地址（xx:xx:xx:xx:xx:xx），留空使用 U-Boot ethaddr。"
+
+msgid "Auto Maintenance"
+msgstr "自动维护"
+
+msgid "VLAN Configuration"
+msgstr "VLAN 配置"
+
+msgid "TR069 VLAN"
+msgstr "TR069 VLAN"
+
+msgid "TR069 VLAN Status"
+msgstr "TR069 VLAN 状态"
+
+msgid "ISP Management VLAN (TR069)"
+msgstr "运营商管理 VLAN（TR069）"
+
+msgid "LCT Interface VLAN"
+msgstr "LCT 接口 VLAN"
+
+msgid "ISP Management Interface MAC"
+msgstr "运营商管理接口 MAC 地址"
+
+msgid "Configure via ISP Management Interface MAC (VLAN Configuration)"
+msgstr "前往＂VLAN 配置 › 运营商管理接口 MAC 地址＂修改"
+
+msgid ""
+"MAC address reported to the OLT in OMCI ME 134/347.\n"
+"Priority: ISP Management Interface MAC (gpon.onu.mgmt_mac) → cloned LCT/LAN MAC → factory U-Boot ethaddr + 1."
+msgstr ""
+"在 OMCI ME 134/347 中上报给 OLT 的 MAC 地址。\n"
+"优先级：运营商管理接口 MAC 地址（gpon.onu.mgmt_mac）→ 克隆的 LCT/LAN MAC → 出厂 U-Boot ethaddr + 1。"
+
+msgid "Module default (%s)"
+msgstr "模块默认（%s）"
+
+msgid "Module default"
+msgstr "模块默认"
+
+msgid "\"%s\" is not a valid profile entry. Use CELL=VALUE (e.g. 257.3=340) with \"\\x20\" for spaces; ONT Identity fields are configured on the device."
+msgstr "＂%s＂不是有效的配置文件项。请按 CELL=VALUE 格式填写（如 257.3=340），空格使用＂\\x20＂；ONT 身份伪装字段请在本机配置。"
+
+msgid "Module thresholds"
+msgstr "模块阈值"
+
+msgid "Host SFP+ thresholds"
+msgstr "主机 SFP+ 阈值"
+
+msgid "Module optical thresholds could not be read."
+msgstr "无法读取模块光功率阈值。"
+
+msgid "All settings and diagnostic pages (ONT Profile, MIB, Optical Calibration, U-Boot) are visible."
+msgstr "已显示全部配置项及诊断页面（ONT 配置文件、MIB、光校准、U-Boot）。"
+
+msgid "Simple mode: essential settings only. Modified options are shown under \"Local Overrides\"."
+msgstr "简洁模式：仅显示核心配置项。偏离默认值的选项会显示在＂本地覆盖＂中。"
+
+msgid "Local override"
+msgstr "本地覆盖"
+
+msgid "(set in ONU Configuration)"
+msgstr "（在 ONU 配置中设置）"
+
+msgid "Custom profile"
+msgstr "自定义配置"
+
+msgid "(from custom profile)"
+msgstr "（来自自定义配置）"
+
+msgid "ONT preset"
+msgstr "型号预设"
+
+msgid "(from ONT preset)"
+msgstr "（来自型号预设）"
+
+msgid "Vendor family"
+msgstr "厂商系列"
+
+msgid "(from %s family)"
+msgstr "（来自 %s 系列）"
+
+msgid "(from vendor family)"
+msgstr "（来自厂商系列）"
+
+msgid "Auto-learned"
+msgstr "自动适配"
+
+msgid "(auto-learned on this line)"
+msgstr "（在线路自动适配）"
+
+msgid "EEPROM / fallback SPGA"
+msgstr "EEPROM / 默认 SPGA"
+
+msgid "EEPROM"
+msgstr "EEPROM"
+
+msgid "U-Boot image0_version"
+msgstr "U-Boot image0_version"
+
+msgid "U-Boot image1_version"
+msgstr "U-Boot image1_version"
+
+msgid "Device runtime"
+msgstr "设备运行时"
+
+msgid "Device-specific (%s)"
+msgstr "设备专属（%s）"
+
+msgid "Not specified in preset"
+msgstr "预设未定义"
+
+msgid "Vendor family (inferred)"
+msgstr "厂商系列（推断）"
+
+msgid "ONT preset (inferred)"
+msgstr "型号预设（推断）"
+
+msgid "Reported to OLT: %s · runtime: %s"
+msgstr "上报 OLT：%s · 实际运行：%s"
+
+msgid "Reported to OLT: %s · runtime: module default"
+msgstr "上报 OLT：%s · 实际运行：模块默认"
+
+msgid "Override in custom profile"
+msgstr "在自定义配置中覆盖"
+
+msgid "How ONT identity layers work"
+msgstr "ONT 身份伪装层级说明"
+
+msgid "The OLT queries OMCI identity attributes (Vendor ID, Equipment ID, HW/SW versions) during MIB upload to authorize service provisioning."
+msgstr "OLT 在 MIB 上传阶段读取 OMCI 身份属性（厂商代码、设备型号、软硬件版本），并据此放通业务下发。"
+
+msgid "Values resolve in priority order: Local override > Custom profile > ONT preset > Module default."
+msgstr "参数优先级依次为：本地覆盖 > 自定义配置 > 型号预设 > 模块默认。"
+
+msgid "Built-in ONT presets are read-only. Local overrides are stored separately and apply only to modified fields."
+msgstr "内置型号预设为只读模板；本地覆盖单独存储，仅对已修改字段生效。"
+
+msgid "GPON SN, PLOAM Password, and LOID credentials are configured under Basic Authentication and are never modified by ONT presets."
+msgstr "GPON SN、PLOAM 密码及 LOID 凭据在＂基本认证设置＂中配置，不受型号预设或自定义配置影响。"
+
+msgid "\"Device-specific\" attributes belong to this unit rather than the preset. \"Not specified in preset\" falls back to the vendor family or module default."
+msgstr "＂设备专属＂属性归属于当前单机；＂预设未定义＂字段将自动回退至厂商系列或模块默认值。"
+
+msgid "Disable a local override to revert to the ONT preset value, or remove the custom profile to restore all preset defaults."
+msgstr "关闭某项本地覆盖即可恢复为型号预设值；删除自定义配置将全部还原为型号预设默认值。"
+
+msgid "Connections tracked by the module's local firewall (management traffic only)."
+msgstr "模块本地防火墙跟踪的连接数（仅限管理面流量）。"
+
+msgid "Unicast downstream"
+msgstr "下行单播流量"
+
+msgid "Unicast downstream throughput for this ONU (excluding shared multicast IPTV)."
+msgstr "当前 ONU 的下行单播速率（不含共享组播 IPTV 流量）。"
+
+msgid "Multicast downstream (IPTV)"
+msgstr "下行组播流量 (IPTV)"
+
+msgid "Shared PON multicast downstream throughput (IPTV streams)."
+msgstr "PON 口共享的下行组播视频流速率（IPTV）。"
+
+msgid "Downstream unicast GEM data ports provisioned by the OLT (excluding OMCI and multicast)."
+msgstr "OLT 下发的下行单播数据 GEM 端口数（不含 OMCI 与组播端口）。"
+
+msgid "Number of downstream unicast GEM data ports with AES encryption enabled by the OLT."
+msgstr "OLT 已启用 AES 加密的下行单播数据 GEM 端口数。"
+
+msgid "Disabled by OLT"
+msgstr "已被 OLT 禁用"
+
+msgid "OLT disabled this ONU (PLOAM: Disable_Serial_Number)."
+msgstr "OLT 已禁用此 ONU（PLOAM：Disable_Serial_Number）。"
+
+msgid "Deactivated by OLT"
+msgstr "已被 OLT 去激活"
+
+msgid "OLT withdrew this ONU's ONU-ID (PLOAM: Deactivate_ONU-ID)."
+msgstr "OLT 已撤销此 ONU 的 ONU-ID（PLOAM：Deactivate_ONU-ID）。"
+
+msgid "This ONU"
+msgstr "本 ONU"
+
+msgid "Shared multicast (IPTV)"
+msgstr "共享组播 (IPTV)"
+
+msgid "Other ONUs"
+msgstr "其他 ONU"
+
+msgid "Downstream: counts this ONU's unicast and shared multicast traffic only. Enable \"Upstream Bandwidth Sweep\" in ONU Configuration to sample aggregate PON utilization."
+msgstr "下行：当前仅统计本 ONU 单播及共享组播流量。可在＂ONU 配置＂中启用整条 PON 带宽采样以统计其他用户流量。"
+
+msgid "Matching serial number vendor"
+msgstr "匹配序列号厂商的预设"
+
+msgid "Models matching serial number vendor — select your ISP ONT if listed:"
+msgstr "以下型号与当前序列号厂商匹配，如列表中有原厂光猫请直接选择："
+
+msgid "ONT models from this vendor differ in OMCI attributes; select a preset or set Equipment ID."
+msgstr "该厂商不同型号光猫的 OMCI 属性存在差异，请选择对应型号预设或填写设备型号（Equipment ID）。"
+
+msgid "ISP ONT Model"
+msgstr "原厂光猫型号"
+
+msgid "Vendor, model, Equipment ID, or ISP"
+msgstr "输入厂商、型号、Equipment ID 或运营商"
+
+msgid "No preset matches current identity. Search or filter by vendor."
+msgstr "未匹配到与当前身份对应的预设，可搜索或按厂商筛选。"
+
+msgid "No matching ONT preset. Select Automatic and configure values under ONU Configuration › ONT Identity."
+msgstr "未找到匹配的型号预设。请选择＂自动＂，并在＂ONU 配置 › ONT 身份伪装＂中手动填写参数。"
+
+msgid "Edit under ONU Configuration › ONT Identity"
+msgstr "前往＂ONU 配置 › ONT 身份伪装＂修改"
+
+msgid "ME instances: extracted from firmware (unverified on line); module defaults are used until enabled."
+msgstr "ME 实例：从固件提取（尚未经实网验证），启用前使用模块默认值。"
+
+msgid "ME instances: not defined in preset; module defaults are used."
+msgstr "ME 实例：预设未定义，当前使用模块默认值。"
+
+msgid "Local Identity Overrides"
+msgstr "本地身份覆盖项"
+
+msgid "Stored locally on this device; excluded from exported profiles."
+msgstr "仅保存在当前模块本地，导出配置文件时不会包含这些参数。"
+
+msgid "Unhandled OLT OMCI requests. If the ISP ONT responds differently, add an override to the custom profile."
+msgstr "OLT 下发但模块未处理的 OMCI 请求。如原厂光猫应答方式不同，可在此添加覆盖规则到自定义配置。"
+
+msgid "No preset response recorded for the ISP ONT; select a response code below."
+msgstr "预设中无原厂光猫的对应应答记录，请在下方选择应答结果码。"
+
+msgid "Matches ISP ONT model: %s."
+msgstr "与原厂光猫型号一致：%s。"
+
+msgid "ISP / Operator"
+msgstr "运营商"
+
+msgid "ISP ONT model"
+msgstr "原厂光猫型号"
+
+msgid "OLT vendor"
+msgstr "OLT 厂商"
+
+msgid "Does this match your ISP ONT model?"
+msgstr "这是否与你的原厂光猫型号一致？"
+
+msgid "▼ Module thresholds, ▲ Host SFP+ thresholds."
+msgstr "▼ 模块阈值，▲ 主机 SFP+ 阈值。"
+
+msgid "Physical hardware EEPROM responds to the host, but contains no valid identity. Set \"Identity Source\" below to Automatic or Emulated."
+msgstr "硬件 EEPROM 正在应答主机，但未包含有效身份信息。请将下方＂身份来源＂设为＂自动＂或＂模拟＂。"
+
+msgid "Physical hardware EEPROM provides host identity: vendor %s, part number %s."
+msgstr "当前由硬件 EEPROM 向主机提供身份信息：厂商 %s，料号 %s。"
+
+msgid "Physical hardware EEPROM provides host identity: vendor %s, part number %s (read-only)."
+msgstr "当前由硬件 EEPROM 向主机提供身份信息：厂商 %s，料号 %s（只读）。"
+
+msgid "Physical hardware EEPROM responds to the host for SFF-8472 A0h fields."
+msgstr "当前由硬件 EEPROM 向主机应答 SFF-8472 A0h 信息。"
+
+msgid "Physical hardware EEPROM responds to the host, but its contents could not be read."
+msgstr "硬件 EEPROM 正在应答主机，但无法读取其内容。"
+
+msgid "Write Values to Hardware EEPROM"
+msgstr "写入硬件 EEPROM 芯片"
+
+msgid "Persist the six SFF-8472 A0h identity fields into the onboard hardware EEPROM across firmware changes. Original data is backed up to /etc/omci-ng/chip_a0.original."
+msgstr "开启后将上述 6 项 SFF-8472 A0h 身份字段写入板载硬件 EEPROM（跨固件保留）；首次写入前的原始数据会备份至 /etc/omci-ng/chip_a0.original。"
+
+msgid "SFP serial number reported to the host (up to 16 characters). Excluded from diagnostic reports unless personal data is permitted."
+msgstr "上报给主机的 SFP 序列号（最多 16 个字符）。默认不包含在诊断报告中，除非显式允许携带个人数据。"
+
+msgid "Shared PON Utilization"
+msgstr "PON 口共享带宽占用"
+
+msgid "Indicates whether the OLT encrypts downstream unicast GEM ports (AES) for this ONU. Multicast IPTV and OMCI management channels are excluded."
+msgstr "显示 OLT 是否对本 ONU 的下行单播 GEM 端口启用 AES 加密（不含组播 IPTV 与 OMCI 管理通道）。"
+
+msgid "Upstream T-CONT grant allocations per second from the OLT and any refused grants."
+msgstr "OLT 每秒分配给本 ONU 的上行 T-CONT 授权次数及未使用的授权计数。"
+
+msgid "Downstream FEC-corrected bit errors and uncorrectable codewords. Uncorrectable blocks indicate optical loss or connector issues."
+msgstr "下行 FEC 已纠错比特数及不可纠错块数；出现不可纠错块通常表示光衰过大或光纤接头脏污。"
+
+msgid "Electrical SerDes link between the module and host SFP+ cage: code errors, transient sync losses, and link-down events."
+msgstr "模块与主机 SFP+ 笼之间的电口 SerDes 链路状态：编码错误、瞬时失步恢复与端口断链计数。"
+
+msgid "ONU-ID assigned by the OLT upon registration."
+msgstr "OLT 在注册阶段分配给本 ONU 的 ONU-ID。"
+
+msgid "Peak upstream bandwidth granted by the OLT since boot (1-second average)."
+msgstr "自开机以来 OLT 为本 ONU 分配的上行峰值带宽（1 秒均值）。"
+
+msgid "Equalization delay (EqD) assigned by the OLT for upstream TDMA burst alignment."
+msgstr "OLT 测距后分配的均衡时延（EqD），用于上行 TDMA 突发时隙对齐。"
+
+msgid "Downstream Forward Error Correction (FEC) state controlled by the OLT."
+msgstr "由 OLT 控制的下行前向纠错（FEC）开关状态。"
+
+msgid "Upstream Forward Error Correction (FEC) state controlled by the OLT."
+msgstr "由 OLT 控制的上行前向纠错（FEC）开关状态。"
+
+msgid "ONU response time measured by the OLT (raw GTC value)."
+msgstr "OLT 测量的 ONU 响应时间（原始 GTC 数值）。"
+
+msgid "OLT vendor, equipment ID, and version reported via OMCI."
+msgstr "通过 OMCI 获取的 OLT 厂商、设备型号与软件版本。"
+
+msgid "Host SFP+ electrical interface (10GBASE-R / USXGMII SerDes) and SFF-8472 EEPROM (0x50 / 0x51)."
+msgstr "主机 SFP+ 电口链路（10GBASE-R / USXGMII SerDes）及 SFF-8472 EEPROM（0x50 / 0x51）。"
+
+msgid "Host SFP electrical interface (SGMII SerDes) and SFF-8472 EEPROM."
+msgstr "主机 SFP 电口链路（SGMII SerDes）及 SFF-8472 EEPROM。"
+
+msgid "Host-Visible DDM Telemetry"
+msgstr "主机读取的 DDM 遥测数据"
+
+msgid "Hardware EEPROM reports no DDM support; host does not poll live readings."
+msgstr "硬件 EEPROM 声明不支持 DDM，主机不会轮询实时光功率读数。"
+
+msgid "Host DDM cache refreshes every 5 s; internal sensors refresh every 1 s."
+msgstr "主机侧 DDM 缓存每 5 秒刷新一次；模块内部传感器每秒刷新。"
+
+msgid "Host-Visible Status Flags"
+msgstr "主机读取的状态标志位"
+
+msgid "Hardware EEPROM Identity"
+msgstr "硬件 EEPROM 身份信息"
+
+msgid "Physical hardware EEPROM responds to the host, but contains no valid identity."
+msgstr "硬件 EEPROM 正在应答主机，但未包含有效身份信息。"
+
+msgid "Read from the physical hardware EEPROM exposed to the host."
+msgstr "读取自直接暴露给主机的板载硬件 EEPROM。"
+
+msgid "Host has not read A0h yet. If a physical hardware EEPROM is present on the bus, the host will read it instead of the emulated bank."
+msgstr "主机尚未读取 A0h。若总线上存在硬件 EEPROM，主机将直接读取硬件芯片而非模拟存储区。"
+
+msgid "Module identity and runtime diagnostics read from U-Boot environment and system state."
+msgstr "从 U-Boot 环境变量及运行时状态读取的模块身份与诊断信息。"
+
+msgid "Consecutive reboots triggered by \"Reboot When Not Registered\" (Auto Maintenance tab, off by default). Resets to 0 once O5 is reached."
+msgstr "＂未注册时自动重启＂（位于＂自动维护＂页，默认关闭）连续触发的重启次数；进入 O5 后自动归零。"
+
+msgid "OLT detected this module but rejected its serial number."
+msgstr "OLT 已检测到光模块，但拒绝了当前 GPON 序列号。"
+
+msgid "Set GPON SN to match the ISP ONT (see below)."
+msgstr "请将 GPON SN 修改为原厂光猫的序列号（见下方）。"
+
+msgid "OLT reports another ONU on this PON port is already using this LOID."
+msgstr "OLT 提示当前 PON 口已有其他 ONU 使用该 LOID。"
+
+msgid "Disconnect the ISP ONT from the line. No configuration change is needed."
+msgstr "请先断开原厂光猫光纤，无需修改配置。"
+
+msgid "Brief optical signal loss detected; re-registering with OLT."
+msgstr "检测到短暂光信号丢失，正在重新向 OLT 注册。"
+
+msgid "OLT queried ONT identity attributes and halted provisioning."
+msgstr "OLT 读取 ONT 身份属性后停止了业务下发。"
+
+msgid "OLT likely validates the ONT model. Clone the ISP ONT identity (see below)."
+msgstr "OLT 可能校验光猫型号，请伪装原厂光猫身份信息（见下方）。"
+
+msgid "OLT services are provisioned, but local VLAN/module settings need attention."
+msgstr "OLT 业务已下发，但本地 VLAN 或模块配置需要检查。"
+
+msgid "Duplicate LOID on PON port"
+msgstr "PON 口存在重复 LOID"
+
+msgid "Another ONU is already registered with this LOID. Disconnect the ISP ONT (OLT allows one ONU per LOID)."
+msgstr "已有另一台设备使用此 LOID 在线。请断开原厂光猫（OLT 仅允许同一 LOID 单台注册）。"
+
+msgid "OLT validates ONT model identity"
+msgstr "OLT 校验光猫型号身份"
+
+msgid "OLT queried ONT model/versions and halted provisioning. Cloning the ISP ONT identity typically resolves this."
+msgstr "OLT 读取光猫型号与版本后停止下发配置，克隆原厂光猫身份信息通常可解决。"
+
+msgid "Clone ISP ONT Identity"
+msgstr "克隆原厂光猫身份"
+
+msgid "OLT queried ONU restart history (ME 441)"
+msgstr "OLT 查询 ONU 重启记录（ME 441）"
+
+msgid "OLT queried restart history (ME 441). The ISP ONT returns the same response; no impact."
+msgstr "OLT 查询重启记录（ME 441），原厂光猫同样不支持并返回相同结果，无影响。"
+
+msgid "OLT queried an ME unsupported by the ISP ONT as well"
+msgstr "OLT 查询了原厂光猫同样不支持的 ME"
+
+msgid "The ISP ONT also omits ME %d and returns the same response; no impact."
+msgstr "原厂光猫同样不包含 ME %d 并返回相同应答，无影响。"
+
+msgid "OLT queried an unsupported OMCI ME"
+msgstr "OLT 查询了未实现的 OMCI ME"
+
+msgid "OLT queried an ME unsupported by the ISP ONT"
+msgstr "OLT 查询了原厂光猫不支持的 ME"
+
+msgid "Module returned \"unknown ME\" for OMCI entity %d"
+msgstr "模块对 OMCI 实体 %d 返回＂未知 ME＂"
+
+msgid "Changes the administrator password for accessing the device"
+msgstr "更改访问设备的管理员密码"
+
+msgid "Recorded OMCI frames between OLT and ONU. \"Redacted\" exports strip GPON SN, LOID, and passwords."
+msgstr "模块记录的 OLT 与 ONU 间 OMCI 报文。＂脱敏＂导出会自动剔除序列号、LOID 与密码。"
+
+msgid "OMCI Log — Full (TXT)"
+msgstr "OMCI 日志（完整 TXT）"
+
+msgid "OMCI Log — Redacted (TXT)"
+msgstr "OMCI 日志（脱敏 TXT）"
+
+msgid "Wireshark Capture — Redacted (PCAP)"
+msgstr "Wireshark 抓包（脱敏 PCAP）"
+
+msgid "PON Interface MAC (PON0)"
+msgstr "PON 接口 MAC 地址（PON0）"
+
+msgid "IPTV Multicast Proxy"
+msgstr "IPTV 组播转单播"

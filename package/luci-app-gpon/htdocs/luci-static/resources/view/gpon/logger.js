@@ -47,7 +47,8 @@ function injectLoggerStyle() {
 		'.gpl .gpl-cards > .gpl-card { flex:1 1 19em; min-width:0 }',
 		'.gpl .gpl-cards > .gpl-card:has(.gpl-mon) { flex-basis:100%; order:1 }',
 		'.gpl .gpl-card .cbi-section, .gpl .gpl-card .cbi-map { margin:0; padding:0; border:0; box-shadow:none; background:none }',
-		'.gpl .gpl-dl { display:flex; flex-wrap:wrap; gap:.5em; margin-top:.6em }',
+		'.gpl .gpl-dl { display:flex; flex-direction:column; gap:.45em; margin:.6em 0 .8em }',
+		'.gpl .gpl-dl > .btn { width:100%; justify-content:flex-start; text-align:left; white-space:nowrap; height:auto; line-height:1.35 }',
 		'.gpl .gpl-card .cbi-value { display:flex; align-items:center; justify-content:flex-start; gap:.6em; padding:.45em 0; margin:0; border:0 }',
 		'.gpl .gpl-card .cbi-value > * { flex:0 0 auto }',
 		'.gpl .gpl-card .gpa-switch label { display:none !important }',
@@ -483,11 +484,11 @@ return view.extend({
 		};
 		return E('section', { 'class': 'gpa-card gpa-s-info gpl-card' }, [
 			E('div', { 'class': 'gpa-card-head' }, [ gpon.icon('download', 22), E('h3', { 'class': 'gpa-card-title' }, [ _('OMCI log') ]) ]),
-			E('p', {}, [ _('The OMCI messages between the operator and the module, as the module recorded them. The files "for sharing" leave out the serial number, the LOID and the passwords.') ]),
+			E('p', {}, [ _('Recorded OMCI frames between OLT and ONU. "Redacted" exports strip GPON SN, LOID, and passwords.') ]),
 			E('div', { 'class': 'gpl-dl' }, [
-				b(_('Recording (text, in full)'), ui.createHandlerFn(this, 'dlTrace', false)),
-				b(_('Recording for sharing (text)'), ui.createHandlerFn(this, 'dlTrace', true)),
-				b(_('Recording for Wireshark, for sharing (pcap)'), ui.createHandlerFn(this, 'dlPcap'))
+				b(_('OMCI Log — Full (TXT)'), ui.createHandlerFn(this, 'dlTrace', false)),
+				b(_('OMCI Log — Redacted (TXT)'), ui.createHandlerFn(this, 'dlTrace', true)),
+				b(_('Wireshark Capture — Redacted (PCAP)'), ui.createHandlerFn(this, 'dlPcap'))
 			]),
 			map || ''
 		]);

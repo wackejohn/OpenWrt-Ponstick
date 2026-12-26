@@ -349,7 +349,7 @@ return view.extend({
 		if (this.isPrx && writes) {
 			const acts = [];
 			if (p.valid === 1 && !p.committed && !p.retired && !this.jobRunning)
-				acts.push(btn('cbi-button-action', 'refresh', _('Set as Next Boot'), ui.createHandlerFn(this, 'startThis', p)));
+				acts.push(btn('cbi-button-action', 'refresh', _('Switch Active Partition'), ui.createHandlerFn(this, 'startThis', p)));
 			if (acts.length)
 				kids.push(E('div', { 'class': 'gfm-row' }, acts));
 			if (other)
@@ -404,9 +404,9 @@ return view.extend({
 			const sname = this.slotLabel(p.name === 'image1' ? 1 : 0);
 			const targetBank = p.bank || (p.name === 'image1' ? 'B' : 'A');
 			return new Promise(function(resolve) {
-				gpon.dialog({ title: _('Switch Boot Slot to %s?').format(sname), onClose: function() { resolve(); },
+				gpon.dialog({ title: _('Switch Active Partition to %s?').format(sname), onClose: function() { resolve(); },
 					body: P(_('Set U-Boot default boot slot to %s. The active slot remains untouched; takes effect after reboot.').format(sname)),
-					actions: [ { label: _('Cancel'), cancel: true }, { label: _('Set as Next Boot'), cls: 'cbi-button-action important', fn: function(d) {
+					actions: [ { label: _('Cancel'), cancel: true }, { label: _('Switch Partition'), cls: 'cbi-button-action important', fn: function(d) {
 							d.close();
 							resolve(gpon.callSlotSwitch('switch', targetBank).then(function(r) {
 								if (!r || r.ok === false) {

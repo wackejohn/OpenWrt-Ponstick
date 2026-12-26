@@ -944,8 +944,19 @@ function gpe_vlans() {
 				ids['' + v] = v;
 		}
 	}
+	if (!length(keys(ids))) {
+		const cfg = readfile('/proc/net/vlan/config') ?? '';
+		for (let l in split(cfg, '\n')) {
+			const m = match(l, /^\s*\S+\s*\|\s*([0-9]+)\s*\|/);
+			if (m) {
+				const v = +m[1];
+				if (v > 0 && v < 4095)
+					ids['' + v] = v;
+			}
+		}
+	}
 	const l = sort(values(ids), (a, b) => a - b);
-	return length(l) ? join(',', l) : null;
+	return length(l) ? join(', ', l) : null;
 }
 // DRIVER-TABLE-END
 

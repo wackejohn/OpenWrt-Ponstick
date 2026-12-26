@@ -615,21 +615,25 @@ return view.extend({
 				'gtc.hec_uncorr_ps', 'gtc.drop_ps', 'psm.state' ]
 			: [ 'pon.state', 'pon.us_grant_kbps', 'pon.us_alloc_ps', 'gtc.eqd', 'gtc.fec_corr_ps', 'gtc.fec_uncorr_ps', 'gtc.bip_ps', 'gtc.hec_corr_ps',
 				'gtc.hec_uncorr_ps', 'gtc.drop_ps', 'psm.state' ];
+		const gponBody = [
+			this.stepBox,
+			ppw.stateStrip({ live: P, id: 'pon.state', window: '24h' }).node
+		];
+		if (!this.isPrx)
+			gponBody.push(ppg.box(_('Shared PON Utilization'), [ ppw.fibre({ live: P }).node ]));
+		gponBody.push(
+			ppg.box(_('This line, as the module measures it'), [ this.lineKv ]),
+			this.tiles(gponTiles),
+			ppg.box(_('GTC alarms'), [ this.alBox ]),
+			E('div', { 'class': 'ppg-grid' }, [
+				ppg.box(_('What happened'), [ this.tlBox ]),
+				ppg.box(_('Registration'), [ this.gponKv ])
+			]),
+			ppg.box(_('T-CONTs and GEM ports'), [ this.tcBox ])
+		);
 		return ppg.section({ id: 'gpon', icon: 'globe', title: this.ponLabel(), rt: gponRt,
 			lead: _('How the module registers with the OLT: from O1 (looking for the signal) to O5 (in service), and how clean the line is.'),
-			body: [
-				this.stepBox,
-				ppw.stateStrip({ live: P, id: 'pon.state', window: '24h' }).node,
-				ppg.box(_('The fibre you share with other homes'), [ ppw.fibre({ live: P }).node ]),
-				ppg.box(_('This line, as the module measures it'), [ this.lineKv ]),
-				this.tiles(gponTiles),
-				ppg.box(_('GTC alarms'), [ this.alBox ]),
-				E('div', { 'class': 'ppg-grid' }, [
-					ppg.box(_('What happened'), [ this.tlBox ]),
-					ppg.box(_('Registration'), [ this.gponKv ])
-				]),
-				ppg.box(_('T-CONTs and GEM ports'), [ this.tcBox ])
-			] });
+			body: gponBody });
 	},
 
 	paintStepper: function() {
@@ -718,23 +722,23 @@ return view.extend({
 		const lane = [ !num(le) ? null : (le > 0) ? _('Code errors: %s').format(ppm.format('lane.rx_err_ps', le)) : _('No code errors'),
 			(num(la) && num(ld)) ? _('Short losses ridden through: %d · drops: %d').format(la, ld) : null ].filter(function(x) { return x; }).join(' · ') || null;
 		ppt.content(this.lineKv, ppg.kv([
-			[ _('Downstream encryption'), enc, _('Whether the OLT encrypts what it sends to this home. Every home on the fibre receives the same light, so only encryption keeps another home\'s equipment from reading it. The operator decides; TV sent to every home and the management channel are not counted.') ],
-			[ _('Upstream grants'), grants, _('How many turns to transmit the OLT gives this module each second, and how many the module could not use. Refused turns during an upload mean the upload is held back by the timing between the module and the OLT.') ],
-			[ _('Errors on the fibre'), fec, _('Downstream bit errors the error correction repaired, and blocks it could not repair. Repaired errors are normal on a long or weak line; lost blocks are lost data: clean the connector and check the fibre.') ],
-			[ _('Link to the router'), lane, _('The electrical connection between the module and the router\'s cage: code errors, losses of sync the module rode through, and losses that took the port down. Trouble here is the cage, its contacts or the router, not the fibre.') ]
+			[ _('Downstream encryption'), enc, _('Indicates whether the OLT encrypts downstream unicast GEM ports (AES) for this ONU. Multicast IPTV and OMCI management channels are excluded.') ],
+			[ _('Upstream grants'), grants, _('Upstream T-CONT grant allocations per second from the OLT and any refused grants.') ],
+			[ _('Errors on the fibre'), fec, _('Downstream FEC-corrected bit errors and uncorrectable codewords. Uncorrectable blocks indicate optical loss or connector issues.') ],
+			[ _('Link Status'), lane, _('Electrical SerDes link between the module and host SFP+ cage: code errors, transient sync losses, and link-down events.') ]
 		]));
 		ppt.content(this.gponKv, ppg.kv([
-			[ _('ONU-ID'), onuId !== null ? String(onuId) : null, _('The number the operator gave this module when it registered.') ],
+			[ _('ONU-ID'), onuId !== null ? String(onuId) : null, _('ONU-ID assigned by the OLT upon registration.') ],
 			[ _('Most upstream granted'), (gp && typeof gp.v === 'number') ? ppm.format('pon.us_grant_kbps', gp.v) : null,
-				_('The highest upstream rate the OLT has granted this module since start-up (over one second). Run a speed test to see the subscription\'s upload rate.') ],
-			[ _('Equalisation delay'), ppm.format('gtc.eqd', this.v('gtc.eqd')), _('The equalisation delay the OLT assigned, so every ONU\'s bursts arrive on time.') ],
+				_('Peak upstream bandwidth granted by the OLT since boot (1-second average).') ],
+			[ _('Equalisation delay'), ppm.format('gtc.eqd', this.v('gtc.eqd')), _('Equalization delay (EqD) assigned by the OLT for upstream TDMA burst alignment.') ],
 			[ _('Downstream FEC'), dsFec != null ? (dsFec ? _('On') : _('Off')) : null,
-				_('Forward error correction on the downstream — the operator\'s OLT decides whether to use it.') ],
+				_('Downstream Forward Error Correction (FEC) state controlled by the OLT.') ],
 			[ _('Upstream FEC'), usFec != null ? (usFec ? _('On') : _('Off')) : null,
-				_('Forward error correction on the upstream — the operator\'s OLT decides whether to use it.') ],
+				_('Upstream Forward Error Correction (FEC) state controlled by the OLT.') ],
 			[ _('Response time'), rt != null ? String(rt) : null,
-				_('The ONU response time the operator\'s OLT measured for this module (a raw GTC value).') ],
-			[ _('Operator equipment'), olt, _('What the operator\'s OLT says it is (OMCI).') ],
+				_('ONU response time measured by the OLT (raw GTC value).') ],
+			[ _('Operator equipment'), olt, _('OLT vendor, equipment ID, and version reported via OMCI.') ],
 			[ _('Power saving state'), ppm.format('psm.state', this.v('psm.state')) ]
 		]));
 	},
@@ -912,8 +916,8 @@ return view.extend({
 		this.sfpBox = E('div', {}, [ E('p', { 'class': 'ppg-empty' }, [ _('Reading the EEPROM record…') ]) ]);
 		return ppg.section({ id: 'sfp', icon: 'router', title: _('SFP host'), rt: [ 'uni.link', 'optic.vcc_mv' ],
 			lead: this.isPrx
-				? _('The module\'s electrical side: the 10GBASE-R / USXGMII SerDes lane to the router, and the hardware SFF-8472 SFP+ EEPROM (0x50 / 0x51).')
-				: _('The module\'s electrical side: the SGMII lane to the router, and the SFP EEPROM the router reads to learn what it holds.'),
+				? _('Host SFP+ electrical interface (10GBASE-R / USXGMII SerDes) and SFF-8472 EEPROM (0x50 / 0x51).')
+				: _('Host SFP electrical interface (SGMII SerDes) and SFF-8472 EEPROM.'),
 			body: [
 				this.tiles([ 'uni.link', 'uni.duplex', 'optic.vcc_mv' ]),
 				this.sfpBox
@@ -966,20 +970,20 @@ return view.extend({
 		const noDdm = byChip && typeof chip.chip_diag === 'number' && ((chip.chip_diag & 0x40) === 0 || chip.chip_sff8472 === 0);
 		const cmds = (d.host_commands || []).slice(0, 8);
 		const boxes = [
-			ppg.box(_('What the router reads (DDM)'), [ ddm, E('p', { 'class': 'ppg-note' }, [ noDdm
-				? _('The module\'s EEPROM chip tells the router it has no live readings, so the router does not read these.')
-				: _('The router\'s numbers are refreshed every 5 s; the module\'s every second.') ]) ]),
-			ppg.box(_('Status bits the router sees'), [ ppg.kv([
+			ppg.box(_('Host-Visible DDM Telemetry'), [ ddm, E('p', { 'class': 'ppg-note' }, [ noDdm
+				? _('Hardware EEPROM reports no DDM support; host does not poll live readings.')
+				: _('Host DDM cache refreshes every 5 s; internal sensors refresh every 1 s.') ]) ]),
+			ppg.box(_('Host-Visible Status Flags'), [ ppg.kv([
 				[ 'RX_LOS', yesNo(a.rx_los) ], [ 'TX_FAULT', yesNo(a.tx_fault) ], [ 'TX_DISABLE', yesNo(a.tx_disable_state) ], [ _('Data not ready'), yesNo(a.data_not_ready) ],
 				[ _('Alarm flags'), typeof d.alarm_flags === 'number' ? '0x' + d.alarm_flags.toString(16) : null ],
 				[ _('Warning flags'), typeof d.warning_flags === 'number' ? '0x' + d.warning_flags.toString(16) : null ]
 			]) ]),
-			byChip ? ppg.box(_('What the EEPROM says it is'), [ ppg.kv([
+			byChip ? ppg.box(_('Hardware EEPROM Identity'), [ ppg.kv([
 				[ _('Vendor'), String(cu.chip_vendor || '').trim() || null ], [ _('Part number'), String(cu.chip_pn || '').trim() || null ]
-			]), E('p', { 'class': 'ppg-note' }, [ (chip.chip_valid === false) ? _('The module\'s own EEPROM chip answers the router, but it holds no identity a router can use.')
-				: _('Read from the module\'s own EEPROM chip, which answers the router.') ]) ])
+			]), E('p', { 'class': 'ppg-note' }, [ (chip.chip_valid === false) ? _('Physical hardware EEPROM responds to the host, but contains no valid identity.')
+				: _('Read from the physical hardware EEPROM exposed to the host.') ]) ])
 			: ppg.box(listening ? E('span', {}, [ _('Identity reported by the EEPROM'), ' ', gpon.tipBadge(
-				_('The router has not read the module yet. If the board has its own EEPROM chip, the router gets that chip\'s identity, not this one.')) ])
+				_('Host has not read A0h yet. If a physical hardware EEPROM is present on the bus, the host will read it instead of the emulated bank.')) ])
 				: _('Identity reported by the EEPROM'), [ ppg.kv([
 				[ _('Vendor'), id.vendor || null ], [ _('Part number'), id.part_number || null ], [ _('Revision', 'hardware revision'), id.revision || null ],
 				[ _('Serial number'), id.vendor_sn || null ], [ _('Date code'), id.date_code || null ]
@@ -1558,7 +1562,7 @@ return view.extend({
 	secIdentity: function(info, st) {
 		this.info = info;
 		return ppg.section({ id: 'identity', icon: 'key', title: _('Identity', 'stick identity'),
-			lead: _('Who this module says it is. The values come from this unit\'s U-Boot environment.'),
+			lead: _('Module identity and runtime diagnostics read from U-Boot environment and system state.'),
 			body: [
 				E('div', { 'class': 'ppg-grid' }, [
 					ppg.box(_('Module Identity'), [ ppg.kv([
@@ -1575,7 +1579,7 @@ return view.extend({
 						[ _('OLT Vendor'), gpon.oltText(info), _('Vendor of the OLT, detected from the OMCI traffic (HWTC = Huawei, ALCL = Nokia/Alcatel-Lucent, ZTEG = ZTE). Empty until OMCI has started.') ],
 						[ _('VLANs in Use'), info.vlan_info, this.isPrx ? _('Active VLANs and bridges currently programmed in Linux / GSWIP switchdev.') : _('VLAN IDs currently programmed in the packet engine (GPE).') ],
 						[ _('Last Reboot Cause'), rebootWords(info), _('Why the module last restarted, as U-Boot recorded it at this boot: power-on, the reset pin, the watchdog, the operator, or a restart by software (with the reason the monitor wrote down).') ],
-						[ _('Automatic Reboots'), gpon.rebootText(st), _('How many times in a row "Reboot When Not Registered" (Automatic Maintenance tab, off by default) had rebooted the module when this boot started. The monitor sets the stored count back to 0 once the ONU reaches O5. No other reboot or restart is counted here.') ]
+						[ _('Automatic Reboots'), gpon.rebootText(st), _('Consecutive reboots triggered by "Reboot When Not Registered" (Auto Maintenance tab, off by default). Resets to 0 once O5 is reached.') ]
 					]) ])
 				])
 			] });

@@ -95,7 +95,7 @@
 			"path": "gpon/uboot"
 		}
 	},
-	"admin/status/hood": {
+	"admin/status/pon": {
 		"title": "PON Status",
 		"order": 2,
 		"action": {

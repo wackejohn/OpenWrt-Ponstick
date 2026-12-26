@@ -107,11 +107,11 @@ const card = {
 			return { node: r, dot: dot, val: val, sub: sub };
 		};
 		this.rows = {
-			state: row('state', _('State')),
-			light: row('light', _('Light in')),
-			laser: row('laser', _('Laser out')),
+			state: row('state', _('PON PLOAM Status')),
+			light: row('light', _('RX Power')),
+			laser: row('laser', _('TX Power')),
 			temp: row('temp', _('Temperature')),
-			link: row('link', _('Link to the router')),
+			link: row('link', _('ETH Speed')),
 			traffic: row('traffic', _('Traffic'))
 		};
 		/* the light bar: the ITU window as coloured zones, a marker at the reading, the window's edges as ticks */
@@ -122,7 +122,7 @@ const card = {
 		this.zones = [ [ RX_LO, b.loErr, 'err' ], [ b.loErr, b.loWarn, 'warn' ], [ b.loWarn, b.hiErr, 'ok' ], [ b.hiErr, RX_HI, 'err' ] ];
 		this.zoneEls = this.zones.map(function(z) { return zone(z[0], z[1], 'transparent'); });
 		this.bar = E('div', { 'class': 'ppo-bar', 'title': _('Normal range for this receiver: −28 to −8 dBm (ITU-T class B+). Outside it the connection may fail.') + ' ' +
-			_('▼ marks the module\'s own levels, ▲ the router\'s.') }, [
+			_('▼ Module thresholds, ▲ Host SFP+ thresholds.') }, [
 			E('div', { 'class': 'ppo-trk' }, this.zoneEls), this.mk,
 			E('span', { 'class': 'ppo-tk', 'style': 'left:' + pos(b.loErr) }, [ '−28' ]),
 			E('span', { 'class': 'ppo-tk', 'style': 'left:' + pos(b.hiErr) }, [ '−8 dBm' ])
@@ -147,7 +147,7 @@ const card = {
 			E('div', { 'class': 'ppo-art' }, [ this.stick.node ]),
 			E('div', { 'class': 'ppo-vals' }, [ R.state.node, R.light.node, R.laser.node, R.temp.node, R.link.node, R.traffic.node, this.fibRow ]),
 			E('div', { 'class': 'ppo-foot' }, [
-				E('span', { 'class': 'ppo-brand' }, [ this.brand, '·', E('a', { 'href': L.url('admin/status/hood') }, [ _('Under the hood ›') ]) ]),
+				E('span', { 'class': 'ppo-brand' }, [ this.brand, '·', E('a', { 'href': L.url('admin/status/pon') }, [ _('PON Status ›') ]) ]),
 				this.hideBtn ]),
 			this.det ]) ]);
 		ppt.watch(function() { self.paint(); }, { global: true });
@@ -318,8 +318,8 @@ const card = {
 		const rx = v['optic.rx_nw'], rl = H('optic.rx_nw'), sd = ppm.side('optic.rx_nw', rx);
 		const word = rx === 0 || v['pon.los'] === 1 ? _('no light') : rl === 'ok' ? _('good') : rl === 'warn' ? _('weak but usable') :
 			rl === 'err' ? (sd === 'high' ? _('very strong') : _('too weak')) : '';
-		put(R.light, rl, rx === 0 || v['pon.los'] === 1 ? _('No light') : ppm.format('optic.rx_nw', rx));
-		R.light.node.querySelector('.ppo-l').textContent = _('Light in') + (word && rx !== 0 && v['pon.los'] !== 1 ? ' · ' + word : '');
+		put(R.light, rl, rx === 0 || v['pon.los'] === 1 ? _('No signal') : ppm.format('optic.rx_nw', rx));
+		R.light.node.querySelector('.ppo-l').textContent = _('RX Power') + (word && rx !== 0 && v['pon.los'] !== 1 ? ' · ' + word : '');
 		const d = ppm.dbm(rx);
 		if (d === null) this.mk.setAttribute('hidden', 'hidden');
 		else {
@@ -335,7 +335,7 @@ const card = {
 			this.bar.setAttribute('title', (isXpon
 				? _('The ITU-T N1/N2 window: the receiver works from −28 to −8 dBm.')
 				: _('The ITU-T class B+ window: the receiver works from −28 to −8 dBm.')) + ' ' +
-				_('▼ marks the module\'s own levels, ▲ the router\'s.'));
+				_('▼ Module thresholds, ▲ Host SFP+ thresholds.'));
 		}
 		const on = v['optic.tx_on'] !== null ? v['optic.tx_on'] === 1 : (typeof st === 'number' ? st >= 2 && st <= 6 : null);
 		const usSub = isNgpon2 ? _('1524 nm, upstream') : (isXpon ? _('1270 nm, upstream') : _('1310 nm, upstream'));
@@ -345,10 +345,10 @@ const card = {
 		put(R.temp, worst(hasDie1 ? [ H('optic.laser_c100'), H('soc.die_c100'), H('soc.die1_c100') ] : [ H('optic.laser_c100'), H('soc.die_c100') ]),
 			ppm.format('optic.laser_c100', v['optic.laser_c100']) + ' / ' + ppm.format('soc.die_c100', v['soc.die_c100']) +
 				(hasDie1 ? ' / ' + ppm.format('soc.die1_c100', v['soc.die1_c100']) : ''),
-			hasDie1 ? _('laser / CPU0 / CPU1') : _('laser / chip'));
+			hasDie1 ? _('Optic / CPU0 / CPU1') : _('Optic / CPU'));
 		const lk = v['uni.link'];
 		put(R.link, H('uni.link'), typeof lk === 'number' ? (lk >= 2 && v['uni.duplex'] !== null ? ppm.format('uni.link', lk) + ', ' + ppm.format('uni.duplex', v['uni.duplex'])
-			: ppm.format('uni.link', lk)) : '—', _('the module\'s electrical side'));
+			: ppm.format('uni.link', lk)) : '—', _('SFP+ Link Speed'));
 		const tr_ = E('span', {}, [ E('span', { 'class': 'ppo-ds' }, [ '↓ ' ]), ppm.format('uni.tx_kbps', v['uni.tx_kbps']), ' ',
 			E('span', { 'class': 'ppo-us' }, [ '↑ ' ]), ppm.format('uni.rx_kbps', v['uni.rx_kbps']) ]);
 		put(R.traffic, null, tr_, (this.P && this.P.latest('uni.tx_kbps') && this.P.latest('uni.tx_kbps').v !== null) ? _('live, from the port counters') :
@@ -368,7 +368,7 @@ const card = {
 			const bs = gpon.bootSettings(S.boot_settings);
 			if (bs) this.det.appendChild(E('span', { 'data-boot-settings': S.boot_settings.state }, [
 				E('a', { 'href': L.url('admin/gpon/connection') }, [ bs.title ]) ]));
-			this.det.appendChild(E('span', {}, [ _('Automatic Reboots') + ': ' + gpon.rebootText(S) ]));
+			this.det.appendChild(E('span', {}, [ _('Reboot Status') + ': ' + gpon.rebootText(S) ]));
 			if (S.active_bank) this.det.appendChild(E('span', {}, [ _('Active Partition') + ': ' + S.active_bank ]));
 			if (S.iop_version) this.det.appendChild(E('span', {}, [ _('IOP Version') + ': ' + S.iop_version ]));
 		}
