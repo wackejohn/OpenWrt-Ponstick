@@ -30057,3 +30057,12 @@ msgstr "PON 接口 MAC 地址（PON0）"
 
 msgid "IPTV Multicast Proxy"
 msgstr "IPTV 组播转单播"
+
+msgid "Vendor Product Code (ME 257)"
+msgstr "厂商产品码（ME 257）"
+
+msgid "ONU2-G Vendor product code (0–65535, decimal or 0x hex, e.g. 463 or 0x01cf). Leave empty to use preset or MIB default."
+msgstr "ONU2-G 厂商产品码（0–65535，支持十进制或 0x 十六进制，如 463 或 0x01cf）；留空使用预设或 MIB 模板默认值。"
+
+msgid "Sets the 16-bit Vendor product code reported to the OLT in ONU2-G (ME 257 attribute 3), accepting decimal (e.g. 463) or hexadecimal with 0x prefix (e.g. 0x01cf).\nLeave empty to follow the selected ONT preset or MIB template."
+msgstr "设置上报给 OLT 的 ONU2-G（ME 257 属性 3）16 位厂商产品码，支持十进制（如 463）或带 0x 前缀的十六进制（如 0x01cf）。\n留空则跟随当前 ONT 预设或 MIB 模板默认值。"

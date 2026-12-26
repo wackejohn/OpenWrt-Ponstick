@@ -142,6 +142,7 @@ const ONU_MODE = {
 	"omcid_version": { "simple": "ident" },
 	"omcid_version2": { "simple": "ident" },
 	"omcc_version": { "simple": "ident" },
+	"vendor_product_code": { "simple": "ident" },
 	"_ident_iphost": { "simple": "ident" },
 	"uni_type": { "simple": "ident" },
 	"mib_file": {},
@@ -822,6 +823,13 @@ return view.extend({
 		cellOpt(o);
 		o.validate = gpon.vKey('gpon.onu.omcc_version');
 		T(o, K('gpon.onu.omcc_version') + '\n' + gpon.applyText(caps, 'gpon.onu.omcc_version'));
+
+		o = s.taboption('ident', form.Value, 'vendor_product_code', _('Vendor Product Code (ME 257)'),
+			_('ONU2-G Vendor product code (0–65535, decimal or 0x hex, e.g. 463 or 0x01cf). Leave empty to use preset or MIB default.'));
+		o.rmempty = true;
+		o.placeholder = '463 / 0x01cf';
+		o.validate = gpon.vKey('gpon.onu.vendor_product_code');
+		T(o, K('gpon.onu.vendor_product_code') + '\n' + gpon.applyText(caps, 'gpon.onu.vendor_product_code'));
 
 		/* 4b. the module's own IP host's MAC address (r684 part IM1, TASKS #824): a value the OLT reads — the identity table's row
 		 * hardware.iphost_mac, per unit, never in a profile or an export — whose ONE home is the host interface's device section

@@ -754,6 +754,15 @@ static void ident_resolve(struct omcid_cfg *c, const struct omcid_cfg_io *io)
 	 * the custom profile's, else the model's) */
 	if ((x = omcid_prof_cell_val(pr, omcid_prof_row("product_code"), &tmp)))   /* profile-mutant:product_code */
 		id->product = (int)omcid_cell_num(x);
+	if (c->vendor_product_code[0]) {
+		u32 vpc = 0;
+		const char *s = c->vendor_product_code;
+		int prc = (s[0] == '0' && (s[1] == 'x' || s[1] == 'X'))
+			? parse_u32_full(s + 2, 16, &vpc)
+			: parse_u32_full(s, 10, &vpc);
+		if (prc == 0 && vpc <= 65535u)
+			id->product = (int)vpc;
+	}
 	/*@ W1446 ED1 (4), TASKS #871: THE UNIT'S OWN CARD VALUES (gpon.onu.unit_cell) — item by item, as the resolver judges a custom
 	 * profile's cells: an item THE validator's grammar refuses, a coordinate named again and an item past the most are refused
 	 * (counted, never quoted: the values are the unit's own), the others kept */
@@ -912,6 +921,7 @@ static void cfg_resolve(struct omcid_cfg *c, u32 given, const struct omcid_cfg_i
 	(void)uget(io, "gpon.onu.vendor_id", c->vendor_id, sizeof c->vendor_id);
 	(void)uget(io, "gpon.onu.equipment_id", c->equipment_id, sizeof c->equipment_id);
 	(void)uget(io, "gpon.onu.ont_version", c->ont_version, sizeof c->ont_version);
+	(void)uget(io, "gpon.onu.vendor_product_code", c->vendor_product_code, sizeof c->vendor_product_code);
 	(void)uget(io, "gpon.onu.omcc_version", omcc, sizeof omcc);
 	{
 		char psk[64] = "";
