@@ -28249,6 +28249,42 @@ msgid "A2h bytes 0–95 (thresholds and calibration, 96 bytes): %s"
 msgstr "A2h 第 0–95 字节（阈值与校准，96 字节）：%s"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+msgid "Restoring the EEPROM writes only changed bytes in the SFF-8472 identity area (A0h bytes 0–95). A0h bytes 96–255 and A2h are never modified so the transceiver's internal optical calibration is preserved."
+msgstr "恢复 EEPROM 仅写入 SFF-8472 身份区（A0h 第 0–95 字节）中有变化的字节，绝不修改 A0h 第 96–255 字节及 A2h，以保护光模块内部光校准数据。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+msgid "Restoring the EEPROM writes only changed bytes in the SFF-8472 identity area (A0h bytes 0–95) and A2h bytes 0–95. Wrong data or another module's backup can stop the optical link and the line. Only restore a backup made on this module."
+msgstr "恢复 EEPROM 仅写入 SFF-8472 身份区（A0h 第 0–95 字节）及 A2h 第 0–95 字节中有变化的字节。错误数据或另一支模块的备份可能导致光链路和线路中断。请仅恢复在本模块上制作的备份。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+msgid "A0h bytes 0–95 (SFF-8472 identity): %s"
+msgstr "A0h 第 0–95 字节（SFF-8472 身份信息）：%s"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+msgid "%d changed byte(s) will be written"
+msgstr "将写入 %d 个有变化的字节"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+msgid "A0h bytes 96–255 (vendor-private / transceiver area) are never written."
+msgstr "A0h 第 96–255 字节（厂商私有/光模块内部区域）不会被写入。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+msgid "A2h (DDMI thresholds and internal optical calibration): protected, will not be written."
+msgstr "A2h（DDMI 阈值与内部光校准）：已保护，不会写入。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+msgid "A2h bytes 0–95 (thresholds and calibration): %s"
+msgstr "A2h 第 0–95 字节（阈值与校准）：%s"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+msgid "The module writes only the changed bytes, reads them back and checks them. If the check fails, it tries to write the previous bytes back."
+msgstr "模块仅写入有变化的字节并读回校验；若校验失败，会尝试写回原有字节。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
+msgid "Do not cut power while writing. Re-lock EEPROM write protection or power-cycle the module afterwards so the restored identity takes effect."
+msgstr "写入期间请勿断电。写入完成后请重新锁定 EEPROM 写保护或断电重启模块以使恢复后的身份生效。"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/flash_map.js
 msgid "A2h bytes 96–255 are live diagnostics written by the hardware and are not restored."
 msgstr "A2h 第 96–255 字节是硬件持续写入的实时诊断数据，不会被恢复。"
 

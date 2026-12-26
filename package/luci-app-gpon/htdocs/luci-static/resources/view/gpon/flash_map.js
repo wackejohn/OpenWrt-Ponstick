@@ -505,7 +505,9 @@ return view.extend({
 			row.push(btn('cbi-button-negative', 'upload', _('Restore EEPROM from backup…'), function() { file.click(); }));
 		kids.push(E('div', { 'class': 'gfm-row' }, row));
 		if (this.expert)
-			kids.push(gpon.notice('warn', P(_('Restoring the EEPROM is a one-way operation: it overwrites this module\'s identity (A0h) and optical thresholds and calibration (A2h bytes 0–95). Wrong data or another module\'s backup can stop the optical link and the line. Only restore a backup made on this module.'))));
+			kids.push(gpon.notice('warn', P(e.a2_protected
+				? _('Restoring the EEPROM writes only changed bytes in the SFF-8472 identity area (A0h bytes 0–95). A0h bytes 96–255 and A2h are never modified so the transceiver\'s internal optical calibration is preserved.')
+				: _('Restoring the EEPROM writes only changed bytes in the SFF-8472 identity area (A0h bytes 0–95) and A2h bytes 0–95. Wrong data or another module\'s backup can stop the optical link and the line. Only restore a backup made on this module.'))));
 		else
 			kids.push(P(_('Restoring is an Expert-mode action: switch to Expert mode to restore an EEPROM backup.'), 'gfm-sub'));
 		return E('section', { 'class': 'gpa-card gpa-s-info gfm-panel gfm-eeprom' }, kids);
@@ -552,8 +554,13 @@ return view.extend({
 				kids.push(gpon.notice('info', P(_('The backup is identical to the EEPROM on this module: there is nothing to write.'))));
 			else
 				kids.push(E('ul', {}, [
-					li(_('A0h (identity, 256 bytes): %s').format(p.same_a0 ? _('unchanged') : _('will be written'))),
-					li(_('A2h bytes 0–95 (thresholds and calibration, 96 bytes): %s').format(p.same_a2 ? _('unchanged') : _('will be written'))),
+					li(_('A0h bytes 0–95 (SFF-8472 identity): %s').format(p.same_a0 ? _('unchanged')
+						: _('%d changed byte(s) will be written').format(p.a0_diff_bytes || 0))),
+					li(_('A0h bytes 96–255 (vendor-private / transceiver area) are never written.')),
+					li(p.a2_protected
+						? _('A2h (DDMI thresholds and internal optical calibration): protected, will not be written.')
+						: _('A2h bytes 0–95 (thresholds and calibration): %s').format(p.same_a2 ? _('unchanged')
+							: _('%d changed byte(s) will be written').format(p.a2_diff_bytes || 0))),
 					li(_('A2h bytes 96–255 are live diagnostics written by the hardware and are not restored.'))
 				]));
 			kids.push(gpon.notice('warn', [
@@ -561,8 +568,8 @@ return view.extend({
 				E('ul', {}, [
 					li(_('Wrong or damaged data can stop the optical link: the module may not register with the OLT.')),
 					li(_('Never restore another module\'s backup: it clones that module\'s identity and optical calibration.')),
-					li(_('The module writes the data, reads it back and checks it. If the check fails, it tries to write the previous data back.')),
-					li(_('Do not cut power while writing. The module must restart afterwards to use the new EEPROM.')),
+					li(_('The module writes only the changed bytes, reads them back and checks them. If the check fails, it tries to write the previous bytes back.')),
+					li(_('Do not cut power while writing. Re-lock EEPROM write protection or power-cycle the module afterwards so the restored identity takes effect.')),
 					li(_('If you have not backed up this module\'s EEPROM yet, cancel and use "Download EEPROM backup" first.'))
 				])
 			]));

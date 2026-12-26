@@ -136,8 +136,8 @@
   - 只操作物理 I2C EEPROM 芯片（`0x50/0x51`，EVA_PON 板为 `0x4e/0x4f`）的 at24 sysfs 节点；探测以 A0h/A2h 各成功读出 256 字节为准
     （at24 在芯片不应答时也会建节点）；无芯片时所有入口返回 `no_chip`，页面不提供按钮。
   - 备份为 JSON（`peterpon-eeprom/1`）：A0h/A2h 各 256 字节 base64 + SHA-256，附身份字段；另含 `decoded`（从 A2h 解码的
-    SFF-8472 阈值与外部校准系数，仅供人类阅读，恢复时仅读取 `chips.a0`/`chips.a2` 的 size/data/sha256，不使用 `decoded`）。恢复只写 A0h 256 字节与 A2h 第 0–95 字节
-    （A2h 第 96–255 字节是硬件持续写入的实时诊断，不恢复）。
+    SFF-8472 阈值与外部校准系数，仅供人类阅读，恢复时仅读取 `chips.a0`/`chips.a2` 的 size/data/sha256，不使用 `decoded`）。
+  - **防校准损坏写入保护**：恢复严格仅写入 **A0h 第 0–95 字节**（SFF-8472 Base + Extended ID），绝不写入 A0h 第 96–255 字节（厂商私有/光模块 MCU 内部区）；在 PRX300 或内部校准模块（`A0h[92] & 0x20`）上 **完全禁止写入 A2h（0 字节）**，避免工程解锁态下破坏 MACOM M02180 等激光驱动芯片内部 DDMI/光校准；写入采用**最小差异区间写入**（`eb_write_diff` 仅对发生变化的连续字节通过 `dd bs=1 seek=... count=... conv=notrunc` 写入，未变化的芯片与字节零写入）。
   - 上传的备份严格校验 schema / 大小 / base64 规范性 / SHA-256 / SFF-8472 标识字节与 CC_BASE、CC_DMI 校验和；与本机当前 EEPROM 比较
     身份（`foreign`）、A0h 与 A2h 静态区差异；`eeprom_restore` 需 `confirm="eeprom-restore"`，写入后读回校验，失败时尽力写回原数据。
   - 路径常量在 `EEPROM-BACKUP-PATHS` 标记块内，供沙箱测试改写。

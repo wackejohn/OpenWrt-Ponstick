@@ -1584,13 +1584,17 @@ function flash_backup_plan() {
 
 // EEPROM-BACKUP-BEGIN (the GPON › Flash page's SFP EEPROM card): the physical I2C EEPROM chips (24C02 at 0x50/0x51, or at
 // 0x4e/0x4f on the EVA_PON boards) hold this module's SFP identity (A0h, 256 bytes) and its optical thresholds and calibration
-// (A2h bytes 0-95; A2h bytes 96-255 are live diagnostics the hardware keeps writing, so they are backed up but never restored).
+// (A2h, 256 bytes). Active transceiver ICs such as the MACOM M02180 on PRX126/WAS-110 expose internal DDMI/calibration storage
+// behind A0h upper bytes (96-255) and A2h when engineering write-protection is unlocked, so restore is strictly restricted to:
+//   - A0h bytes 0-95 (SFF-8472 Base + Extended ID, never bytes 96-255);
+//   - A2h skipped completely (0 bytes) on PRX300 or internally calibrated modules (A0h byte 92 bit 5), and bytes 0-95 otherwise;
+//   - minimal diff-only writes (only changed contiguous byte spans are written via dd seek/count; unchanged chips/bytes are never written).
 // The feature exists ONLY when a chip answers: an at24 sysfs node exists even when the chip NACKs, so a full 256-byte read of
 // both nodes is what counts (eb_probe). eeprom_info reports the chip; eeprom_backup returns both images as one JSON document
 // (base64, SHA-256 each); eeprom_restore_plan validates an uploaded document WITHOUT writing (schema, size, base64, SHA-256,
-// SFF-8472 identifier and checksums) and compares it with the module's current EEPROM; eeprom_restore writes A0h (256 bytes)
-// and A2h bytes 0-95 through /bin/dd (fixed argv, the data in a private temp file), reads both back, verifies them, and on
-// failure writes the previous data back (best effort). Nothing is written without confirm "eeprom-restore".
+// SFF-8472 identifier and checksums) and compares it with the module's current EEPROM; eeprom_restore writes only changed bytes
+// inside the safe window through /bin/dd (fixed argv, span data in a private temp file), reads back, verifies, and on failure
+// writes only the previously modified bytes back (best effort). Nothing is written without confirm "eeprom-restore".
 //   ubus call luci.gpon eeprom_info           READ: { available, reason: 'no_chip'|null, valid, chips: { a0: { addr, path,
 //        size, checksum_ok }, a2: { addr, path, size, restore_size, checksum_ok } }, identity: { vendor, oui, part_number,
 //        revision, wavelength_nm, serial, date_code } | null }
@@ -1610,10 +1614,29 @@ const EB_CHIPS = [
 ];
 const EB_TMP = '/tmp';
 const EB_DD = '/bin/dd';
-const EB_A0_BYTES = 256;
+const EB_A0_BYTES = 96;
 const EB_A2_BYTES = 96;
 const EB_MAX_TEXT = 16384;
 // EEPROM-BACKUP-PATHS END
+
+// Active optical transceiver ICs (PRX300 / M02180 or any internally-calibrated SFF-8472 module, A0h[92] bit 5)
+// keep internal DDMI/laser calibration behind A2h when unlocked; never write A2h on those modules.
+function eb_a2_restore_bytes(a0) {
+	if (is_prx300_nand())
+		return 0;
+	if (type(a0) == 'string' && length(a0) > 92 && ((ord(a0, 92) ?? 0) & 0x20))
+		return 0;
+	return EB_A2_BYTES;
+}
+
+function eb_diff_count(a, b) {
+	const n = length(a) < length(b) ? length(a) : length(b);
+	let diff = 0;
+	for (let i = 0; i < n; i++)
+		if (ord(a, i) !== ord(b, i))
+			diff++;
+	return diff;
+}
 
 let eb_digest_mod = null;
 function eb_sha(s) {
@@ -1826,14 +1849,16 @@ function eeprom_info() {
 		return { available: false, reason: 'no_chip', platform: is_prx300_nand() ? 'prx300' : null };
 	const a0ok = eb_a0_id_ok(p.a0.data) && eb_a0_checksum(p.a0.data);
 	const a2ok = eb_a2_checksum(p.a2.data);
+	const a2_len = eb_a2_restore_bytes(p.a0.data);
 	return {
 		available: true,
 		reason: null,
 		platform: is_prx300_nand() ? 'prx300' : null,
 		valid: a0ok && a2ok,
+		a2_protected: a2_len == 0,
 		chips: {
-			a0: { addr: p.a0.addr, path: p.a0.path, size: 256, checksum_ok: a0ok },
-			a2: { addr: p.a2.addr, path: p.a2.path, size: 256, restore_size: EB_A2_BYTES, checksum_ok: a2ok }
+			a0: { addr: p.a0.addr, path: p.a0.path, size: 256, restore_size: EB_A0_BYTES, checksum_ok: a0ok },
+			a2: { addr: p.a2.addr, path: p.a2.path, size: 256, restore_size: a2_len, checksum_ok: a2ok }
 		},
 		identity: a0ok ? eb_identity(p.a0.data) : null
 	};
@@ -1846,6 +1871,7 @@ function eeprom_backup() {
 	const sha0 = eb_sha(p.a0.data), sha2 = eb_sha(p.a2.data);
 	if (sha0 == null || sha2 == null)
 		return { ok: false, error: 'failed' };
+	const a2_len = eb_a2_restore_bytes(p.a0.data);
 	const t = gmtime(time());
 	const doc = {
 		schema: EB_SCHEMA,
@@ -1857,8 +1883,10 @@ function eeprom_backup() {
 		identity: eb_identity(p.a0.data),
 		checks: { a0: eb_a0_checksum(p.a0.data), a2: eb_a2_checksum(p.a2.data) },
 		decoded: eb_decode_a2(p.a0.data, p.a2.data),
-		restore_bytes: { a0: EB_A0_BYTES, a2: EB_A2_BYTES },
-		note: 'A2h bytes 96-255 hold live diagnostics written by the hardware and are not restored.'
+		restore_bytes: { a0: EB_A0_BYTES, a2: a2_len },
+		note: a2_len == 0
+			? 'Full 256-byte A0h/A2h snapshot. Restore writes only changed bytes in A0h 0-95 (SFF-8472 identity); A0h 96-255 and A2h are protected to preserve transceiver internal calibration.'
+			: 'Full 256-byte A0h/A2h snapshot. Restore writes only changed bytes in A0h 0-95 and A2h 0-95; A0h 96-255 and A2h 96-255 are not restored.'
 	};
 	return { ok: true, backup: doc,
 		filename: sprintf('eeprom-backup-%04d%02d%02d-%02d%02d.json', t.year, t.mon, t.mday, t.hour, t.min) };
@@ -1875,9 +1903,13 @@ function eeprom_restore_plan(text) {
 	const cur_a0_ok = eb_a0_id_ok(cur_a0) && eb_a0_checksum(cur_a0);
 	const cur_a2_ok = eb_a2_checksum(cur_a2);
 	const cur_id = cur_a0_ok ? eb_identity(cur_a0) : null;
-	const b_a2 = substr(b.a2, 0, EB_A2_BYTES), c_a2 = substr(cur_a2, 0, EB_A2_BYTES);
-	const same_a0 = (b.a0 == cur_a0);
-	const same_a2 = (b_a2 == c_a2);
+	const a2_len = eb_a2_restore_bytes(cur_a0);
+	const b_a0 = substr(b.a0, 0, EB_A0_BYTES), c_a0 = substr(cur_a0, 0, EB_A0_BYTES);
+	const b_a2 = a2_len ? substr(b.a2, 0, a2_len) : '', c_a2 = a2_len ? substr(cur_a2, 0, a2_len) : '';
+	const a0_diff_bytes = eb_diff_count(c_a0, b_a0);
+	const a2_diff_bytes = a2_len ? eb_diff_count(c_a2, b_a2) : 0;
+	const same_a0 = (a0_diff_bytes == 0);
+	const same_a2 = (a2_diff_bytes == 0);
 	const diff = cur_id ? eb_id_diff(b.identity, cur_id) : [];
 	return {
 		ok: true,
@@ -1890,27 +1922,48 @@ function eeprom_restore_plan(text) {
 			foreign: (cur_id != null) && (length(diff) > 0),
 			current_valid: cur_a0_ok && cur_a2_ok,
 			current_checks: { a0: cur_a0_ok, a2: cur_a2_ok },
+			a2_protected: a2_len == 0,
+			a0_diff_bytes: a0_diff_bytes,
+			a2_diff_bytes: a2_diff_bytes,
 			same_a0: same_a0,
 			same_a2: same_a2,
 			same: same_a0 && same_a2,
-			restore_bytes: { a0: EB_A0_BYTES, a2: EB_A2_BYTES },
+			restore_bytes: { a0: EB_A0_BYTES, a2: a2_len },
 			chips: { a0: p.a0.addr, a2: p.a2.addr },
-			hashes: { backup_a0: eb_sha(b.a0), backup_a2: eb_sha(b_a2), current_a0: eb_sha(cur_a0), current_a2: eb_sha(c_a2) }
+			hashes: { backup_a0: eb_sha(b_a0), backup_a2: eb_sha(b_a2), current_a0: eb_sha(c_a0), current_a2: eb_sha(c_a2) }
 		}
 	};
 }
 
-// write `data` to a fixed sysfs EEPROM node through dd: a private temp file (the data never reaches a shell word) and fixed argv
-function eb_write_chip(path, data, bytes, dir, tag) {
-	const f = dir + '/' + tag + '.bin';
-	const h = open(f, 'w', 0o600);
-	if (!h)
-		return { rc: -1 };
-	const w = h.write(data), c = h.close();
-	if (w != length(data) || !c)
-		return { rc: -1 };
-	const r = exec_argv(EB_DD, [ 'if=' + f, 'of=' + path, 'bs=' + bytes, 'count=1', 'conv=notrunc' ], { secs: 20 });
-	return { rc: (r.rc == 0) ? 0 : (r.rc || -1) };
+// write ONLY changed contiguous byte spans between `old_data` and `new_data` via dd seek/count:
+// never touches unchanged bytes or offsets outside the safe window.
+function eb_write_diff(path, old_data, new_data, dir, tag) {
+	const n = length(new_data);
+	let i = 0, written = 0, spans = 0;
+	while (i < n) {
+		if (ord(old_data, i) === ord(new_data, i)) {
+			i++;
+			continue;
+		}
+		const start = i;
+		while (i < n && ord(old_data, i) !== ord(new_data, i))
+			i++;
+		const len = i - start;
+		const chunk = substr(new_data, start, len);
+		const f = sprintf('%s/%s-%d.bin', dir, tag, start);
+		const h = open(f, 'w', 0o600);
+		if (!h)
+			return { rc: -1, written: written, spans: spans };
+		const w = h.write(chunk), c = h.close();
+		if (w != len || !c)
+			return { rc: -1, written: written, spans: spans };
+		const r = exec_argv(EB_DD, [ 'if=' + f, 'of=' + path, 'bs=1', 'seek=' + start, 'count=' + len, 'conv=notrunc' ], { secs: 20 });
+		if (r.rc != 0)
+			return { rc: r.rc || -1, written: written, spans: spans };
+		written += len;
+		spans++;
+	}
+	return { rc: 0, written: written, spans: spans };
 }
 
 function eeprom_restore(text, confirm) {
@@ -1922,19 +1975,48 @@ function eeprom_restore(text, confirm) {
 	const b = eb_parse_backup(text);
 	if (b.error)
 		return { ok: false, error: b.error };
-	const orig_a0 = p.a0.data, orig_a2s = substr(p.a2.data, 0, EB_A2_BYTES);
-	const b_a2s = substr(b.a2, 0, EB_A2_BYTES);
+	const a0_len = EB_A0_BYTES;
+	const a2_len = eb_a2_restore_bytes(p.a0.data);
+	const orig_a0s = substr(p.a0.data, 0, a0_len), b_a0s = substr(b.a0, 0, a0_len);
+	const orig_a2s = a2_len ? substr(p.a2.data, 0, a2_len) : '', b_a2s = a2_len ? substr(b.a2, 0, a2_len) : '';
+	const need_a0 = (b_a0s !== orig_a0s);
+	const need_a2 = (a2_len > 0) && (b_a2s !== orig_a2s);
+	if (!need_a0 && !need_a2) {
+		return {
+			ok: true,
+			result: 'ok',
+			error: null,
+			written: {
+				a0: { bytes: 0, window: a0_len, skipped: true, verified: true, sha256: eb_sha(orig_a0s) },
+				a2: { bytes: 0, window: a2_len, skipped: true, protected: a2_len == 0, verified: true, sha256: eb_sha(orig_a2s) }
+			},
+			rollback: null,
+			reboot_required: false
+		};
+	}
 	const dir = tmp_new(EB_TMP, 'eeprom');
 	if (!dir)
 		return { ok: false, error: 'tmp_failed' };
 
-	// put the previous data back after a failed write or verification (best effort)
+	let a0_touched = false, a2_touched = false;
+	// put only the touched previous bytes back after a failed write or verification (best effort)
 	const rollback = function() {
-		const r1 = eb_write_chip(p.a0.path, orig_a0, EB_A0_BYTES, dir, 'rollback-a0');
-		const r2 = eb_write_chip(p.a2.path, orig_a2s, EB_A2_BYTES, dir, 'rollback-a2');
-		const v1 = eb_read(p.a0.path), v2 = eb_read(p.a2.path);
-		return { attempted: true,
-			ok: r1.rc == 0 && r2.rc == 0 && v1 == orig_a0 && v2 != null && substr(v2, 0, EB_A2_BYTES) == orig_a2s };
+		let ok = true;
+		if (a0_touched) {
+			const cur = eb_read(p.a0.path);
+			const cur_s = (cur != null) ? substr(cur, 0, a0_len) : b_a0s;
+			const r1 = eb_write_diff(p.a0.path, cur_s, orig_a0s, dir, 'rollback-a0');
+			const v1 = eb_read(p.a0.path);
+			ok = ok && r1.rc == 0 && v1 != null && substr(v1, 0, a0_len) === orig_a0s;
+		}
+		if (a2_touched) {
+			const cur = eb_read(p.a2.path);
+			const cur_s = (cur != null) ? substr(cur, 0, a2_len) : b_a2s;
+			const r2 = eb_write_diff(p.a2.path, cur_s, orig_a2s, dir, 'rollback-a2');
+			const v2 = eb_read(p.a2.path);
+			ok = ok && r2.rc == 0 && v2 != null && substr(v2, 0, a2_len) === orig_a2s;
+		}
+		return { attempted: a0_touched || a2_touched, ok: ok };
 	};
 	const failed = function(chip, kind, rc, rb) {
 		tmp_free(dir);
@@ -1942,19 +2024,30 @@ function eeprom_restore(text, confirm) {
 			reboot_required: !(rb && rb.ok) };
 	};
 
-	let r = eb_write_chip(p.a0.path, b.a0, EB_A0_BYTES, dir, 'write-a0');
-	if (r.rc != 0)
-		return failed('a0', 'write_failed', r.rc, rollback());
-	const v_a0 = eb_read(p.a0.path);
-	if (v_a0 !== b.a0)
-		return failed('a0', 'verify_failed', 0, rollback());
+	let a0_written = 0, a2_written = 0;
+	let v_a0 = p.a0.data, v_a2 = p.a2.data;
 
-	r = eb_write_chip(p.a2.path, b_a2s, EB_A2_BYTES, dir, 'write-a2');
-	if (r.rc != 0)
-		return failed('a2', 'write_failed', r.rc, rollback());
-	const v_a2 = eb_read(p.a2.path);
-	if (v_a2 == null || substr(v_a2, 0, EB_A2_BYTES) !== b_a2s)
-		return failed('a2', 'verify_failed', 0, rollback());
+	if (need_a0) {
+		a0_touched = true;
+		const r = eb_write_diff(p.a0.path, orig_a0s, b_a0s, dir, 'write-a0');
+		if (r.rc != 0)
+			return failed('a0', 'write_failed', r.rc, rollback());
+		a0_written = r.written;
+		v_a0 = eb_read(p.a0.path);
+		if (v_a0 == null || substr(v_a0, 0, a0_len) !== b_a0s)
+			return failed('a0', 'verify_failed', 0, rollback());
+	}
+
+	if (need_a2) {
+		a2_touched = true;
+		const r = eb_write_diff(p.a2.path, orig_a2s, b_a2s, dir, 'write-a2');
+		if (r.rc != 0)
+			return failed('a2', 'write_failed', r.rc, rollback());
+		a2_written = r.written;
+		v_a2 = eb_read(p.a2.path);
+		if (v_a2 == null || substr(v_a2, 0, a2_len) !== b_a2s)
+			return failed('a2', 'verify_failed', 0, rollback());
+	}
 
 	tmp_free(dir);
 	return {
@@ -1962,8 +2055,8 @@ function eeprom_restore(text, confirm) {
 		result: 'ok',
 		error: null,
 		written: {
-			a0: { bytes: EB_A0_BYTES, verified: true, sha256: eb_sha(v_a0) },
-			a2: { bytes: EB_A2_BYTES, verified: true, sha256: eb_sha(substr(v_a2, 0, EB_A2_BYTES)) }
+			a0: { bytes: a0_written, window: a0_len, skipped: !need_a0, verified: true, sha256: eb_sha(substr(v_a0, 0, a0_len)) },
+			a2: { bytes: a2_written, window: a2_len, skipped: !need_a2, protected: a2_len == 0, verified: true, sha256: eb_sha(a2_len ? substr(v_a2, 0, a2_len) : '') }
 		},
 		rollback: null,
 		reboot_required: true
