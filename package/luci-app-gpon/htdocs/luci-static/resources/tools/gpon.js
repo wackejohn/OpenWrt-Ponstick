@@ -88,9 +88,11 @@ const callUiModeSet = rpc.declare({ object: 'luci.gpon', method: 'ui_mode_set', 
 function injectStyle() {
 	/* the theme adapter (tools/pp_theme.js): the tokens and --pp-* text colours this CSS reads */
 	if (!ppt.css('gpon', [
-		'.gpon-tip-badge { display:inline-block; margin-inline-start:.35em; padding:0 .3em; font-size:85%; ' +
-			'line-height:1.3; border-radius:calc(var(--fs-radius-base, 12px) * 16 / 12); cursor:help; font-weight:normal; color:var(--pp-muted-fg, #666); ' +
+		'.gpon-tip-badge { display:inline-flex; align-items:center; justify-content:center; width:1.35em; height:1.35em; box-sizing:border-box; margin-inline-start:.35em; padding:0; font-size:85%; ' +
+			'line-height:1; border-radius:50%; cursor:help; font-weight:normal; color:var(--pp-muted-fg, #666); ' +
 			'border:1px solid currentColor; vertical-align:middle; user-select:none }',
+		'.gpon-tip-tail { white-space:nowrap }',
+		'@media (min-width: 900px) { .gpon-tip-sec .cbi-value > label.cbi-value-title, .cbi-value > label.cbi-value-title.gpon-tip-label { flex-basis:225px } }',
 		'.gpon-tip-badge:hover, .gpon-tip-badge:focus { color:inherit; outline:none }',
 		'.cbi-tooltip.gpon-tip { white-space:pre-line; max-width:min(32em, calc(100vw - 2em)); ' +
 			'line-height:1.4; padding:.5em .7em; font-weight:normal; text-align:start }',
@@ -145,9 +147,27 @@ function tip(opt, text) {
 				'click': function(ev) { ev.preventDefault(); ev.stopPropagation(); ev.currentTarget.focus(); }
 			}, [ 'i' ]);
 
-			if (label)
-				label.appendChild(badge);
-			else if (el && el.appendChild)            /* buttons/tables without a title label */
+			if (label) {
+				label.classList.add('gpon-tip-label');
+				const markSec = function() {
+					const sec = label.closest ? label.closest('.cbi-section') : null;
+					if (sec)
+						sec.classList.add('gpon-tip-sec');
+				};
+				markSec();
+				if (!label.isConnected && typeof requestAnimationFrame === 'function')
+					requestAnimationFrame(markSec);
+				const last = label.lastChild;
+				const m = (last && last.nodeType === 3)
+					? String(last.nodeValue || '').match(/^(.*?)(\s*(?:\([^)]*\)|（[^）]*）|[A-Za-z0-9._/-]+|\S))\s*$/)
+					: null;
+				if (m && m[2]) {
+					last.nodeValue = m[1];
+					label.appendChild(E('span', { 'class': 'gpon-tip-tail' }, [ m[2], badge ]));
+				} else {
+					label.appendChild(badge);
+				}
+			} else if (el && el.appendChild)            /* buttons/tables without a title label */
 				el.appendChild(badge);
 
 			return el;
@@ -1081,7 +1101,7 @@ function keyRefusal(spec, r) {
 	/* W1334 §5.6: a custom profile's cells and policy items, and the at-most-once rule of its lists */
 	case 'ident_empty': return _('Zero bytes only is no value: switch the value off to send the model\'s.');
 	case 'ucell_row': return _('Expected CLASS.INSTANCE.ATTR=VALUE with a supported card field and a value that fits it.');
-	case 'pcell_row': return _('"%s" is not a value of this profile. Each is written CELL=VALUE (for example 257.3=340), in that cell\'s own form, a space inside a text as "\\x20"; the values of "What the OLT sees" are set on the unit itself.').format(r.text);
+	case 'pcell_row': return _('"%s" is not a valid profile entry. Use CELL=VALUE (e.g. 257.3=340) with "\\x20" for spaces; ONT Identity fields are configured on the device.').format(r.text);
 	case 'ppolicy_row': return _('"%s" is not a policy item. Each is written NAME=WORD, with one of that row\'s words.').format(r.text);
 	case 'list_twice': return _('"%s" is named twice; each is named at most once.').format(r.text);
 	case 'list_many': return _('At most %d items (%d given).').format(r.max, r.n);
@@ -1402,7 +1422,7 @@ function identityPlace(p) {
 	if (!p || typeof p !== 'object')
 		return null;
 	const t = profileTables() || { groups: [], cells: [] }, id = String(p.id);
-	const onu = { path: [ _('GPON'), _('ONU Configuration'), _('What the OLT sees') ].join(' › '), href: L.url('admin/gpon/config_onu') + '#ident' };
+	const onu = { path: [ _('GPON'), _('ONU Configuration'), _('ONT Identity') ].join(' › '), href: L.url('admin/gpon/config_onu') + '#ident' };
 	const inProfile = function(g) {
 		return g ? { path: [ _('GPON'), _('ONT Profile'), g.title ].join(' › '),
 			href: L.url('admin/gpon/profile') + '#ppg-' + ((g.id === 'profiles') ? 'custom' : g.id) } : { path: null, href: null };
@@ -2374,8 +2394,8 @@ function lightLegend(list) {
 	if (!st && !rt)
 		return E('p', { 'class': 'gpl-leg' }, [ _('The coloured zones are the normal range for this receiver: −28 to −8 dBm (ITU-T class B+).') ]);
 	const kids = [ _('Coloured zones: the normal receive range (ITU-T class B+).') + ' ' ];
-	if (st) kids.push(E('span', { 'class': 'gpl-k st', 'aria-hidden': 'true' }), _('the module\'s own levels') + (rt ? ' · ' : ''));
-	if (rt) kids.push(E('span', { 'class': 'gpl-k rt', 'aria-hidden': 'true' }), _('the router\'s levels'));
+	if (st) kids.push(E('span', { 'class': 'gpl-k st', 'aria-hidden': 'true' }), _('Module thresholds') + (rt ? ' · ' : ''));
+	if (rt) kids.push(E('span', { 'class': 'gpl-k rt', 'aria-hidden': 'true' }), _('Host SFP+ thresholds'));
 	kids.push(' ' + _('(point at a mark, or Tab to it, for its name)'));
 	return E('p', { 'class': 'gpl-leg' }, kids);
 }
@@ -2413,7 +2433,7 @@ function lightTable(lim) {
 	injectLightStyle();
 	const list = lightMarkList(lim);
 	if (!list.length)
-		return E('p', { 'class': 'gpl-leg' }, [ _('The module\'s own levels could not be read.') ]);
+		return E('p', { 'class': 'gpl-leg' }, [ _('Module optical thresholds could not be read.') ]);
 	return E('table', { 'class': 'gpl-tab' }, [
 		E('tr', {}, [ E('th', {}, [ _('Who uses it') ]), E('th', {}, [ _('What it means') ]), E('th', {}, [ _('Light level') ]) ]) ].concat(list.map(function(k) {
 			return E('tr', {}, [ E('td', {}, [ k.who === 'stick' ? _('The module') : _('The router') ]), E('td', {}, [ k.what ]),
@@ -2542,8 +2562,8 @@ function modeSwitch(expert, isDirty) {
 	return E('div', { 'class': 'gpa-mode', 'id': 'gpon-mode' }, [
 		sw,
 		E('p', { 'class': 'gpa-small gpa-muted' }, [ expert
-			? _('Every setting is shown, and the menu has the ONT Profile, MIB, Optical Calibration and Boot loader pages.')
-			: _('Simple mode: only what is needed to get online. A setting that differs from its default is always shown, under "Set on this unit".') ]),
+			? _('All settings and diagnostic pages (ONT Profile, MIB, Optical Calibration, U-Boot) are visible.')
+			: _('Simple mode: essential settings only. Modified options are shown under "Local Overrides".') ]),
 		msg
 	]);
 }
@@ -3104,6 +3124,7 @@ function pickButton(o) {
  *   table, translated at run time where a catalogue holds them. */
 const callIdentityNotice = rpc.declare({ object: 'luci.gpon', method: 'identity_notice' });
 const callIpHost = rpc.declare({ object: 'luci.gpon', method: 'iphost' });
+const callSlotSwitch = rpc.declare({ object: 'luci.gpon', method: 'slot_switch', params: [ 'confirm', 'target' ], nobatch: true });
 const callIdentityNoticeDismiss = rpc.declare({ object: 'luci.gpon', method: 'identity_notice_dismiss', nobatch: true });
 
 function injectCellStyle() {
@@ -3178,15 +3199,15 @@ function cellValue(v, expert, choices) {
 function layerWords(from, pe) {
 	const fam = (pe && pe.family && typeof pe.family === 'object') ? pe.family : null;
 	switch (from) {
-	case 'unit': return { tag: _('this unit'), note: _('(set on ONU Configuration)') };
-	case 'profile': return { tag: _('custom profile'), note: _('(from the custom profile)') };
-	case 'model': return { tag: _('model'), note: (pe && pe.name) ? _('(from %s)').format(String(pe.label || pe.name)) : _('(from the model)') };
-	case 'family': return { tag: _('family'), note: (fam && (fam.label || fam.name)) ? _('(from the %s family)').format(String(fam.label || fam.name))
-		: _('(from the model\'s family)') };
-	case 'module': return { tag: _('module'), note: '' };
+	case 'unit': return { tag: _('Local override'), note: _('(set in ONU Configuration)') };
+	case 'profile': return { tag: _('Custom profile'), note: _('(from custom profile)') };
+	case 'model': return { tag: _('ONT preset'), note: (pe && pe.name) ? _('(from %s)').format(String(pe.label || pe.name)) : _('(from ONT preset)') };
+	case 'family': return { tag: _('Vendor family'), note: (fam && (fam.label || fam.name)) ? _('(from %s family)').format(String(fam.label || fam.name))
+		: _('(from vendor family)') };
+	case 'module': return { tag: _('Module default'), note: '' };
 	/* W1462 AO2: the OMCC version the module learned on this line (its own repair: omcid's learned layer, omcid.json omcc_version
 	 * source `line`) — under the owner's own setting, over the model's */
-	case 'line': return { tag: _('chosen by the module'), note: _('(chosen by the module for this line)') };
+	case 'line': return { tag: _('Auto-learned'), note: _('(auto-learned on this line)') };
 	}
 	return null;
 }
@@ -3197,20 +3218,30 @@ function layerWords(from, pe) {
  * value itself again ("Off", "stock", "1", "none", "automatic", a policy word) — the coordinator's review of W1c, G */
 function moduleWords(m) {
 	const w = String((m && m.words) == null ? '' : m.words).trim();
-	return (/^the /.test(w) && !/^the module's own/.test(w)) ? w : '';
+	if (!/^the /.test(w) || /^the module's own/.test(w))
+		return '';
+	switch (w) {
+	case 'the EEPROM\'s, else SPGA': return _('EEPROM / fallback SPGA');
+	case 'the EEPROM\'s': return _('EEPROM');
+	case 'the boot loader\'s image0_version': return _('U-Boot image0_version');
+	case 'the boot loader\'s image1_version': return _('U-Boot image1_version');
+	case 'the template\'s': return _('MIB template');
+	case 'the unit\'s': return _('Device runtime');
+	default: return w;
+	}
 }
 
 function cellSource(m) {
 	m = m || {};
 	if (m.state === 'per unit')
-		return _('from this unit (%s)').format(String(m.words || ''));
+		return _('Device-specific (%s)').format(String(m.words || ''));
 	if (m.state === 'not known')
-		return _('not known for this model');
+		return _('Not specified in preset');
 	if (m.source === 'module')
-		return moduleWords(m) ? _('the module\'s own (%s)').format(moduleWords(m)) : _('the module\'s own');
+		return moduleWords(m) ? _('Module default (%s)').format(moduleWords(m)) : _('Module default');
 	if (m.source === 'family')
-		return m.inferred ? _('from the model\'s family — inferred') : _('from the model\'s family');
-	return m.inferred ? _('from the model — inferred') : _('from the model');
+		return m.inferred ? _('Vendor family (inferred)') : _('Vendor family');
+	return m.inferred ? _('ONT preset (inferred)') : _('ONT preset');
 }
 
 /* the same as a node: an inferred value carries its words as a tip (design §7.5) */
@@ -3244,13 +3275,13 @@ function cellRuns(c) {
 		return null;
 	const n = /^[0-9]+$/.test(String(c.runs)) ? String(c.runs) : null;
 	return E('div', { 'class': 'gpon-cell-src', 'data-runs': String(c.runs) }, [ n != null
-		? _('Announced to the OLT: %s · the module runs %s').format(v, n) : _('Announced to the OLT: %s · the module runs its own').format(v) ]);
+		? _('Reported to OLT: %s · runtime: %s').format(v, n) : _('Reported to OLT: %s · runtime: module default').format(v) ]);
 }
 
 /* whose the value in force is (on a page that is not the row's home): in_force.from */
 function cellWhose(c) {
 	const w = layerWords((c.in_force || {}).from, null);
-	return w ? w.tag : _('model');
+	return w ? w.tag : _('ONT preset');
 }
 
 /* the cell's coordinate ("257.2"), small and muted: Expert mode only (design §1) */
@@ -3266,8 +3297,13 @@ function cellCoord(opt, cell, expert) {
 	opt.render = function(/* ... */) {
 		return Promise.resolve(render.apply(this, arguments)).then(function(el) {
 			const label = (el && el.querySelector) ? el.querySelector('.cbi-value-title') : null;
-			if (label)
-				label.insertBefore(coordNode(cell), label.querySelector('.gpon-tip-badge'));
+			if (label) {
+				const ref = label.querySelector('.gpon-tip-badge');
+				if (ref && ref.parentNode)
+					ref.parentNode.insertBefore(coordNode(cell), ref);
+				else
+					label.appendChild(coordNode(cell));
+			}
 			return el;
 		});
 	};
@@ -3276,7 +3312,7 @@ function cellCoord(opt, cell, expert) {
 
 /* the switch's words: the row's home store (design §1) */
 function cellSwitchText(c) {
-	return ((c.place || {}).store === 'profile') ? _('Set in the custom profile') : _('Set on this unit');
+	return ((c.place || {}).store === 'profile') ? _('Override in custom profile') : _('Local override');
 }
 
 const CellWidget = ui.AbstractElement.extend({
@@ -3399,7 +3435,7 @@ const CellWidget = ui.AbstractElement.extend({
 					: cellValue(inForce, o.expert, this.choices).concat([ chip('info', null, cellWhose(c)) ])),
 				cellSourceAdds(c) ? E('div', {}, [ cellSourceNode(c.model) ]) : '',
 				cellRuns(c) || '',
-				o.link ? E('div', { 'class': 'gpon-cell-src' }, [ E('a', { 'href': o.link.href }, [ o.link.text ]) ]) : '' ]);
+				o.link ? E('div', { 'class': 'gpon-cell-src' }, [ E('a', Object.assign({ 'href': o.link.href }, o.link.onClick ? { 'click': o.link.onClick } : {}), [ o.link.text ]) ]) : '' ]);
 			L.dom.bindClassInstance(this.node, this);
 			return this.node;
 		}
@@ -3500,13 +3536,13 @@ function overridesNote(o) {
 /* how identity works (design §3.2): what the OLT does with it, the layers and which wins, the shipped models, the credentials,
  * "per unit" / "not known", how to go back — collapsed */
 function identityHow() {
-	return details(_('How identity works'), [
-		E('p', {}, [ _('The OLT reads the module\'s identity (its maker, model and versions) and decides from it which services it sets up.') ]),
-		E('p', {}, [ _('Each value comes from one of three layers. A value set on this unit wins over the custom profile, and the custom profile wins over the model.') ]),
-		E('p', {}, [ _('The shipped models are never changed. The values set on this module are kept beside them and replace them only where one is set.') ]),
-		E('p', {}, [ _('The serial number, the PLOAM password, the LOID and its password are not part of the identity. They are set on ONU Configuration › Authentication and no model or profile changes them.') ]),
-		E('p', {}, [ _('A value "from this unit" belongs to this module, not to the model. "Not known for this model" means no record states the model\'s value: the model\'s family\'s or the module\'s own is sent.') ]),
-		E('p', {}, [ _('To go back, switch a value off: the model\'s value applies again. Deleting the custom profile returns every value it holds to the model\'s.') ])
+	return details(_('How ONT identity layers work'), [
+		E('p', {}, [ _('The OLT queries OMCI identity attributes (Vendor ID, Equipment ID, HW/SW versions) during MIB upload to authorize service provisioning.') ]),
+		E('p', {}, [ _('Values resolve in priority order: Local override > Custom profile > ONT preset > Module default.') ]),
+		E('p', {}, [ _('Built-in ONT presets are read-only. Local overrides are stored separately and apply only to modified fields.') ]),
+		E('p', {}, [ _('GPON SN, PLOAM Password, and LOID credentials are configured under Basic Authentication and are never modified by ONT presets.') ]),
+		E('p', {}, [ _('"Device-specific" attributes belong to this unit rather than the preset. "Not specified in preset" falls back to the vendor family or module default.') ]),
+		E('p', {}, [ _('Disable a local override to revert to the ONT preset value, or remove the custom profile to restore all preset defaults.') ])
 	], { 'class': 'gpon-how' });
 }
 
@@ -3738,11 +3774,11 @@ function lineStages(d) {
 	const pe = d.running ? (d.persona || null) : null;
 	const b = d.brief || null;
 	const st1 = (p === 5) ? 'ok' : (p === 7) ? 'err' : (p === null) ? 'unknown' : 'wait';
-	const cap1 = (p === 5) ? _('accepted') : (p === 7) ? _('refused') : (p === 3 || p === 4) ? _('registering…')
-		: (p === null) ? _('not checked') : _('no answer yet');
+	const cap1 = (p === 5) ? _('O5 Registered') : (p === 7) ? _('O7 Rejected') : (p === 3 || p === 4) ? _('Ranging…')
+		: (p === null) ? _('Unavailable') : _('Waiting for OLT');
 	const creds = d.creds || {};
 	const s1 = { id: 'basic', label: _('Authentication'), state: st1, caption: cap1,
-		cap2: d.expert ? [ _('serial number', 'sent to the OLT') ].concat(creds.password ? [ _('password', 'sent to the OLT') ] : [],
+		cap2: d.expert ? [ _('SN', 'sent to the OLT') ].concat(creds.password ? [ _('PLOAM PW', 'sent to the OLT') ] : [],
 			creds.loid ? [ _('LOID', 'sent to the OLT') ] : []).join(' + ') : null };
 	/* the value in force of an identity row (W1334 §5.6: persona.cells[] replaced presented[]) */
 	const pres = function(id) {
@@ -3753,35 +3789,35 @@ function lineStages(d) {
 	const mismatch = !!(pe && pe.base && pe.base.identity_match === false);
 	const st2 = !pe ? 'unknown' : mismatch ? 'warn' : d.trial ? 'info' : (st1 === 'ok') ? 'ok' : 'wait';
 	const ids = [ pres('vendor_id'), pres('equipment_id') ].filter(function(x) { return x; }).join(' · ');
-	const s2 = { id: 'ident', label: _('What the OLT sees'), state: st2,
-		plate: pe ? (personaShort(pe) || _('a generic ONT')) : null,
-		caption: !pe ? _('not checked') : (st2 === 'wait') ? _('Not reached yet') : (d.expert && ids) ? ids : null,
+	const s2 = { id: 'ident', label: _('ONT Identity'), state: st2,
+		plate: pe ? (personaShort(pe) || _('Generic ONT')) : null,
+		caption: !pe ? _('Unavailable') : (st2 === 'wait') ? _('Pending O5') : (d.expert && ids) ? ids : null,
 		capWide: !!(pe && st2 !== 'wait' && d.expert && ids) };
 	let st3, cap3;
-	if (st1 !== 'ok' || !pe) { st3 = 'wait'; cap3 = _('Not reached yet'); }
-	else if (!b || !b.known) { st3 = 'unknown'; cap3 = _('not checked'); }
-	else if (!b.total) { st3 = 'wait'; cap3 = _('nothing yet'); }
-	else if (b.err && !b.held) { st3 = 'err'; cap3 = _('not reaching the router'); }
-	else if (b.err) { st3 = 'warn'; cap3 = _('partly delivered'); }
-	else if (b.unknown) { st3 = 'wait'; cap3 = _('not confirmed yet'); }
+	if (st1 !== 'ok' || !pe) { st3 = 'wait'; cap3 = _('Pending O5'); }
+	else if (!b || !b.known) { st3 = 'unknown'; cap3 = _('Unavailable'); }
+	else if (!b.total) { st3 = 'wait'; cap3 = _('No services'); }
+	else if (b.err && !b.held) { st3 = 'err'; cap3 = _('No active path'); }
+	else if (b.err) { st3 = 'warn'; cap3 = _('Partial'); }
+	else if (b.unknown) { st3 = 'wait'; cap3 = _('Unverified'); }
 	else { st3 = b.held ? 'ok' : 'info'; cap3 = b.text; }
-	const s3 = { id: 'vlan', label: _('Delivery'), state: st3, caption: cap3,
+	const s3 = { id: 'vlan', label: _('VLAN Configuration'), state: st3, caption: cap3,
 		lanes: (b && pe && st1 === 'ok') ? b.lanes : [] };
 	let hint = null;
 	if (!d.running)
-		hint = { code: 'down', text: _('The module\'s GPON service is not running: nothing is sent to the OLT now.'), link: false };
+		hint = { code: 'down', text: _('omcid is not running; no OMCI responses are sent to the OLT.'), link: false };
 	else if (st1 === 'err')
-		hint = { code: 'refused', text: _('The OLT has switched this module off.'), link: true };
+		hint = { code: 'refused', text: _('OLT deactivated this ONU (O7 Emergency Stop).'), link: true };
 	else if (st1 !== 'ok')
-		hint = { code: 'auth', text: _('The OLT has not accepted the module yet. The Authentication tab holds what the OLT checks.'), link: true };
+		hint = { code: 'auth', text: _('Not yet registered (O5). Check credentials in Authentication.'), link: true };
 	else if (mismatch)
-		hint = { code: 'mismatch', text: _('The Vendor ID and Equipment ID are not those of the chosen model: the OLT may refuse the module.'), link: false };
+		hint = { code: 'mismatch', text: _('Vendor ID / Equipment ID differs from the selected ONT preset.'), link: false };
 	else if (st3 === 'wait' && b && b.known && !b.total)
-		hint = { code: 'nosvc', text: _('The OLT has set up no service yet. What the OLT sees decides which services it sets up.'), link: true };
+		hint = { code: 'nosvc', text: _('No OMCI services provisioned yet. Check ONT Identity and MIB template.'), link: true };
 	else if (st3 === 'err')
-		hint = { code: 'none', text: _('No service reaches the router'), link: true };
+		hint = { code: 'none', text: _('No provisioned services reach the host router.'), link: true };
 	else if (st3 === 'warn')
-		hint = { code: 'some', text: N_(b.err, 'One service does not reach the router.', '%d services do not reach the router.').format(b.err), link: true };
+		hint = { code: 'some', text: N_(b.err, '1 service does not reach the host router.', '%d services do not reach the host router.').format(b.err), link: true };
 	return { stages: [ s1, s2, s3 ], hint: hint,
 		follow: st1 === 'wait' || (st1 === 'ok' && !!pe && !!b && b.known && !b.total) };
 }

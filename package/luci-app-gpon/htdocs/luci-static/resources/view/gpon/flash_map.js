@@ -180,24 +180,24 @@ return view.extend({
 			return;
 		const m = this.map || {}, id = this.sel, p = part(m, id);
 		if (!p) {
-			ppt.content(this.panelBox, P(_('Select a part of the flash to see what you can do with it.'), 'gfm-sub'));
+			ppt.content(this.panelBox, P(_('Select a partition to inspect or back up.'), 'gfm-sub'));
 			return;
 		}
 		const kids = [];
 		const dl = btn('cbi-button-neutral', 'download', _('Download %s').format({ uboot: 'U-Boot', uboot_env: 'env' }[id] || id),
 			ui.createHandlerFn(this, 'download', id));
 		if (id === 'uboot') {
-			kids.push(E('h3', {}, [ _('U-Boot — the boot loader') ]), this.ft.bootLoader(), E('div', { 'class': 'gfm-row' }, [ dl ]));
+			kids.push(E('h3', {}, [ _('U-Boot Bootloader') ]), this.ft.bootLoader(), E('div', { 'class': 'gfm-row' }, [ dl ]));
 		}
 		else if (id === 'uboot_env') {
-			kids.push(E('h3', {}, [ _('env — the boot settings') ]));
+			kids.push(E('h3', {}, [ _('U-Boot Environment') ]));
 			if (this.boot)
 				kids.push(E('p', { 'data-boot-settings': this.boot.level }, [ E('strong', {}, [ this.boot.title ]), E('br'), this.boot.text ]));
-			kids.push(this.expert ? this.ft.envArea() : P(_('The boot settings, this module\'s optical calibration and its identity. Download a copy and keep it.')));
+			kids.push(this.expert ? this.ft.envArea() : P(_('Boot environment containing optical calibration and identity. Back up before making changes.')));
 			const row = [ dl ];
 			if (this.expert)
 				row.push(E('a', { 'class': 'btn gpa-btn cbi-button-neutral', 'href': L.url('admin/gpon/uboot') },
-					[ gpon.icon('sliders', 18), _('Edit boot settings…') ]));
+					[ gpon.icon('sliders', 18), _('Edit U-Boot Environment…') ]));
 			kids.push(E('div', { 'class': 'gfm-row' }, row));
 		}
 		else if (isOneSlot(m))
@@ -224,11 +224,11 @@ return view.extend({
 		   loader's layout is not one this page knows, W1238) is shown for reading only: what starting or erasing it does is unknown */
 		const writes = this.expert && (m.running === 0 || m.running === 1) && !p.from_kernel;
 		const tags = [];
-		if (p.running) tags.push(E('span', { 'class': 'gfm-tag gpa-s-ok' }, [ _('runs now') ]));
-		if (p.committed) tags.push(E('span', { 'class': 'gfm-tag' }, [ _('starts at boot') ]));
-		if (p.retired) tags.push(E('span', { 'class': 'gfm-tag gpa-s-err' }, [ _('retired') ]));
-		else if (p.valid !== 1) tags.push(E('span', { 'class': 'gfm-tag gpa-s-warn' }, [ _('not valid') ]));
-		const kids = [ E('h3', {}, [ _('Firmware %s').format(p.name), E('span', { 'class': 'gfm-tags' }, tags) ]),
+		if (p.running) tags.push(E('span', { 'class': 'gfm-tag gpa-s-ok' }, [ _('Active') ]));
+		if (p.committed) tags.push(E('span', { 'class': 'gfm-tag' }, [ _('Next Boot') ]));
+		if (p.retired) tags.push(E('span', { 'class': 'gfm-tag gpa-s-err' }, [ _('Retired') ]));
+		else if (p.valid !== 1) tags.push(E('span', { 'class': 'gfm-tag gpa-s-warn' }, [ _('Invalid') ]));
+		const kids = [ E('h3', {}, [ _('Boot Slot %s').format(p.name), E('span', { 'class': 'gfm-tags' }, tags) ]),
 			P(_('%s at %s').format(mib(p.size), '0x' + Number(p.offset).toString(16).toUpperCase()), 'gfm-sub'),
 			this.insp.part(s) ];
 		if (p.from_kernel)
@@ -458,8 +458,8 @@ return view.extend({
 			this.ft.envArea();
 
 		if (!this.map)
-			return E('div', { 'class': 'cbi-map gfm' }, [ E('h2', {}, [ _('Flash') ]),
-				gpon.notice('err', P(_('The flash map could not be read: %s').format((r && r.error) || _('unknown error')))) ]);
+			return E('div', { 'class': 'cbi-map gfm' }, [ E('h2', {}, [ _('Flash & Partitions') ]),
+				gpon.notice('err', P(_('Failed to read flash layout: %s').format((r && r.error) || _('unknown error')))) ]);
 
 		const mapBox = E('div', { 'class': 'gfm-map' });
 		this.panelBox = E('div', {});
@@ -467,12 +467,12 @@ return view.extend({
 		this.layoutNode = E('div', {}, [ this.layoutBox() ]);
 		this.paintPanel();
 		const page = E('div', { 'class': 'cbi-map gfm' }, [
-			E('h2', {}, [ _('Flash') ]),
-			E('div', { 'class': 'cbi-map-descr' }, [ _('The module\'s flash: the boot loader, its settings and the firmware images. Select a part to see what you can do with it.') ]),
+			E('h2', {}, [ _('Flash & Partitions') ]),
+			E('div', { 'class': 'cbi-map-descr' }, [ _('Flash partition layout: bootloader, environment, and firmware slots. Select a partition to inspect or back up.') ]),
 			gpon.notice('shield', [
 				E('div', { 'class': 'gfm-row' }, [
-					btn('cbi-button-action important', 'download', _('Download a full backup'), ui.createHandlerFn(this, 'download', 'all')),
-					gpon.tipBadge(_('One file with every part of the flash. The boot settings come first: they hold this module\'s optical calibration and identity, which exist nowhere else.'))
+					btn('cbi-button-action important', 'download', _('Download Full Backup'), ui.createHandlerFn(this, 'download', 'all')),
+					gpon.tipBadge(_('Full flash image including bootloader environment, factory calibration, and firmware slots.'))
 				])
 			], { icon: 'shield' }),
 			this.lastStart(),

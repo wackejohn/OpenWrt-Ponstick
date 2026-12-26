@@ -389,8 +389,8 @@ function open(o) {
 		const mk = makerRows(rows, makerCode);
 		if (mk.rows.length) {
 			const none = !(pe && pe.name && pe.name !== 'generic');
-			const sec = fill ? { section: _('From the serial number\'s maker') } : { section: _('The serial number\'s maker makes these. Is the operator\'s ONT one of them?'),
-				lead: true, sectionNote: (none && mk.families > 1) ? _('This maker\'s ONTs differ: the model chosen here, or the Equipment ID, decides what the OLT sees.') : null };
+			const sec = fill ? { section: _('Matching serial number vendor') } : { section: _('Models matching serial number vendor — select your ISP ONT if listed:'),
+				lead: true, sectionNote: (none && mk.families > 1) ? _('ONT models from this vendor differ in OMCI attributes; select a preset or set Equipment ID.') : null };
 			mk.rows.forEach(function(r) { shown[r.key] = true; out.push(Object.assign(rowItem(r, sec.section, null), sec)); });
 		}
 		if (!fill)
@@ -494,13 +494,13 @@ function open(o) {
 		const nmk = {};
 		rows.forEach(function(r) { if (r.maker) nmk[r.maker] = true; });
 		sl = gpon.searchList({
-			label: _('The operator\'s ONT model'),
-			placeholder: _('Maker, model, equipment ID or operator'),
+			label: _('ISP ONT Model'),
+			placeholder: _('Vendor, model, Equipment ID, or ISP'),
 			filter: failed ? null : makerFilter(),
 			max: 50,
 			items: items,
-			empty: function(q) { return (fill && !String(q || '').trim()) ? _('No model is suggested for this module\'s identity. Search, or choose a maker.')
-				: _('No model matches. Choose Automatic and set the values on ONU Configuration › What the OLT sees.'); },
+			empty: function(q) { return (fill && !String(q || '').trim()) ? _('No preset matches current identity. Search or filter by vendor.')
+				: _('No matching ONT preset. Select Automatic and configure values under ONU Configuration › ONT Identity.'); },
 			status: function(shown, total) {
 				if (failed)
 					return (total > shown) ? _('Showing %d of %d. Type more to narrow the list.').format(shown, total) : '';
@@ -562,7 +562,7 @@ function open(o) {
 		}
 		drawDetail();
 	};
-	dlg = gpon.dialog({ title: _('The operator\'s ONT model'), wide: true, stack: !!o.stack, opener: o.opener || null,
+	dlg = gpon.dialog({ title: _('ISP ONT Model'), wide: true, stack: !!o.stack, opener: o.opener || null,
 		body: [ body ],
 		actions: [ { label: _('Cancel'), cancel: true },
 			{ label: useLabel, cls: 'cbi-button-action important ppm-use', disabled: true, fn: function(d) { use(d); } } ] });

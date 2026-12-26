@@ -556,8 +556,8 @@ function fibreBar(o) {
 	const sw = function(cls) { return E('i', cls ? { 'class': cls } : {}); };
 	const lgOwn = sw(), lgTv = sw(), lgOth = sw();
 	const legend = E('div', { 'class': 'ppw-fib-lg' }, [
-		E('span', {}, [ lgOwn, _('This module') ]), E('span', {}, [ lgTv, _('TV for every home') ]),
-		E('span', {}, [ lgOth, _('Other homes') ]), E('span', {}, [ sw('ppw-fib-h'), _('Not measured') ]) ]);
+		E('span', {}, [ lgOwn, _('This ONU') ]), E('span', {}, [ lgTv, _('Shared multicast (IPTV)') ]),
+		E('span', {}, [ lgOth, _('Other ONUs') ]), E('span', {}, [ sw('ppw-fib-h'), _('Not measured') ]) ]);
 	/* the compact form (the Overview card) carries no note line: a line that comes and goes moved everything under it when
 	 * the state changed — there the reason is the bars' tooltip; the large form keeps the line's height whether it has text or not */
 	const node = E('div', { 'class': 'ppw-fib' + (o.compact ? '' : ' ppw-fib-big') }, [ us.node, ds.node, legend ].concat(o.compact ? [] : [ note ]));
@@ -628,7 +628,7 @@ function fibreBar(o) {
 		if (up && sweep === 2)
 			notes.push(_('Downstream: the whole-fibre measurement switched itself off after a safety check.'));
 		else if (up && !d[0] && !o.compact)
-			notes.push(_('Downstream: only this module\'s own traffic and the shared TV are counted. "Measure the whole fibre" in ONU Configuration counts the rest.'));
+			notes.push(_('Downstream: counts this ONU\'s unicast and shared multicast traffic only. Enable "Upstream Bandwidth Sweep" in ONU Configuration to sample aggregate PON utilization.'));
 		if (!up)
 			notes.push(_('Shown while the module is in service.'));
 		note.textContent = notes.join(' ');
