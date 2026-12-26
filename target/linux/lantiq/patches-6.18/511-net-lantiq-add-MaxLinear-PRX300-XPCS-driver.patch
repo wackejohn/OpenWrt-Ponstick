@@ -38,7 +38,7 @@
 +ixpcs-objs += xpcs_sysfs.o
 --- /dev/null
 +++ b/drivers/net/ethernet/lantiq/xpcs/xpcs.h
-@@ -0,0 +1,982 @@
+@@ -0,0 +1,983 @@
 +#ifndef _XPCS_H_
 +#define _XPCS_H_
 +
@@ -924,6 +924,7 @@
 +	/* Serdes configurable data */
 +	void *serdes_cfg;
 +
++	bool mode_locked;
 +	unsigned int link, old_link;
 +};
 +
@@ -1023,7 +1024,7 @@
 +#endif
 --- /dev/null
 +++ b/drivers/net/ethernet/lantiq/xpcs/xpcs.c
-@@ -0,0 +1,1885 @@
+@@ -0,0 +1,1890 @@
 +/*
 + * Intel XPCS driver
 + *
@@ -2656,6 +2657,9 @@
 +		return -EINVAL;
 +
 +	/* Restart Xpcs & PHY if mode or speed changes */
++	pdata->mode_locked = true;
++	if (pdata->link_poll)
++		cancel_delayed_work_sync(&pdata->link_change_work);
 +	if (mode != pdata->mode || speed != pdata->speed) {
 +		pdata->speed = speed;
 +		xpcs_reinit(pdata->dev, mode);
@@ -2706,6 +2710,8 @@
 +	 * is no link, try switching modes and checking the status
 +	 * again
 +	 */
++	if (pdata->mode_locked)
++		return;
 +	pdata->link = 0;
 +	xpcs_get_link_sts(pdata);
 +
@@ -2911,7 +2917,7 @@
 +MODULE_LICENSE("GPL v2");
 --- /dev/null
 +++ b/drivers/net/ethernet/lantiq/xpcs/xpcs_sysfs.c
-@@ -0,0 +1,1472 @@
+@@ -0,0 +1,1486 @@
 +/*
 + * Intel XPCS SysFs
 + *
@@ -3729,6 +3735,7 @@
 +static ssize_t mode_store(struct device *dev, struct device_attribute *attr,
 +			  const char *buf, size_t count)
 +{
++	struct xpcs_prv_data *pdata = dev_get_drvdata(dev);
 +	const char *mode_name[] = { "10G_KR", "10G_XAUI", "1G_SGMII", "2.5G_SGMII" };
 +	char lbuf[256];
 +	size_t n, len;
@@ -3739,9 +3746,21 @@
 +	lbuf[n] = 0;
 +	len = n;
 +
++	if (len && strncasecmp(lbuf, "auto", len) == 0) {
++		pdata->mode_locked = false;
++		if (pdata->link_poll)
++			queue_delayed_work(pdata->link_poll,
++					   &pdata->link_change_work,
++					   HZ * pdata->poll_interval);
++		return count;
++	}
++
 +	for (n = 0; n < ARRAY_SIZE(mode_name); n++) {
-+		if (strncasecmp(lbuf, mode_name[n], len))
++		if (!len || strncasecmp(lbuf, mode_name[n], len))
 +			continue;
++		pdata->mode_locked = true;
++		if (pdata->link_poll)
++			cancel_delayed_work_sync(&pdata->link_change_work);
 +		xpcs_reinit(dev, n);
 +		return count;
 +	}
@@ -3749,6 +3768,7 @@
 +		pr_err("valid modes:\n");
 +		for (n = 0; n < ARRAY_SIZE(mode_name); n++)
 +			pr_err("  %s\n", mode_name[n]);
++		pr_err("  auto\n");
 +		pr_err("input:\n");
 +		pr_err("  \"%s\"\n", lbuf);
 +	}

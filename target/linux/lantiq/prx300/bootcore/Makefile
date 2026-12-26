@@ -41,7 +41,7 @@ $(BUILD_DIR)/bootcore.bin: $(BUILD_DIR)/bootcore.elf
 $(OUT): $(BUILD_DIR)/bootcore.bin
 	$(MKIMAGE) -A mips -O linux -T kernel -C none \
 		-a $(LOADADDR) -e $(LOADADDR) \
-		-n "MIPS 4Kec Bootcore (OpenWrt)" \
+		-n "MIPS 4Kec Bootcore" \
 		-d $< $@
 
 clean:

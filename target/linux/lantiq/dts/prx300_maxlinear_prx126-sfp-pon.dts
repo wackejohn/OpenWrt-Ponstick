@@ -246,6 +246,18 @@
 			interrupts = <GIC_SHARED 172 IRQ_TYPE_LEVEL_HIGH>;
 			ngpios = <32>;
 			gpio-ranges = <&pinctrl 0 0 32>;
+
+			/*
+			 * Drive SFP+ Pin 8 (RX_LOS, GPIO 25) low by default, matching
+			 * 8311 firmware behavior. Strict SFP+ hosts such as Intel X710
+			 * (i40e) refuse to bring up the 10GBASE-R link while RX_LOS is high.
+			 */
+			sfp_rx_los_hog {
+				gpio-hog;
+				gpios = <25 GPIO_ACTIVE_HIGH>;
+				output-low;
+				line-name = "sfp-rx-los";
+			};
 		};
 
 		pinctrl: pinctrl@310000 {
@@ -260,8 +272,8 @@
 			};
 
 			pinctrl_pon_ip: pon_ip {
-				pins = <20 22 23 25>;
-				pinmux = <2 2 2 2>;
+				pins = <20 22 23>;
+				pinmux = <2 2 2>;
 				function = "pon_ip";
 				groups = "pon_ip";
 			};

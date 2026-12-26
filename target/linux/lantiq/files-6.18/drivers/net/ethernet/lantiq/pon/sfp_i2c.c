@@ -510,6 +510,14 @@ static int sfp_seed_from_i2c_phandle(struct sfp_i2c_priv *priv,
 	}
 	put_device(&client->dev);
 
+	/*
+	 * Clear RX_LOS (bit 1) and TX_FAULT (bit 2) in seeded A2h[110] so strict
+	 * SFP+ NICs (e.g. Intel X710 / i40e) do not hold the electrical link down
+	 * when the module boots before optical signal is present.
+	 */
+	if (idx == 1)
+		buf[0x6e] &= ~(0x02 | 0x04);
+
 	for (i = 0; i < SFP_EEPROM_SIZE; i++)
 		sfp_wr8_masked(priv, priv->eeprom[idx].data, i, 0xff, buf[i]);
 
