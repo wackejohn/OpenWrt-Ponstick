@@ -155,10 +155,10 @@ function liveIds(facts) {
 
 function stageLabel(id) {
 	switch (id) {
-	case 'light': return _('Light');
-	case 'registered': return _('Registered');
-	case 'omci': return _('Communicating with the OLT');
-	case 'service': return _('Service set up');
+	case 'light': return _('Optical');
+	case 'registered': return _('PLOAM');
+	case 'omci': return _('OMCI');
+	case 'service': return _('Services');
 	case 'traffic': return _('Traffic');
 	}
 	return String(id);
@@ -169,23 +169,23 @@ function stageCaption(st, ctx) {
 	const state = s.state || 'unknown';
 	switch (s.id) {
 	case 'light':
-		if (code === 'light.none' || f.los === true) return _('no light');
-		if (code === 'light.unknown') return _('not checked');
-		return dbmText(f.rx_dbm) || (state === 'ok' ? _('light present') : null);
+		if (code === 'light.none' || f.los === true) return _('LOS (no signal)');
+		if (code === 'light.unknown') return _('Unavailable');
+		return dbmText(f.rx_dbm) || (state === 'ok' ? _('Signal OK') : null);
 	case 'registered':
-		if (state === 'ok') return _('accepted');
-		if (code === 'reg.password' || code === 'reg.loid' || code === 'reg.no_id' || code === 'reg.disabled') return _('refused');
-		if (code === 'reg.flap' || code === 'reg.lost') return _('keeps dropping');
-		if (code === 'reg.reset_loop') return _('keeps restarting');
-		if (code === 'reg.o1o2') return _('no answer yet');
-		if (code === 'reg.in_progress' || code === 'reg.ranging') return _('registering…');
+		if (state === 'ok') return _('O5 Registered');
+		if (code === 'reg.password' || code === 'reg.loid' || code === 'reg.no_id' || code === 'reg.disabled') return _('Rejected');
+		if (code === 'reg.flap' || code === 'reg.lost') return _('Flapping');
+		if (code === 'reg.reset_loop') return _('Resetting');
+		if (code === 'reg.o1o2') return _('No OLT response');
+		if (code === 'reg.in_progress' || code === 'reg.ranging') return _('Ranging…');
 		break;
 	case 'omci':
 		if (state === 'ok') return c.olt ? (c.as ? _('%s OLT · as %s', 'the OLT\'s maker · the ONT the module answers as').format(c.olt, c.as)
-			: _('%s OLT').format(c.olt)) : (c.as ? _('as %s', 'the ONT the module answers as').format(c.as) : _('communicating'));
-		if (code === 'omci.silent') return _('silent');
-		if (code === 'omci.stalled') return _('stopped');
-		if (code === 'omci.in_progress') return _('setting up…');
+			: _('%s OLT').format(c.olt)) : (c.as ? _('as %s', 'the ONT the module answers as').format(c.as) : _('Active'));
+		if (code === 'omci.silent') return _('No OMCI');
+		if (code === 'omci.stalled') return _('Stalled');
+		if (code === 'omci.in_progress') return _('Provisioning…');
 		/* refused_shown = the refusals the cards below account for (the actionable warnings + omci.other_refused), i.e. every
 		   non-harmless refusal — so the chip and the cards reconcile (routine harmless OLT probes are not counted here). Older
 		   builds without the fact fall back to facts.errors (the raw total). */
@@ -3263,8 +3263,8 @@ return view.extend({
 				this.liveUpdate(false);
 		}, this));
 		const page = E('div', {}, [
-			E('h2', {}, [ _('Connection') ]),
-			E('div', { 'class': 'cbi-map-descr' }, [ _('The state of the fibre link, step by step, and what to do when something is wrong.') ]),
+			E('h2', {}, [ _('Link & Services') ]),
+			E('div', { 'class': 'cbi-map-descr' }, [ _('End-to-end PON link diagnostics, OMCI service mapping, and remediation controls.') ]),
 			this.root
 		]);
 		this.renderAll();

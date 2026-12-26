@@ -266,7 +266,7 @@ return view.extend({
 			return;
 		const m = this.map || {}, id = this.sel, p = part(m, id);
 		if (!p) {
-			ppt.content(this.panelBox, P(_('Select a part of the flash to see what you can do with it.'), 'gfm-sub'));
+			ppt.content(this.panelBox, P(_('Select a partition to inspect or back up.'), 'gfm-sub'));
 			return;
 		}
 		const kids = [];
@@ -276,39 +276,39 @@ return view.extend({
 		const dl = btn('cbi-button-neutral', 'download', _('Download %s').format(dlNames[id] || id),
 			ui.createHandlerFn(this, 'download', id));
 		if (id === 'uboot') {
-			kids.push(E('h3', {}, [ _('U-Boot — the boot loader') ]), this.ft.bootLoader(), E('div', { 'class': 'gfm-row' }, [ dl ]));
+			kids.push(E('h3', {}, [ _('U-Boot Bootloader') ]), this.ft.bootLoader(), E('div', { 'class': 'gfm-row' }, [ dl ]));
 		}
 		else if (id === 'uboot_env') {
 			if (this.isPrx) {
-				kids.push(E('h3', {}, [ _('env — redundant U-Boot environment') ]),
+				kids.push(E('h3', {}, [ _('U-Boot Environment (Redundant)') ]),
 					P(_('%s at %s (%s + ubootconfigB)').format(mib(p.size), '0x' + Number(p.offset).toString(16).toUpperCase(), p.mtd || 'mtd1'), 'gfm-sub'),
-					P(_('Redundant U-Boot boot settings stored across ubootconfigA and ubootconfigB. Factory optical calibration lives separately on mtd4.')));
+					P(_('Redundant U-Boot environment across ubootconfigA and ubootconfigB. Factory optical calibration is stored separately on mtd4.')));
 			}
 			else {
-				kids.push(E('h3', {}, [ _('env — the boot settings') ]));
+				kids.push(E('h3', {}, [ _('U-Boot Environment') ]));
 				if (this.boot)
 					kids.push(E('p', { 'data-boot-settings': this.boot.level }, [ E('strong', {}, [ this.boot.title ]), E('br'), this.boot.text ]));
-				kids.push(this.expert ? this.ft.envArea() : P(_('The boot settings, this module\'s optical calibration and its identity. Download a copy and keep it.')));
+				kids.push(this.expert ? this.ft.envArea() : P(_('Boot environment containing optical calibration and identity. Back up before making changes.')));
 			}
 			const row = [ dl ];
 			if (this.expert)
 				row.push(E('a', { 'class': 'btn gpa-btn cbi-button-neutral', 'href': L.url('admin/gpon/uboot') },
-					[ gpon.icon('sliders', 18), _('Edit boot settings…') ]));
+					[ gpon.icon('sliders', 18), _('Edit U-Boot Environment…') ]));
 			kids.push(E('div', { 'class': 'gfm-row' }, row));
 		}
 		else if (id === 'calibration') {
-			kids.push(E('h3', {}, [ _('calibration — factory calibration partition') ]),
+			kids.push(E('h3', {}, [ _('Factory Calibration (mtd4)') ]),
 				P(_('%s at %s (%s)').format(mib(p.size), '0x' + Number(p.offset).toString(16).toUpperCase(), p.mtd || 'mtd4'), 'gfm-sub'),
-				P(_('Read-only factory calibration partition. This firmware never modifies it; download and keep a backup copy safe.')),
+				P(_('Read-only factory optical calibration partition. Keep a backup copy.')),
 				E('div', { 'class': 'gfm-row' }, [ dl ]));
 		}
 		else if (id === 'rootfs_data') {
-			kids.push(E('h3', {}, [ _('rootfs_data — settings overlay (UBIFS)') ]),
+			kids.push(E('h3', {}, [ _('Configuration Overlay (UBIFS)') ]),
 				P(_('%s reserved (%s used) on UBI volume %s').format(mib(p.size), mib(p.data_bytes || 0), p.mtd || 'ubi0_3'), 'gfm-sub'),
-				P(_('Writable overlay storing configuration changes and installed packages across boots and sysupgrade.')),
+				P(_('Writable UBIFS overlay storing UCI configuration and installed packages across reboots.')),
 				E('div', { 'class': 'gfm-row' }, [
 					E('a', { 'class': 'btn gpa-btn cbi-button-neutral', 'href': L.url('admin/system/flash') },
-						[ gpon.icon('download', 18), _('Backup / Restore settings…') ])
+						[ gpon.icon('download', 18), _('Backup / Restore Configuration…') ])
 				]));
 		}
 		else
@@ -334,39 +334,39 @@ return view.extend({
 		   loader's layout is not one this page knows, W1238) is shown for reading only: what starting or erasing it does is unknown */
 		const writes = this.expert && (m.running === 0 || m.running === 1) && !p.from_kernel;
 		const tags = [];
-		if (p.running) tags.push(E('span', { 'class': 'gfm-tag gpa-s-ok' }, [ _('runs now') ]));
-		if (p.committed) tags.push(E('span', { 'class': 'gfm-tag' }, [ _('starts at boot') ]));
-		if (p.retired) tags.push(E('span', { 'class': 'gfm-tag gpa-s-err' }, [ _('retired') ]));
-		else if (p.valid !== 1) tags.push(E('span', { 'class': 'gfm-tag gpa-s-warn' }, [ _('not valid') ]));
+		if (p.running) tags.push(E('span', { 'class': 'gfm-tag gpa-s-ok' }, [ _('Active') ]));
+		if (p.committed) tags.push(E('span', { 'class': 'gfm-tag' }, [ _('Next Boot') ]));
+		if (p.retired) tags.push(E('span', { 'class': 'gfm-tag gpa-s-err' }, [ _('Retired') ]));
+		else if (p.valid !== 1) tags.push(E('span', { 'class': 'gfm-tag gpa-s-warn' }, [ _('Invalid') ]));
 		const sub = this.isPrx
 			? _('%s reserved (%s + %s)').format(mib(p.size), p.mtd || '?', p.rootfs_dev || '?')
 			: _('%s at %s').format(mib(p.size), '0x' + Number(p.offset).toString(16).toUpperCase());
-		const kids = [ E('h3', {}, [ _('Firmware %s').format(sname), E('span', { 'class': 'gfm-tags' }, tags) ]),
+		const kids = [ E('h3', {}, [ _('Boot Slot %s').format(sname), E('span', { 'class': 'gfm-tags' }, tags) ]),
 			P(sub, 'gfm-sub'),
 			this.insp.part(s) ];
 		if (p.from_kernel)
 			kids.push(P(_('Read from the kernel\'s partition table: the boot loader uses a layout this page does not know, so it offers no changes here.'), 'gfm-sub'));
-		if (other && writes) {
+		if (this.isPrx && writes) {
 			const acts = [];
-			if (this.isPrx) {
-				if (p.valid === 1 && !p.committed && !p.retired && !this.jobRunning)
-					acts.push(btn('cbi-button-action', 'refresh', _('Start this one from now on'), ui.createHandlerFn(this, 'startThis', p)));
-				if (acts.length)
-					kids.push(E('div', { 'class': 'gfm-row' }, acts));
-				kids.push(P(_('Firmware updates on PRX126 are performed through System › Backup / Flash Firmware (sysupgrade).'), 'gfm-sub'));
-			}
-			else {
-				const s1 = refusal(m, 'start_today'), s2 = refusal(m, 'start_own');
-				if (!p.committed && !p.retired && !this.jobRunning)
-					acts.push(btn('cbi-button-action', 'refresh', _('Start this firmware…'), ui.createHandlerFn(this, 'startThis'), s1 && s2));
-				const why = refusal(m, 'copy');
-				acts.push(btn('cbi-button-action', 'copy', _('Copy the running firmware here'), ui.createHandlerFn(this, 'copyHere', p), why));
+			if (p.valid === 1 && !p.committed && !p.retired && !this.jobRunning)
+				acts.push(btn('cbi-button-action', 'refresh', _('Set as Next Boot'), ui.createHandlerFn(this, 'startThis', p)));
+			if (acts.length)
 				kids.push(E('div', { 'class': 'gfm-row' }, acts));
-				if (s1 && s2 && !p.retired && s2 !== why)
-					kids.push(P(s2, 'gfm-sub'));
-				if (why)
-					kids.push(P(why, 'gfm-sub'));
-			}
+			if (other)
+				kids.push(P(_('Use System › Backup / Flash Firmware (sysupgrade) to flash firmware updates.'), 'gfm-sub'));
+		}
+		else if (other && writes) {
+			const acts = [];
+			const s1 = refusal(m, 'start_today'), s2 = refusal(m, 'start_own');
+			if (!p.committed && !p.retired && !this.jobRunning)
+				acts.push(btn('cbi-button-action', 'refresh', _('Start this firmware…'), ui.createHandlerFn(this, 'startThis'), s1 && s2));
+			const why = refusal(m, 'copy');
+			acts.push(btn('cbi-button-action', 'copy', _('Copy the running firmware here'), ui.createHandlerFn(this, 'copyHere', p), why));
+			kids.push(E('div', { 'class': 'gfm-row' }, acts));
+			if (s1 && s2 && !p.retired && s2 !== why)
+				kids.push(P(s2, 'gfm-sub'));
+			if (why)
+				kids.push(P(why, 'gfm-sub'));
 		}
 		kids.push(this.ft.check(s));
 		if (other && writes && !this.isPrx)
@@ -402,18 +402,19 @@ return view.extend({
 		const self = this;
 		if (this.isPrx) {
 			const sname = this.slotLabel(p.name === 'image1' ? 1 : 0);
+			const targetBank = p.bank || (p.name === 'image1' ? 'B' : 'A');
 			return new Promise(function(resolve) {
-				gpon.dialog({ title: _('Start %s from now on?').format(sname), onClose: function() { resolve(); },
-					body: P(_('The module starts this firmware at every boot from now on. The running firmware stays in its slot.')),
-					actions: [ { label: _('Cancel'), cancel: true }, { label: _('Start this one'), cls: 'cbi-button-action important', fn: function(d) {
+				gpon.dialog({ title: _('Switch Boot Slot to %s?').format(sname), onClose: function() { resolve(); },
+					body: P(_('Set U-Boot default boot slot to %s. The active slot remains untouched; takes effect after reboot.').format(sname)),
+					actions: [ { label: _('Cancel'), cancel: true }, { label: _('Set as Next Boot'), cls: 'cbi-button-action important', fn: function(d) {
 							d.close();
-							resolve(gpon.callSlotSwitch('switch').then(function(r) {
+							resolve(gpon.callSlotSwitch('switch', targetBank).then(function(r) {
 								if (!r || r.ok === false) {
-									gpon.notify(false, _('The change was not made: %s').format((r && r.error) || _('unknown error')));
+									gpon.notify(false, _('Boot slot switch failed: %s').format((r && r.error) || _('unknown error')));
 									return self.reload();
 								}
 								return self.reload().then(function() {
-									return gpon.rebootDialog(_('Restart now?'), _('The module starts %s at the next boot.').format(sname), 'partition');
+									return gpon.rebootDialog(_('Reboot Now?'), _('%s is set as the next boot slot. Reboot to activate.').format(sname), 'partition');
 								});
 							}));
 						} } ] });
@@ -768,8 +769,8 @@ return view.extend({
 			this.ft.envArea();
 
 		if (!this.map)
-			return E('div', { 'class': 'cbi-map gfm' }, [ E('h2', {}, [ _('Flash') ]),
-				gpon.notice('err', P(_('The flash map could not be read: %s').format((r && r.error) || _('unknown error')))) ]);
+			return E('div', { 'class': 'cbi-map gfm' }, [ E('h2', {}, [ _('Flash & Partitions') ]),
+				gpon.notice('err', P(_('Failed to read flash layout: %s').format((r && r.error) || _('unknown error')))) ]);
 
 		const mapBox = E('div', { 'class': 'gfm-map' });
 		this.panelBox = E('div', {});
@@ -778,17 +779,17 @@ return view.extend({
 		this.layoutNode = this.isPrx ? null : E('div', {}, [ this.layoutBox() ]);
 		this.paintPanel();
 		const descr = this.isPrx
-			? _('The module\'s 128 MiB SPI-NAND flash: U-Boot, redundant environment, factory calibration, dual-bank firmware (Bank A / Bank B) and UBIFS overlay. Select a part to inspect, check or back up.')
-			: _('The module\'s flash: the boot loader, its settings and the firmware images. Select a part to see what you can do with it.');
+			? _('128 MiB SPI-NAND flash layout: U-Boot, redundant environment, factory calibration, dual-bank firmware (Bank A / B), and UBIFS overlay.')
+			: _('Flash partition layout: bootloader, environment, and firmware slots. Select a partition to inspect or back up.');
 		const tip = this.isPrx
-			? _('One archive with the critical SPI-NAND partitions (env A+B, calibration, U-Boot, GPHY firmware, plus SHA256SUMS and manifest.json). Select Bank A or Bank B below to download each firmware bank.')
-			: _('One file with every part of the flash. The boot settings come first: they hold this module\'s optical calibration and identity, which exist nowhere else.');
+			? _('Archive of critical SPI-NAND partitions (env A/B, calibration, U-Boot, GPHY firmware) with SHA-256 manifest. Download Bank A/B separately below.')
+			: _('Full flash image including bootloader environment, factory calibration, and firmware slots.');
 		const page = E('div', { 'class': 'cbi-map gfm' }, [
-			E('h2', {}, [ _('Flash') ]),
+			E('h2', {}, [ _('Flash & Partitions') ]),
 			E('div', { 'class': 'cbi-map-descr' }, [ descr ]),
 			gpon.notice('shield', [
 				E('div', { 'class': 'gfm-row' }, [
-					btn('cbi-button-action important', 'download', _('Download a full backup'), ui.createHandlerFn(this, 'download', 'all')),
+					btn('cbi-button-action important', 'download', _('Download Full Backup'), ui.createHandlerFn(this, 'download', 'all')),
 					gpon.tipBadge(tip)
 				])
 			], { icon: 'shield' }),

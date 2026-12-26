@@ -1155,8 +1155,8 @@ return view.extend({
 		const modeNote = E('div');
 		gpon.loadMode().then(function(x) { if (!x) ppt.content(modeNote, gpon.expertNote()); });
 		const page = E('div', {}, [
-			E('h2', {}, [ _('Boot loader') ]),
-			E('div', { 'class': 'cbi-map-descr' }, [ _('The boot loader\'s settings: how the kernel is loaded and what it is told. Changes apply at the next boot.') ]),
+			E('h2', {}, [ _('U-Boot Environment') ]),
+			E('div', { 'class': 'cbi-map-descr' }, [ _('Inspect and edit U-Boot environment variables. Changes take effect on next reboot.') ]),
 			modeNote,
 			this.root
 		]);

@@ -28375,3 +28375,1069 @@ msgstr "文本：最多 36 个字符。"
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
 msgid "Hex: up to 72 hex digits (1-36 bytes), or 0x followed by fewer, padded with zeros."
 msgstr "十六进制：最多 72 位十六进制数字（1–36 字节），或 0x 加更少的位数，不足部分补零。"
+
+msgid "Link & Services"
+msgstr "链路与业务"
+
+msgid "IPTV Proxy (msd_lite)"
+msgstr "IPTV 转发 (msd_lite)"
+
+msgid "Diagnostics & Logs"
+msgstr "诊断日志"
+
+msgid "Flash & Partitions"
+msgstr "分区与闪存"
+
+msgid "PON Status"
+msgstr "PON 状态"
+
+msgid "Pending OLT service provisioning."
+msgstr "等待 OLT 下发业务配置。"
+
+msgid "Waiting for OLT provisioning."
+msgstr "等待 OLT 下发配置。"
+
+msgid "Not active."
+msgstr "未生效。"
+
+msgid "Active: matched by an OLT service."
+msgstr "已生效：已匹配 OLT 业务。"
+
+msgid "Active, but no OLT service matches this VLAN."
+msgstr "已生效，但无 OLT 业务匹配该 VLAN。"
+
+msgid "Active."
+msgstr "已生效。"
+
+msgid "Ignored: \"%s\"."
+msgstr "已忽略：“%s”。"
+
+msgid "Configure PON authentication, ONT identity, VLAN mapping, and hardware options. Save & Apply takes effect per-field without rebooting."
+msgstr "配置 PON 认证、ONT 身份伪装、VLAN 映射及硬件参数；保存并应用按项生效，不触发重启。"
+
+msgid "Configure PON authentication and ONT identity. Save & Apply does not reboot the device."
+msgstr "配置 PON 认证与 ONT 身份伪装；保存并应用不触发设备重启。"
+
+msgid "ONT identity and OMCI attributes reported to the OLT."
+msgstr "向 OLT 上报的 ONT 身份标识及 OMCI 属性。"
+
+msgid "ONT Identity"
+msgstr "ONT 身份伪装"
+
+msgid "VLAN & Services"
+msgstr "VLAN 与业务"
+
+msgid "Local VLAN translation, multicast, and management interfaces (not reported to the OLT)."
+msgstr "本地 VLAN 转换、组播转发及管理接口配置（不上报给 OLT）。"
+
+msgid "Compatibility overrides are in Link & Services."
+msgstr "兼容性排障参数位于「链路与业务」页面。"
+
+msgid "Watchdog & Recovery"
+msgstr "故障自愈"
+
+msgid "Local Overrides"
+msgstr "本机覆盖项"
+
+msgid "Settings differing from defaults. Switch to Expert mode to view all tabs."
+msgstr "与默认值不同的配置项；切换至专家模式可查看全部标签页。"
+
+msgid "Select PON standard (active: %s). Reloads PON firmware and omcid."
+msgstr "选择 PON 接入制式（当前：%s）；保存后将重载 PON 固件与 omcid。"
+
+msgid ""
+"Selects the optical PON standard and firmware loaded into the PRX300 PON IP.\n"
+"Save & Apply reloads omcid and resets the PON interface."
+msgstr ""
+"选择 PRX300 PON IP 加载的光口制式与固件。\n"
+"保存并应用将重载 omcid 并复位 PON 接口。"
+
+msgid "Custom MAC for pon0 (xx:xx:xx:xx:xx:xx). Leave empty to use U-Boot ethaddr."
+msgstr "自定义 pon0 MAC 地址（xx:xx:xx:xx:xx:xx），留空使用 U-Boot ethaddr。"
+
+msgid ""
+"Overrides the MAC address of the PON master interface (pon0) for MAC-authenticated OLTs.\n"
+"Applied live on Save & Apply."
+msgstr ""
+"覆盖 PON 主接口（pon0）MAC 地址，用于按 MAC 认证的 OLT。\n"
+"保存并应用后实时生效。"
+
+msgid "ONT Serial Number (SN)"
+msgstr "ONT 序列号 (SN)"
+
+msgid "4-char vendor ID + 8 hex digits (or 16 hex digits), e.g. HWTC1234ABCD."
+msgstr "4 位厂商码 + 8 位十六进制（或 16 位十六进制），如 HWTC1234ABCD。"
+
+msgid "Authentication Mode"
+msgstr "认证方式"
+
+msgid "Select LOID or PLOAM Password (mutually exclusive). SN is always sent independently."
+msgstr "选择 LOID 或 PLOAM 密码（二选一互斥）；SN 始终独立上报。"
+
+msgid "LOID + LOID Password"
+msgstr "LOID + LOID 密码"
+
+msgid "PLOAM Password / Registration ID"
+msgstr "PLOAM 密码 / 注册 ID"
+
+msgid "LOID and PLOAM Password are mutually exclusive; switching clears the other credential on Save & Apply. SN is always sent."
+msgstr "LOID 与 PLOAM 密码互斥，切换保存时会自动清除另一项凭据；SN 始终上报。"
+
+msgid "LOID"
+msgstr "LOID"
+
+msgid "Logical ONU Identifier for OMCI authentication."
+msgstr "用于 OMCI 业务认证的逻辑 ONU 标识。"
+
+msgid "Optional check code paired with LOID."
+msgstr "与 LOID 配套的可选校验码（密码）。"
+
+msgid "Encoding format for the PLOAM password below."
+msgstr "下方 PLOAM 密码的编码格式。"
+
+msgid "ASCII (up to 36 bytes)"
+msgstr "ASCII 文本（最多 36 字节）"
+
+msgid "Hexadecimal (up to 72 hex digits)"
+msgstr "十六进制（最多 72 位十六进制）"
+
+msgid "Up to 10 bytes (GPON) or 36 bytes (XG/XGS-PON). Leave empty to send zeros."
+msgstr "GPON 上限 10 字节，XG/XGS-PON 上限 36 字节；留空发送全 0。"
+
+msgid "Empty sends 0x00 padding. Some OLTs expect ASCII \"0\" (0x30) or spaces (0x20) instead when no password is set."
+msgstr "留空时发送 0x00 填充；部分 OLT 在无密码时要求填写 ASCII \"0\"（0x30）或空格（0x20）。"
+
+msgid "OMCI Pre-Shared Key (ME 332)"
+msgstr "OMCI 预共享密钥 (ME 332)"
+
+msgid "Optional 16-byte PSK (auto, ASCII, or 32 hex digits). Leave empty to disable."
+msgstr "可选 16 字节预共享密钥（auto、ASCII 或 32 位十六进制），留空关闭。"
+
+msgid "Auto (derive from LOID / Password / SN)"
+msgstr "自动（由 LOID / 密码 / SN 派生）"
+
+msgid "Enables ITU-T G.988 ME 332 Enhanced Security Control when set to auto or a custom 16-byte PSK."
+msgstr "设为 auto 或自定义 16 字节密钥时启用 ITU-T G.988 ME 332 增强安全认证。"
+
+msgid "Laser Transmitter (TX)"
+msgstr "光发射机 (TX)"
+
+msgid "Toggle optical transmitter output (GPIO 24 TX_DISABLE) immediately."
+msgstr "实时控制光模块激光器发射开关（GPIO 24 TX_DISABLE）。"
+
+msgid "the value of the device the module answers as"
+msgstr "当前伪装型号默认值"
+
+msgid "the saved value"
+msgstr "已保存值"
+
+msgid "this module's default"
+msgstr "设备默认值"
+
+msgid "this module's default: the saved settings are not loaded yet"
+msgstr "设备默认值（已保存配置尚未加载）"
+
+msgid "What the OLT receives now is unknown: the GPON service did not answer."
+msgstr "无法获取当前上报值：omcid 未响应。"
+
+msgid "The OLT receives now: %s"
+msgstr "当前上报值：%s"
+
+msgid "This is not the saved value yet: Save & Apply sends it (and makes the ONU register with the OLT again). If it stays different, the system log (config_onu) says why."
+msgstr "尚未生效：保存并应用后将重新注册生效；若仍不一致请查看系统日志（config_onu）。"
+
+msgid "Emulated ONT Model"
+msgstr "伪装 ONT 型号"
+
+msgid "Automatic selects a matching preset from Vendor ID and Equipment ID."
+msgstr "自动模式按厂商 ID 与设备型号 ID 匹配对应光猫预设。"
+
+msgid "IP Host MAC (ME 134)"
+msgstr "IP Host MAC (ME 134)"
+
+msgid "Hidden from OLT"
+msgstr "未向 OLT 上报"
+
+msgid "Unavailable"
+msgstr "未获取"
+
+msgid "Configure via Management / IP Host MAC (VLAN & Services)"
+msgstr "前往「VLAN 与业务 › 管理 / IP Host MAC」修改"
+
+msgid "Follows Management MAC, cloned LCT MAC, or factory ethaddr + 1"
+msgstr "随管理 MAC、克隆的 LCT MAC 或出厂 ethaddr + 1 自动派生"
+
+msgid "Edit in Network › Interfaces › Devices"
+msgstr "前往「网络 › 接口 › 设备」修改"
+
+msgid ""
+"MAC address reported to the OLT in OMCI ME 134/347.\n"
+"Priority: Management / IP Host MAC (gpon.onu.mgmt_mac) → cloned LCT/LAN MAC → factory U-Boot ethaddr + 1."
+msgstr ""
+"通过 OMCI ME 134/347 上报给 OLT 的 MAC 地址。\n"
+"优先级：管理 / IP Host MAC（gpon.onu.mgmt_mac）→ 克隆的 LCT/LAN MAC → 出厂 U-Boot ethaddr + 1。"
+
+msgid "OMCI MIB Template"
+msgstr "OMCI MIB 模板"
+
+msgid "Active template: %s."
+msgstr "当前生效模板：%s。"
+
+msgid "Template loaded by omcid from /etc/mibs/."
+msgstr "omcid 从 /etc/mibs/ 加载的 MIB 模板。"
+
+msgid "Automatic (match UNI Mode)"
+msgstr "自动（按 UNI 模式匹配）"
+
+msgid ""
+"Selects the OMCI MIB template in /etc/mibs/. Leave on Automatic to match the UNI mode.\n"
+"Save & Apply reloads omcid."
+msgstr ""
+"选择 /etc/mibs/ 下的 OMCI MIB 模板，默认按 UNI 模式自动匹配。\n"
+"保存并应用将重载 omcid。"
+
+msgid "Bridge ONT (PPTP)"
+msgstr "桥接型光猫 (PPTP)"
+
+msgid "Router ONT (VEIP)"
+msgstr "路由型光猫 (VEIP)"
+
+msgid "UNI Mode"
+msgstr "UNI 接口模式"
+
+msgid "Model default:"
+msgstr "预设默认："
+
+msgid "VLAN Discovery"
+msgstr "VLAN 探测"
+
+msgid "Inspect OMCI VLAN rules and run a 2-second PPPoE/DHCP probe to identify service VLANs."
+msgstr "读取 OMCI 规则并执行 2 秒 PPPoE/DHCP 主动探测以识别业务 VLAN。"
+
+msgid "Auto-Discover on First O5"
+msgstr "首次 O5 自动探测"
+
+msgid "Run VLAN discovery once upon first O5 registration if no Internet VLAN is configured."
+msgstr "未配置宽带 VLAN 时，首次进入 O5 自动执行一次 VLAN 探测。"
+
+msgid "Default VLAN (PVID)"
+msgstr "默认 VLAN (PVID)"
+
+msgid "Tag untagged ingress frames from the router with this VID (0-4094, or \"u\")."
+msgstr "为路由器发出的无标签帧添加此 VLAN ID（0-4094，或 \"u\"）。"
+
+msgid "Map router VIDs to OLT VIDs as router:olt pairs, e.g. 2:41,3:43,4:u,5:44@5."
+msgstr "按「路由器:OLT」格式映射 VLAN，如 2:41,3:43,4:u,5:44@5。"
+
+msgid "Also configurable per service in Link & Services."
+msgstr "亦可在「链路与业务」按单条业务配置。"
+
+msgid "Open Link & Services"
+msgstr "打开链路与业务"
+
+msgid "Comma-separated router:olt pairs (max 16). VID 0-4094, \"u\" = untagged, \"@0-7\" = 802.1p PCP, \"@8\" = preserve router PCP."
+msgstr "逗号分隔的 路由器:OLT 对（最多 16 组）。VID 0-4094，\"u\"=无标签，\"@0-7\"=802.1p 优先级，\"@8\"=保留原优先级。"
+
+msgid "Applied live on Save & Apply."
+msgstr "保存并应用后实时生效。"
+
+msgid "Multicast VLAN Mapping (IPTV)"
+msgstr "组播 VLAN 映射 (IPTV)"
+
+msgid "Translate downstream multicast VID to router IPTV VID, e.g. 43@5:40 or 43."
+msgstr "将下行组播 VLAN 转换为路由器侧 IPTV VLAN，如 43@5:40 或 43。"
+
+msgid ""
+"Format: router[@0-7] or router[@0-7]:olt_mcast (VID 1-4094, optional 802.1p PCP 0-7).\n"
+"Only downstream multicast traffic is translated; unicast and IGMP are unaffected. Leave empty to follow OLT."
+msgstr ""
+"格式：路由器VID[@0-7] 或 路由器VID[@0-7]:OLT组播VID（VID 1-4094，优先级 0-7）。\n"
+"仅转换下行组播流，不影响单播与 IGMP；留空跟随 OLT 下发。"
+
+msgid "Multicast VLAN Status"
+msgstr "组播 VLAN 状态"
+
+msgid "Pending OLT multicast provisioning."
+msgstr "等待 OLT 下发组播配置。"
+
+msgid "IGMP Version"
+msgstr "IGMP 版本"
+
+msgid "Override IGMP protocol version for IPTV multicast. Default follows OLT."
+msgstr "覆盖 IPTV 组播使用的 IGMP 协议版本，默认跟随 OLT。"
+
+msgid "Enforces the IGMP version for multicast joins (ME 309 / multicast bridge)."
+msgstr "强制指定组播加组使用的 IGMP 版本（ME 309 / 组播桥）。"
+
+msgid "Disable Multicast MAC Learning"
+msgstr "禁用组播 MAC 学习"
+
+msgid "Prevent GSWIP from learning multicast source MACs on IPTV streams (active: %s)."
+msgstr "防止 GSWIP 交换芯片误学 IPTV 组播源 MAC（当前：%s）。"
+
+msgid ""
+"Controls pon_eth.mcast_no_learn. Enable if downstream IPTV multicast shares your gateway source MAC and causes unicast MAC flapping.\n"
+"Applied live without dropping O5."
+msgstr ""
+"控制 pon_eth.mcast_no_learn；若下行 IPTV 组播与网关共源 MAC 导致单播断流或漂移，请启用。\n"
+"实时生效，不掉 O5。"
+
+msgid "N:1 Shared VLAN Mode"
+msgstr "N:1 共享 VLAN 模式"
+
+msgid "Enable hardware N:1 shared-VLAN MAC learning when multiple router VLANs map to one OLT VLAN."
+msgstr "多路由器 VLAN 映射至同一 OLT VLAN 时启用硬件 N:1 MAC 学习。"
+
+msgid "Automatic (when N:1 tvlan is configured)"
+msgstr "自动（检测到 N:1 映射时启用）"
+
+msgid "Force On (N:1)"
+msgstr "强制启用 (N:1)"
+
+msgid "Off (1:1 VLAN)"
+msgstr "关闭 (1:1 VLAN)"
+
+msgid "Operator Management VLAN"
+msgstr "运营商管理 VLAN"
+
+msgid "Run local DHCP on pon_mgmt for operator TR-069 / ACS management (1-4094)."
+msgstr "在 pon_mgmt 上启用本地 DHCP 用于 TR-069 / 运营商管理（1-4094）。"
+
+msgid "Creates a local DHCP interface (mgmt) on this VLAN for operator management / TR-069. Must differ from Internet PVID. Leave empty to disable."
+msgstr "在该 VLAN 创建本地 DHCP 管理接口（mgmt），不可与宽带 PVID 相同；留空关闭。"
+
+msgid "Management / IP Host MAC"
+msgstr "管理 / IP Host MAC"
+
+msgid "Custom MAC for pon_mgmt and OMCI IP Host ME 134 (xx:xx:xx:xx:xx:xx). Leave empty to follow cloned LCT MAC or factory ethaddr + 1."
+msgstr "自定义 pon_mgmt 及 OMCI IP Host ME 134 MAC（xx:xx:xx:xx:xx:xx）；留空随克隆 LCT MAC 或出厂 ethaddr + 1 派生。"
+
+msgid ""
+"Overrides the MAC used by pon_mgmt and OMCI IP Host ME 134/347 without changing U-Boot ethaddr.\n"
+"Applied live on Save & Apply without interrupting Internet VLANs."
+msgstr ""
+"覆盖 pon_mgmt 与 OMCI ME 134/347 MAC，不修改 U-Boot ethaddr。\n"
+"保存并应用实时生效，不中断宽带业务。"
+
+msgid "Management VLAN Status"
+msgstr "管理 VLAN 状态"
+
+msgid "IPv4 address: %s"
+msgstr "IPv4 地址：%s"
+
+msgid "No IPv4 lease obtained. Verify link state and management VLAN ID."
+msgstr "未获取到 IPv4 地址，请检查线路状态与管理 VLAN ID。"
+
+msgid "Active MAC: %s"
+msgstr "当前 MAC：%s"
+
+msgid "In-Band Management VLAN (LCT)"
+msgstr "带内管理 VLAN (LCT)"
+
+msgid "Dedicated VLAN ID (1-4094) on eth0_0_1_lct for isolated Web/SSH management. Leave empty for untagged LAN only."
+msgstr "在 eth0_0_1_lct 创建独立管理 VLAN（1-4094）用于隔离 Web/SSH 访问；留空仅使用无标签 LAN。"
+
+msgid ""
+"Creates management subinterface lct.<vid> on eth0_0_1_lct. Do not reuse a PON service VLAN ID.\n"
+"Applied live on Save & Apply."
+msgstr ""
+"在 eth0_0_1_lct 创建管理子接口 lct.<vid>，切勿与 PON 业务 VLAN 冲突。\n"
+"保存并应用实时生效。"
+
+msgid "OLT Software Download"
+msgstr "OLT 远程固件升级"
+
+msgid "Policy for OLT-pushed OMCI firmware updates (never installed to flash)."
+msgstr "OLT 通过 OMCI 下发固件时的处理策略（绝不写入闪存）。"
+
+msgid "Simulate (accept in RAM, never flash)"
+msgstr "模拟接收（仅存内存，不写闪存）"
+
+msgid "Reject"
+msgstr "拒绝接收"
+
+msgid "Firmware Capture Sink"
+msgstr "固件捕获目标"
+
+msgid "Stream OLT-pushed images to tcp://, tftp://, or ftp://. Leave empty to disable."
+msgstr "将 OLT 推送的固件实时转存至 tcp://、tftp:// 或 ftp://；留空关闭。"
+
+msgid "Flash Write Protection"
+msgstr "固件写入保护"
+
+msgid "Block unauthorized firmware or bootloader writes from OLT OMCI."
+msgstr "拦截来自 OLT OMCI 的非预期固件或引导区覆写。"
+
+msgid "Upstream Bandwidth Sweep"
+msgstr "PON 上行负载采样"
+
+msgid "Sample aggregate shared PON downstream utilization."
+msgstr "周期采样共享分光器下行聚合带宽利用率。"
+
+msgid "Cache Burst Timing Offset"
+msgstr "缓存突发时序偏移"
+
+msgid "Persist learned upstream burst timing across re-registrations. Applies on next start."
+msgstr "跨次注册复用已学习的上行突发时序，下次启动生效。"
+
+msgid "OMCI Power Saving"
+msgstr "OMCI 节能模式"
+
+msgid "Ignore OLT TX Power Control"
+msgstr "忽略 OLT 发射功率控制"
+
+msgid "Keep LAN Up on RX LOS"
+msgstr "无光保持网口连通"
+
+msgid "Mask RX_LOS so host SFP+ link stays up without fibre. Applied live."
+msgstr "屏蔽 RX_LOS 信号，无光纤时保持宿主 SFP+ 网口连通；实时生效。"
+
+msgid ""
+"Enabled (default): masks A2h byte 110 bit 1 (RX_LOS) toward the host.\n"
+"Disabled: RX_LOS reflects real optical receiver state.\n"
+"Applied live on Save & Apply."
+msgstr ""
+"启用（默认）：向宿主屏蔽 A2h 第 110 字节 bit 1（RX_LOS）。\n"
+"关闭：按真实光口状态上报 RX_LOS。\n"
+"保存并应用实时生效。"
+
+msgid ""
+"Enabled (default): suppresses RX_LOS toward the host so LAN management stays reachable without fibre.\n"
+"Disabled: RX_LOS follows real fibre state.\n"
+"Applied live on Save & Apply."
+msgstr ""
+"启用（默认）：抑制 RX_LOS 上报，无光时保持管理口可达。\n"
+"关闭：按真实光纤状态上报。\n"
+"保存并应用实时生效。"
+
+msgid "TTL UART Console"
+msgstr "TTL 串口控制台"
+
+msgid "Warning: UART TX shares SFP pin 2 and may assert TX_FAULT on some hosts. Syncs with U-Boot env."
+msgstr "注意：UART TX 复用 SFP 2 号引脚，部分宿主可能触发 TX_FAULT；与 U-Boot 环境同步。"
+
+msgid "Warning: console pins may assert TX_FAULT on some hosts. Reboot to apply."
+msgstr "注意：串口引脚在部分宿主上可能触发 TX_FAULT；重启后生效。"
+
+msgid "3.3 V TTL serial console on SFP+ edge pins (GPIO 30 TX / TX_FAULT mux, GPIO 28 RX). Syncs uart_select and console_en in U-Boot on Save & Apply."
+msgstr "SFP+ 金手指 3.3V TTL 串口（GPIO 30 TX/TX_FAULT 复用，GPIO 28 RX）；保存并应用同步写入 U-Boot uart_select 与 console_en。"
+
+msgid "3.3 V TTL serial console on SFP edge pins (stored in U-Boot asc0; applies on next boot)."
+msgstr "SFP 金手指 3.3V TTL 串口（写入 U-Boot asc0，下次启动生效）。"
+
+msgid "CPU High-Performance Mode (800 MHz)"
+msgstr "CPU 高频模式 (800 MHz)"
+
+msgid "Run PRX126 CPU at 800 MHz (default 400 MHz; QSPI remains 200 MHz). Reboot to apply."
+msgstr "将 PRX126 CPU 主频提升至 800 MHz（默认 400 MHz，QSPI 保持 200 MHz）；重启后生效。"
+
+msgid "Sets U-Boot cpu_boost=1 to clock CPU at 800 MHz. Increases thermal output slightly under load. Applies after reboot."
+msgstr "设置 U-Boot cpu_boost=1 以 800 MHz 运行；高负载下发热略增，重启后生效。"
+
+msgid "LAN-to-CPU Policer"
+msgstr "LAN 侧管理面限速"
+
+msgid "Rate-limit control traffic from LAN to module CPU. Applied live."
+msgstr "限制 LAN 发往本机 CPU 的管理控制流量；实时生效。"
+
+msgid "Applies a packet-engine policer to LAN management traffic (Web/SSH). Internet forwarding is unaffected. Applied live."
+msgstr "对 LAN 侧管理流量（Web/SSH）启用硬件限速，不影响宽带数据转发；实时生效。"
+
+msgid "Policer Committed Rate (CIR)"
+msgstr "承诺速率 (CIR)"
+
+msgid "Packet-engine units. Empty = 8000000."
+msgstr "包引擎计量单位，留空默认 8000000。"
+
+msgid "Sustained rate in packet-engine meter units (3–312500000; default 8000000)."
+msgstr "包引擎持续速率上限（3–312500000，默认 8000000）。"
+
+msgid "Policer Burst Size (CBS)"
+msgstr "突发大小 (CBS)"
+
+msgid "Packet-engine units. Empty = 240000."
+msgstr "包引擎计量单位，留空默认 240000。"
+
+msgid "Committed burst size in meter units (1–1048575; default 240000)."
+msgstr "承诺突发容量（1–1048575，默认 240000）。"
+
+msgid "PON-to-CPU Shaper"
+msgstr "PON 侧管理面限速"
+
+msgid "Rate-limit operator management traffic to module CPU. Applied live."
+msgstr "限制 OLT 侧发往本机 CPU 的管理流量；实时生效。"
+
+msgid "Limits PON-side management traffic (e.g. TR-069) to the CPU. User data traffic is unaffected. Applied live."
+msgstr "限制 PON 侧管理流量（如 TR-069）速率，不影响用户数据转发；实时生效。"
+
+msgid "Shaper Rate (kbit/s)"
+msgstr "限速速率 (kbit/s)"
+
+msgid "Empty = 512 kbit/s."
+msgstr "留空默认 512 kbit/s。"
+
+msgid "Sustained rate in kbit/s (20–2500000)."
+msgstr "持续速率，单位 kbit/s（20–2500000）。"
+
+msgid "Shaper Burst (bytes)"
+msgstr "突发大小 (字节)"
+
+msgid "Empty = 2048 bytes."
+msgstr "留空默认 2048 字节。"
+
+msgid "Maximum burst size in bytes (1–16777215)."
+msgstr "最大突发字节数（1–16777215）。"
+
+msgid "Suppress link reset on \"PLOAM Rx - message lost\" events."
+msgstr "收到“PLOAM Rx - message lost”事件时不复位链路。"
+
+msgid "Enable only when debugging weak-signal or spurious PLOAM RX loss disconnects."
+msgstr "仅在排查弱光或误报 PLOAM 丢帧断连时启用。"
+
+msgid "Discovery TX Power Stepping"
+msgstr "注册功率步进扫描"
+
+msgid "Cycle TX launch power (0 / -3 / -6 dB) during O2/O3 discovery until ONU-ID is assigned. Applied live."
+msgstr "O2/O3 注册阶段轮询发射功率（0 / -3 / -6 dB）直至分配 ONU-ID；实时生效。"
+
+msgid "Steps launch power every 10 SN responses while unassigned. Leave off on OLTs that register normally. Applied live."
+msgstr "未分配 ONU-ID 时每 10 次 SN 应答步进调整一次发射功率；正常注册的 OLT 保持关闭。"
+
+msgid "Allow U-Boot Env Writes via EEPROM"
+msgstr "允许经 EEPROM 修改 U-Boot 环境"
+
+msgid "Permit host EEPROM commands to modify U-Boot variables. Applied live."
+msgstr "允许宿主通过 EEPROM 指令修改 U-Boot 变量；实时生效。"
+
+msgid "Permit host EEPROM commands to modify U-Boot variables. Reboot to apply."
+msgstr "允许宿主通过 EEPROM 指令修改 U-Boot 变量；重启后生效。"
+
+msgid "Controls whether host I2C commands (A2h 230/245) may update U-Boot variables (preboot, asc0). Off by default."
+msgstr "控制是否允许宿主 I2C 指令（A2h 230/245）修改 U-Boot 变量（preboot、asc0），默认关闭。"
+
+msgid "Neighbor Discovery (LLDP / MNDP)"
+msgstr "邻居发现通告 (LLDP / MNDP)"
+
+msgid "This module's sfp_i2c does not apply these fields."
+msgstr "当前设备的 sfp_i2c 不支持覆写上述字段。"
+
+msgctxt "SFP part revision"
+msgid "Revision"
+msgstr "硬件版本"
+
+msgid "Nominal bit rate advertised to the host router (A0h byte 12)."
+msgstr "向宿主路由器通告的标称速率（A0h 第 12 字节）。"
+
+msgid "Active: %s"
+msgstr "当前生效：%s"
+
+msgid "Factory: %s"
+msgstr "出厂默认：%s"
+
+msgid "Nominal Bit Rate (BR, Nominal)"
+msgstr "标称速率 (BR, Nominal)"
+
+msgid "Automatic (match link speed)"
+msgstr "自动（随链路速率）"
+
+msgid "Factory default"
+msgstr "出厂默认值"
+
+msgid "Advertised SFP bit rate in units of 100 Mbit/s (A0h byte 12). Empty uses the factory value (10.0 Gbit/s)."
+msgstr "以 100 Mbit/s 为单位的 SFP 通告速率（A0h 第 12 字节）；留空使用出厂值（10.0 Gbit/s）。"
+
+msgid "Advertised SFP bit rate in units of 100 Mbit/s (A0h byte 12). Empty defaults to 2.5 Gbit/s (or 1 Gbit/s per sgmii_mode)."
+msgstr "以 100 Mbit/s 为单位的 SFP 通告速率（A0h 第 12 字节）；留空默认 2.5 Gbit/s（或按 sgmii_mode 设为 1 Gbit/s）。"
+
+msgid "Block host I2C writes to the SFP EEPROM."
+msgstr "禁止宿主侧通过 I2C 写入 SFP EEPROM。"
+
+msgid "Blocked host writes: %d"
+msgstr "已拦截宿主写入：%d 次"
+
+msgid "EEPROM Write Protection"
+msgstr "EEPROM 写保护"
+
+msgid "Applied live on Save & Apply; re-seat module or cycle host SFP port to refresh."
+msgstr "保存并应用实时生效；重新插拔模块或重启宿主 SFP 端口后刷新显示。"
+
+msgid "A0h EEPROM Source"
+msgstr "A0h 数据源"
+
+msgid "Source of SFF-8472 page A0h presented to the host."
+msgstr "向宿主呈现的 SFF-8472 A0h 页面数据来源。"
+
+msgid "Automatic"
+msgstr "自动"
+
+msgid "Physical EEPROM chip"
+msgstr "物理 EEPROM 芯片"
+
+msgid "Firmware emulated"
+msgstr "固件模拟"
+
+msgid "Automatic detects a physical A0h chip and falls back to emulated EEPROM."
+msgstr "自动检测物理 A0h 芯片，未检测到时回退至固件模拟 EEPROM。"
+
+msgid "Applied live without interrupting service."
+msgstr "实时生效，不中断业务。"
+
+msgid "OMCI Log to Console"
+msgstr "OMCI 日志输出至串口"
+
+msgid "Redirect omcid logs to the serial console."
+msgstr "将 omcid 日志重定向至串口控制台。"
+
+msgid "Redirects omcid log output to the serial console instead of /tmp/log/omcid_debug."
+msgstr "将 omcid 日志输出至串口而非 /tmp/log/omcid_debug。"
+
+msgid "Redirects omcid log output to the serial console (requires serial console enabled)."
+msgstr "将 omcid 日志输出至串口（需先启用串口控制台）。"
+
+msgid "OMCI Log Level"
+msgstr "OMCI 日志级别"
+
+msgid "0 = verbose … 4 = off."
+msgstr "0 = 全部详细 … 4 = 关闭。"
+
+msgid "0 — Verbose (all)"
+msgstr "0 — 详细（全部）"
+
+msgid "1 — Debug"
+msgstr "1 — 调试"
+
+msgid "2 — Warnings & errors"
+msgstr "2 — 警告与错误"
+
+msgid "3 — Errors only (default)"
+msgstr "3 — 仅错误（默认）"
+
+msgid "4 — Off"
+msgstr "4 — 关闭"
+
+msgid "omcid log verbosity (0 = all, 3 = errors only, 4 = off). Use 0–1 only while debugging to avoid filling RAM."
+msgstr "omcid 日志级别（0=全部，3=仅错误，4=关闭）；0–1 仅限调试时使用以免占满内存。"
+
+msgid "Re-register OMCI"
+msgstr "重新注册 OMCI"
+
+msgid "Re-register with the OLT using saved settings (brief service interruption)."
+msgstr "使用已保存配置向 OLT 重新注册（会短暂中断业务）。"
+
+msgid "omcid is not running; saved settings apply on next start."
+msgstr "omcid 未运行，已保存配置将在下次启动时生效。"
+
+msgid "Registration Delay"
+msgstr "开机延迟注册"
+
+msgid "Seconds to hold PON link down at boot while Web/SSH are reachable (0 or ≥5)."
+msgstr "开机后暂缓启用 PON 注册的秒数（0 或 ≥5），期间 Web/SSH 保持可用。"
+
+msgid "Disable PON Link"
+msgstr "禁用 PON 链路"
+
+msgid "Log config_onu and monitor commands to syslog."
+msgstr "将 config_onu 与看门狗执行的命令记录到系统日志。"
+
+msgid "Consecutive failed checks before rebooting (5–10 recommended)."
+msgstr "触发看门狗重启前的连续失败次数（建议 5–10）。"
+
+msgid "Max Reboot Attempts"
+msgstr "最大重启次数"
+
+msgid "Maximum consecutive watchdog reboots (5–10 recommended)."
+msgstr "允许连续自愈重启的最大次数（建议 5–10）。"
+
+msgid "Max LAN Restart Attempts"
+msgstr "最大网口重启次数"
+
+msgid "Maximum consecutive LAN port resets (5–10 recommended)."
+msgstr "允许连续复位 LAN 口的最大次数（建议 5–10）。"
+
+msgid "Checks Before LAN Restart"
+msgstr "网口重启前检测次数"
+
+msgid "Consecutive failed pings before restarting LAN port (5–10 recommended)."
+msgstr "触发 LAN 口复位前的连续 Ping 失败次数（建议 5–10）。"
+
+msgid "Watchdog Target IP 1"
+msgstr "连通性探测目标 1"
+
+msgid "Reachable LAN host IP to monitor (e.g. gateway router)."
+msgstr "用于连通性监测的可达 LAN 主机 IP（如上级路由器）。"
+
+msgid "Watchdog Target IP 2"
+msgstr "连通性探测目标 2"
+
+msgid "Secondary LAN host IP to monitor."
+msgstr "备用连通性监测目标 IP。"
+
+msgid "Disable LOS Watchdog"
+msgstr "禁用无光检测"
+
+msgid "Disable optical signal-loss monitoring and fibre-toggle factory reset."
+msgstr "关闭光纤信号丢失检测及连续插拔光纤恢复默认功能。"
+
+msgid "Fibre-Toggle Factory Reset"
+msgstr "连续插拔光纤恢复默认"
+
+msgid "Reset to defaults (%s / %s, blank root password) after 5 optical LOS events within the window."
+msgstr "在时间窗口内连续 5 次无光/复光时恢复出厂默认（%s / %s，清空 root 密码）。"
+
+msgid "Reset to factory defaults (blank root password) after 5 optical LOS events within the window."
+msgstr "在时间窗口内连续 5 次无光/复光时恢复出厂默认（清空 root 密码）。"
+
+msgid "Time window in seconds (10–86400; default 600)."
+msgstr "检测时间窗口，单位秒（10–86400，默认 600）。"
+
+msgid "Persist diagnostic log in /root/ before watchdog reboots."
+msgstr "自愈重启前将诊断日志保存至 /root/。"
+
+msgid "Trigger Immediate Reboot"
+msgstr "触发单次重启"
+
+msgid "One-shot reboot after the configured delay on Save & Apply."
+msgstr "保存并应用后按设定延迟执行一次重启。"
+
+msgid "Reboots once after the delay below (auto-clears on next boot). Requires a non-zero delay."
+msgstr "按下方延迟秒数执行一次重启（重启后自动清除开关）；延迟需大于 0。"
+
+msgid "Delay in seconds (60–300 recommended)."
+msgstr "重启延迟秒数（建议 60–300）。"
+
+msgid "Seconds to wait before executing the one-shot reboot."
+msgstr "执行单次重启前的等待秒数。"
+
+msgid "serial number"
+msgstr "序列号"
+
+msgid "The 16 MiB flash: boot loader, boot settings and firmware images."
+msgstr "16 MiB 闪存布局：引导程序、环境变量与固件槽位。"
+
+msgid "Select a partition to inspect or back up."
+msgstr "点击分区以查看详情或下载备份。"
+
+msgid "U-Boot Bootloader"
+msgstr "U-Boot 引导程序"
+
+msgid "U-Boot Environment (Redundant)"
+msgstr "U-Boot 环境变量（冗余双份）"
+
+msgid "Redundant U-Boot environment across ubootconfigA and ubootconfigB. Factory optical calibration is stored separately on mtd4."
+msgstr "冗余存储在 ubootconfigA 与 ubootconfigB 的 U-Boot 环境变量；出厂光校准独立存放于 mtd4。"
+
+msgid "U-Boot Environment"
+msgstr "U-Boot 环境变量"
+
+msgid "Boot environment containing optical calibration and identity. Back up before making changes."
+msgstr "包含引导参数、光校准及设备标识的环境变量，修改前请务必备份。"
+
+msgid "Edit U-Boot Environment…"
+msgstr "编辑 U-Boot 环境变量…"
+
+msgid "Factory Calibration (mtd4)"
+msgstr "出厂光校准分区 (mtd4)"
+
+msgid "Read-only factory optical calibration partition. Keep a backup copy."
+msgstr "只读出厂光校准分区，请妥善保存备份副本。"
+
+msgid "Configuration Overlay (UBIFS)"
+msgstr "配置叠加分区 (UBIFS)"
+
+msgid "Writable UBIFS overlay storing UCI configuration and installed packages across reboots."
+msgstr "可写 UBIFS 叠加层，用于持久保存 UCI 配置与已安装软件包。"
+
+msgid "Backup / Restore Configuration…"
+msgstr "备份 / 恢复配置…"
+
+msgid "Active"
+msgstr "当前运行"
+
+msgid "Next Boot"
+msgstr "下次启动"
+
+msgid "Retired"
+msgstr "已停用"
+
+msgid "Invalid"
+msgstr "无效镜像"
+
+msgid "Boot Slot %s"
+msgstr "启动分区 %s"
+
+msgid "Set as Next Boot"
+msgstr "设为下次启动分区"
+
+msgid "Use System › Backup / Flash Firmware (sysupgrade) to flash firmware updates."
+msgstr "固件刷写请前往「系统 › 备份与更新 (sysupgrade)」。"
+
+msgid "Switch Boot Slot to %s?"
+msgstr "切换启动分区至 %s？"
+
+msgid "Set U-Boot default boot slot to %s. The active slot remains untouched; takes effect after reboot."
+msgstr "将 U-Boot 默认启动槽位切换为 %s，当前运行分区保持不变，重启后生效。"
+
+msgid "Boot slot switch failed: %s"
+msgstr "启动分区切换失败：%s"
+
+msgid "Reboot Now?"
+msgstr "立即重启？"
+
+msgid "%s is set as the next boot slot. Reboot to activate."
+msgstr "已将 %s 设为下次启动分区，重启后生效。"
+
+msgid "Failed to read flash layout: %s"
+msgstr "读取闪存布局失败：%s"
+
+msgid "128 MiB SPI-NAND flash layout: U-Boot, redundant environment, factory calibration, dual-bank firmware (Bank A / B), and UBIFS overlay."
+msgstr "128 MiB SPI-NAND 闪存布局：U-Boot、冗余环境、出厂校准、双分区固件（Bank A / B）及 UBIFS 配置层。"
+
+msgid "Flash partition layout: bootloader, environment, and firmware slots. Select a partition to inspect or back up."
+msgstr "闪存分区布局：引导程序、环境变量与固件槽位；点击分区查看详情或备份。"
+
+msgid "Archive of critical SPI-NAND partitions (env A/B, calibration, U-Boot, GPHY firmware) with SHA-256 manifest. Download Bank A/B separately below."
+msgstr "包含关键 SPI-NAND 分区（环境 A/B、校准、U-Boot、GPHY 固件）及 SHA-256 校验清单的归档；Bank A/B 请在下方单独下载。"
+
+msgid "Full flash image including bootloader environment, factory calibration, and firmware slots."
+msgstr "完整闪存镜像，包含引导环境、出厂校准与固件槽位。"
+
+msgid "Download Full Backup"
+msgstr "下载完整备份"
+
+msgid "Loading…"
+msgstr "加载中…"
+
+msgid "Save & Apply"
+msgstr "保存并应用"
+
+msgid "Save"
+msgstr "保存"
+
+msgid "The coloured zones are the ITU-T class B+ window (−28 … −8 dBm)."
+msgstr "色带区域表示 ITU-T Class B+ 接收光功率窗口（−28 … −8 dBm）。"
+
+msgid "Coloured zones: the ITU-T class B+ window."
+msgstr "色带区域：ITU-T Class B+ 光功率窗口。"
+
+msgid "The ITU-T class B+ window: the receiver works from −28 to −8 dBm."
+msgstr "ITU-T Class B+ 接收光功率范围：−28 至 −8 dBm。"
+
+msgid "O5 Registered"
+msgstr "O5 已注册"
+
+msgid "O7 Rejected"
+msgstr "O7 已拒绝"
+
+msgid "Ranging…"
+msgstr "测距注册中…"
+
+msgid "Waiting for OLT"
+msgstr "等待 OLT 响应"
+
+msgctxt "sent to the OLT"
+msgid "SN"
+msgstr "SN"
+
+msgctxt "sent to the OLT"
+msgid "PLOAM PW"
+msgstr "PLOAM 密码"
+
+msgctxt "sent to the OLT"
+msgid "LOID"
+msgstr "LOID"
+
+msgid "Generic ONT"
+msgstr "通用 ONT"
+
+msgid "Pending O5"
+msgstr "等待 O5"
+
+msgid "No services"
+msgstr "暂无业务"
+
+msgid "No active path"
+msgstr "无转发路径"
+
+msgid "Partial"
+msgstr "部分生效"
+
+msgid "Unverified"
+msgstr "待确认"
+
+msgid "omcid is not running; no OMCI responses are sent to the OLT."
+msgstr "omcid 未运行，当前无法响应 OLT 的 OMCI 报文。"
+
+msgid "OLT deactivated this ONU (O7 Emergency Stop)."
+msgstr "OLT 已停用此 ONU（O7 紧急停止）。"
+
+msgid "Not yet registered (O5). Check credentials in Authentication."
+msgstr "尚未注册成功（O5），请检查「注册认证」中的凭据配置。"
+
+msgid "Vendor ID / Equipment ID differs from the selected ONT preset."
+msgstr "厂商 ID 或设备型号 ID 与所选 ONT 预设不一致。"
+
+msgid "No OMCI services provisioned yet. Check ONT Identity and MIB template."
+msgstr "OLT 尚未下发 OMCI 业务，请检查 ONT 身份伪装与 MIB 模板。"
+
+msgid "No provisioned services reach the host router."
+msgstr "已下发的业务均未送达宿主路由器。"
+
+msgid "Signal Degrade (SD)"
+msgstr "信号劣化 (SD)"
+
+msgid "Signal Fail (SF)"
+msgstr "信号失效 (SF)"
+
+msgid "Inter-burst Optical Emission"
+msgstr "突发间隙残光"
+
+msgid "Laser Temperature Warning"
+msgstr "激光器温度警告"
+
+msgid "Laser Temperature Alarm"
+msgstr "激光器温度告警"
+
+msgid "Bias Current Overload"
+msgstr "偏置电流过载"
+
+msgid "TX Bias High"
+msgstr "发射偏置电流偏高"
+
+msgid "TX Bias Low"
+msgstr "发射偏置电流偏低"
+
+msgid "Optical RX High"
+msgstr "接收光功率过高"
+
+msgid "Optical RX Low"
+msgstr "接收光功率过低"
+
+msgid "Loss of Signal (LOS)"
+msgstr "光信号丢失 (LOS)"
+
+msgid "TX Fault"
+msgstr "发射故障 (TX Fault)"
+
+msgid "TX_DISABLE Asserted"
+msgstr "TX_DISABLE 已拉高"
+
+msgid "Optical RX Power"
+msgstr "接收光功率 (RX)"
+
+msgid "Transceiver Temperature"
+msgstr "光模块温度"
+
+msgid "CPU0 Temperature"
+msgstr "CPU0 温度"
+
+msgid "SoC thermal zone 0 (PRX300 CPU0)."
+msgstr "SoC 温区 0（PRX300 CPU0）。"
+
+msgid "CPU1 Temperature"
+msgstr "CPU1 温度"
+
+msgid "Real-time SoC, PON datapath, optical DDM, QoS, and hardware telemetry."
+msgstr "实时展示 SoC、PON 数据面、光模块 DDM、QoS 及硬件遥测状态。"
+
+msgid "Click a subsystem block to jump to its telemetry."
+msgstr "点击子系统模块跳转至对应遥测详情。"
+
+msgid "Optical"
+msgstr "光信号"
+
+msgid "PLOAM"
+msgstr "PLOAM"
+
+msgid "OMCI"
+msgstr "OMCI"
+
+msgid "Services"
+msgstr "业务映射"
+
+msgid "LOS (no signal)"
+msgstr "LOS（无光）"
+
+msgid "Signal OK"
+msgstr "光信号正常"
+
+msgid "Rejected"
+msgstr "已拒绝"
+
+msgid "Flapping"
+msgstr "频繁掉线"
+
+msgid "Resetting"
+msgstr "反复复位"
+
+msgid "No OLT response"
+msgstr "OLT 无响应"
+
+msgid "No OMCI"
+msgstr "无 OMCI 通信"
+
+msgid "Stalled"
+msgstr "通信停滞"
+
+msgid "Provisioning…"
+msgstr "业务下发中…"
+
+msgid "LOID password"
+msgstr "LOID 密码"
+
+msgid "End-to-end PON link diagnostics, OMCI service mapping, and remediation controls."
+msgstr "端到端 PON 链路诊断、OMCI 业务映射及排障修复工具。"
+
+msgid "Capturing initial snapshot."
+msgstr "正在采集初始快照。"
+
+msgid "Waiting for PON driver"
+msgstr "等待 PON 驱动就绪"
+
+msgid "Waiting for PON driver status (O1/O5). Baseline capture starts upon first O1 reading."
+msgstr "等待 PON 驱动上报状态（O1/O5），首次读取到 O1 后开始基线采集。"
+
+msgid "Capturing dark baseline"
+msgstr "正在采集无光基线"
+
+msgid "%s / 5 min dark baseline recorded. Keep fibre disconnected until complete."
+msgstr "已采集 %s / 5 分钟无光基线，完成前请保持光纤断开。"
+
+msgid "Baseline discarded"
+msgstr "基线已丢弃"
+
+msgid "Dark baseline was purged. Restart logger with fibre disconnected to recapture."
+msgstr "无光基线已被清除，请断开光纤并重启日志采集以重新录制。"
+
+msgid "Baseline complete — connect fibre"
+msgstr "基线完成 — 请接入光纤"
+
+msgid "Connect fibre now. Capture finishes 20 min after first light if O5 is reached, or 5 min otherwise."
+msgstr "现在接入光纤。若进入 O5 将于见光 20 分钟后结束采集，否则 5 分钟后结束。"
+
+msgid "Optical signal detected (pending O5)"
+msgstr "已检测到光信号（等待 O5）"
+
+msgid "First light detected %s ago. Finishes in %s if O5 is not reached (20 min total if O5 is reached)."
+msgstr "已见光 %s。若未进 O5 将于 %s 后完成（若进 O5 则共采集 20 分钟）。"
+
+msgid "Optical signal detected, but O5 not reached within 5 min. Report is ready for download."
+msgstr "已检测到光信号，但 5 分钟内未进入 O5，报告已可下载。"
+
+msgid "Registered (O5) — collecting"
+msgstr "已注册 (O5) — 采集中"
+
+msgid "Registered (O5). Capture completes in %s."
+msgstr "已注册 (O5)，采集将在 %s 后完成。"
+
+msgid "Capture complete (20 min post-O5). Download the diagnostic report."
+msgstr "采集完成（O5 后已满 20 分钟），请下载诊断报告。"
+
+msgid "Capture PON, OMCI, and optical telemetry snapshots for troubleshooting."
+msgstr "采集 PON、OMCI 与光口遥测快照用于故障排查。"
+
+msgid "Inspect and edit U-Boot environment variables. Changes take effect on next reboot."
+msgstr "查看并编辑 U-Boot 环境变量，修改将在下次重启后生效。"
+
+msgid "1 service does not reach the host router."
+msgid_plural "%d services do not reach the host router."
+msgstr[0] "有 %d 条业务未送达宿主路由器。"

@@ -58,10 +58,10 @@ const LATCH_REPORTED = [ 'alarm.gem_lof', 'alarm.gem_stv', 'alarm.ploam_tx_buffe
 /* the ingress queues by role — the 4.5.0 names, found consistent with 7.5.1's per-queue init values (PE_INSIGHT_498.md §3.1: INFERENCE) */
 const IQ_ROLE = [ _('LAN 0'), _('LAN 1'), _('LAN 2'), _('LAN 3'), _('processor, upstream'), _('GEM unicast'), _('GEM multicast'), 'OMCI', _('processor, downstream') ];
 const ALARM_WORD = {
-	signal_degrade: _('Signal degraded'), signal_fail: _('Signal failed'), tx_p0_intraburst: _('Light between bursts'), rogue_ont_p0: _('Rogue ONU'),
-	temperature_yellow: _('Laser temperature warning'), temperature_red: _('Laser temperature alarm'), bias_overload: _('Bias current overload'),
-	tx_current_high: _('Laser current high'), tx_current_low: _('Laser current low'), rx_power_high: _('Light in too strong'), rx_power_low: _('Light in too weak'),
-	loss_of_signal: _('Loss of signal'), tx_fault: _('Transmitter fault'), tx_disable_pin: _('TX_DISABLE pin')
+	signal_degrade: _('Signal Degrade (SD)'), signal_fail: _('Signal Fail (SF)'), tx_p0_intraburst: _('Inter-burst Optical Emission'), rogue_ont_p0: _('Rogue ONU'),
+	temperature_yellow: _('Laser Temperature Warning'), temperature_red: _('Laser Temperature Alarm'), bias_overload: _('Bias Current Overload'),
+	tx_current_high: _('TX Bias High'), tx_current_low: _('TX Bias Low'), rx_power_high: _('Optical RX High'), rx_power_low: _('Optical RX Low'),
+	loss_of_signal: _('Loss of Signal (LOS)'), tx_fault: _('TX Fault'), tx_disable_pin: _('TX_DISABLE Asserted')
 };
 const callUbootState = rpc.declare({ object: 'luci.gpon', method: 'uboot_state' });
 const callUbootInspect = rpc.declare({ object: 'luci.gpon', method: 'uboot_inspect' });   /* #531 (W636): read-only, on demand */
@@ -826,16 +826,16 @@ return view.extend({
 				: _('The BOSA: a photodiode for the light coming down at 1490 nm and a laser sending up at 1310 nm, on the same fibre.'));
 		const topRow = this.isPrx
 			? E('div', { 'class': 'pph-opt-prx' }, [
-				ppg.box(_('Light in'), [ this.lightIn().node, this.lightLeg, this.lightLevels ]),
+				ppg.box(_('Optical RX Power'), [ this.lightIn().node, this.lightLeg, this.lightLevels ]),
 				ppg.box(_('Temperatures'), [ E('div', { 'class': 'ppw-gauges' }, [
-					ppw.gauge({ live: P, id: 'optic.laser_c100', min: 0, max: 10000, size: 150, title: _('Laser temperature') }).node,
-					ppw.gauge({ live: P, id: 'soc.die_c100', min: 0, max: 12000, size: 150, title: _('CPU0 temperature'),
-						desc: _('Temperature of the first SoC thermal zone (PRX300 CPU0).') }).node,
-					ppw.gauge({ live: P, id: 'soc.die1_c100', min: 0, max: 12000, size: 150, title: _('CPU1 temperature') }).node
+					ppw.gauge({ live: P, id: 'optic.laser_c100', min: 0, max: 10000, size: 150, title: _('Transceiver Temperature') }).node,
+					ppw.gauge({ live: P, id: 'soc.die_c100', min: 0, max: 12000, size: 150, title: _('CPU0 Temperature'),
+						desc: _('SoC thermal zone 0 (PRX300 CPU0).') }).node,
+					ppw.gauge({ live: P, id: 'soc.die1_c100', min: 0, max: 12000, size: 150, title: _('CPU1 Temperature') }).node
 				]) ])
 			])
 			: E('div', { 'class': 'ppg-grid' }, [
-				ppg.box(_('Light in'), [ this.lightIn().node, this.lightLeg, this.lightLevels ]),
+				ppg.box(_('Optical RX Power'), [ this.lightIn().node, this.lightLeg, this.lightLevels ]),
 				ppg.box(_('Laser temperature'), [ ppw.gauge({ live: P, id: 'optic.laser_c100', min: 0, max: 10000, size: 160 }).node ]),
 				ppg.box(_('Chip temperature'), [ ppw.gauge({ live: P, id: 'soc.die_c100', min: 0, max: 12000, size: 160 }).node ])
 			]);
@@ -1738,10 +1738,10 @@ return view.extend({
 			this.secMemory(), this.secSoftware(sw, rel, st), this.secIdentity(info, st) ];
 		this.root = E('div', { 'class': 'pph' }, [
 			E('div', { 'class': 'pph-hero' }, [
-				E('div', {}, [ E('h2', {}, [ _('Under the hood') ]), E('p', { 'class': 'cbi-map-descr' }, [ _('A live look inside this module: what every part is doing right now.') ]) ]),
+				E('div', {}, [ E('h2', {}, [ _('PON Status') ]), E('p', { 'class': 'cbi-map-descr' }, [ _('Real-time SoC, PON datapath, optical DDM, QoS, and hardware telemetry.') ]) ]),
 				this.pill.node
 			]),
-			E('div', { 'class': 'pph-stick' }, [ this.stick.node, E('p', { 'class': 'pph-hint' }, [ _('Click a part of the module to jump to its section.') ]) ]),
+			E('div', { 'class': 'pph-stick' }, [ this.stick.node, E('p', { 'class': 'pph-hint' }, [ _('Click a subsystem block to jump to its telemetry.') ]) ]),
 			this.bar.node
 		].concat(secs));
 		/* the reader folds the sections he does not follow (remembered per browser); a folded section's own reads stop — the

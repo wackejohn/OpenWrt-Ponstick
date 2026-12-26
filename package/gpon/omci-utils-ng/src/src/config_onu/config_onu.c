@@ -1027,7 +1027,7 @@ static int switch_locks_take(int fds[2])
 	return 0;
 }
 
-static int prx_ubi_dev_for(const char *vol_name, char *dev_out, size_t cap)
+static int prx_ubi_vol_info(const char *vol_name, char *dev_out, size_t cap, long *data_bytes_out, int *corrupted_out)
 {
 	DIR *dir = opendir("/sys/class/ubi");
 	if (!dir) return -1;
@@ -1042,7 +1042,28 @@ static int prx_ubi_dev_for(const char *vol_name, char *dev_out, size_t cap)
 		while (n > 0 && (nbuf[n - 1] == '\n' || nbuf[n - 1] == '\r')) n--;
 		nbuf[n] = 0;
 		if (str_eq(nbuf, vol_name)) {
-			snprintf(dev_out, cap, "/dev/%s", de->d_name);
+			if (dev_out && cap)
+				snprintf(dev_out, cap, "/dev/%s", de->d_name);
+			if (data_bytes_out) {
+				snprintf(sp, sizeof sp, "/sys/class/ubi/%s/data_bytes", de->d_name);
+				long dn = io_read_file(sp, nbuf, sizeof nbuf - 1);
+				if (dn > 0) {
+					nbuf[dn] = 0;
+					*data_bytes_out = strtol(nbuf, NULL, 10);
+				} else {
+					*data_bytes_out = -1;
+				}
+			}
+			if (corrupted_out) {
+				snprintf(sp, sizeof sp, "/sys/class/ubi/%s/corrupted", de->d_name);
+				long cn = io_read_file(sp, nbuf, sizeof nbuf - 1);
+				if (cn > 0) {
+					nbuf[cn] = 0;
+					*corrupted_out = (int)strtol(nbuf, NULL, 10);
+				} else {
+					*corrupted_out = 0;
+				}
+			}
 			rc = 0;
 			break;
 		}
@@ -1051,26 +1072,36 @@ static int prx_ubi_dev_for(const char *vol_name, char *dev_out, size_t cap)
 	return rc;
 }
 
-/* UBI exposes the rootfs separately. SquashFS starts at byte zero;
+/* UBI exposes the rootfs separately. SquashFS (LE or BE) starts at byte zero;
  * the EROFS superblock follows a 1024-byte reserved area. */
 static int prx_rootfs_known(int fd)
 {
 	u8 magic[4];
 	if (io_pread_full(fd, magic, sizeof magic, 0) != 4) return 0;
-	if (!memcmp(magic, "hsqs", 4)) return 1;
+	if (!memcmp(magic, "hsqs", 4) || !memcmp(magic, "sqsh", 4)) return 1;
 	return io_pread_full(fd, magic, sizeof magic, 1024) == 4 &&
 	       !memcmp(magic, "\xe2\xe1\xf5\xe0", 4);
 }
 
-static int cmd_switch_prx300(char cur_bank)
+static int cmd_switch_prx300(char cur_bank, char req_tgt)
 {
-	char tgt = (cur_bank == 'A') ? 'B' : 'A';
-	char kvol[16], rvol[16], kdev[48], rdev[48];
+	char tgt = (req_tgt == 'A' || req_tgt == 'B') ? req_tgt : ((cur_bank == 'A') ? 'B' : 'A');
+	char kvol[16], rvol[16], bvol[16], kdev[48], rdev[48], bdev[48];
+	long kbytes = 0, rbytes = 0, bbytes = 0;
+	int kcorr = 0, rcorr = 0, bcorr = 0;
 	snprintf(kvol, sizeof kvol, "kernel%c", tgt);
 	snprintf(rvol, sizeof rvol, "rootfs%c", tgt);
-	if (prx_ubi_dev_for(kvol, kdev, sizeof kdev) < 0 || prx_ubi_dev_for(rvol, rdev, sizeof rdev) < 0) {
-		co_log("switch: bank%c volumes not found; nothing changed.", tgt);
+	snprintf(bvol, sizeof bvol, "bootcore%c", tgt);
+	if (prx_ubi_vol_info(kvol, kdev, sizeof kdev, &kbytes, &kcorr) < 0 ||
+	    prx_ubi_vol_info(rvol, rdev, sizeof rdev, &rbytes, &rcorr) < 0 ||
+	    prx_ubi_vol_info(bvol, bdev, sizeof bdev, &bbytes, &bcorr) < 0) {
+		co_log("switch: bank%c volumes (kernel/rootfs/bootcore) not found; nothing changed.", tgt);
 		dprintf(2, "config_onu switch: bank%c volumes not found\n", tgt);
+		return 2;
+	}
+	if (kcorr || rcorr || bcorr || kbytes <= 0 || rbytes <= 0 || bbytes <= 0) {
+		co_log("switch: bank%c has empty or corrupted UBI volume; nothing changed.", tgt);
+		dprintf(2, "config_onu switch: bank%c volume empty or corrupted\n", tgt);
 		return 2;
 	}
 	int kfd = open(kdev, O_RDONLY | O_CLOEXEC), rfd = open(rdev, O_RDONLY | O_CLOEXEC);
@@ -1092,31 +1123,54 @@ static int cmd_switch_prx300(char cur_bank)
 		for (int i = 0; i < 2; i++) if (fds[i] >= 0) close(fds[i]);
 		return 1;
 	}
-	char valid_key[16], tgt_str[2] = { tgt, 0 };
-	snprintf(valid_key, sizeof valid_key, "img_valid%c", tgt);
-	const char *const a1[] = { "/usr/sbin/fw_setenv", valid_key, "true", NULL };
-	const char *const a2[] = { "/usr/sbin/fw_setenv", "img_activate", NULL };
-	const char *const a3[] = { "/usr/sbin/fw_setenv", "commit_bank", tgt_str, NULL };
+	/* Single atomic fw_setenv script write updates img_valid<tgt>, clears img_activate, and sets commit_bank. */
+	char script_path[] = "/tmp/.co_switch_XXXXXX";
+	int sfd = mkstemp(script_path);
 	int rc = 0;
-	if (co_run(a1, 5000) != 0 || co_run(a2, 5000) != 0 || co_run(a3, 5000) != 0) {
-		co_log("switch: fw_setenv failed while committing bank%c.", tgt);
-		dprintf(2, "config_onu switch: fw_setenv failed while committing bank%c\n", tgt);
+	if (sfd < 0) {
+		co_log("switch: could not create temporary fw_setenv script for bank%c.", tgt);
+		dprintf(2, "config_onu switch: failed to create temp script\n");
 		rc = 2;
 	} else {
-		co_log("switch: committed PRX126 U-Boot bank%c for next boot.", tgt);
+		char body[96];
+		int n = snprintf(body, sizeof body, "img_valid%c true\nimg_activate\ncommit_bank %c\n", tgt, tgt);
+		bool wrote = (n > 0 && (size_t)n < sizeof body && write(sfd, body, (size_t)n) == (ssize_t)n);
+		close(sfd);
+		const char *const args[] = { "/usr/sbin/fw_setenv", "-s", script_path, NULL };
+		if (!wrote || co_run(args, 10000) != 0) {
+			co_log("switch: fw_setenv failed while committing bank%c.", tgt);
+			dprintf(2, "config_onu switch: fw_setenv failed while committing bank%c\n", tgt);
+			rc = 2;
+		} else {
+			co_log("switch: committed PRX126 U-Boot bank%c for next boot.", tgt);
+		}
+		unlink(script_path);
 	}
 	for (int i = 0; i < 2; i++) if (fds[i] >= 0) close(fds[i]);
 	return rc;
 }
 
-static int cmd_switch_image(void)
+static int cmd_switch_image(const char *arg)
 {
+	char req_tgt = 0;
+	if (arg && arg[0]) {
+		if ((arg[0] == 'A' || arg[0] == 'B') && arg[1] == 0)
+			req_tgt = arg[0];
+		else if (str_eq(arg, "bankA"))
+			req_tgt = 'A';
+		else if (str_eq(arg, "bankB"))
+			req_tgt = 'B';
+		else {
+			dprintf(2, "config_onu switch: target must be A or B\n");
+			return 2;
+		}
+	}
 	char cmd[1024];
 	long cn = io_read_file("/proc/cmdline", cmd, sizeof cmd - 1);
 	if (cn > 0) {
 		cmd[cn] = 0;
-		if (strstr(cmd, "rootfsname=rootfsB")) return cmd_switch_prx300('B');
-		if (strstr(cmd, "rootfsname=rootfsA")) return cmd_switch_prx300('A');
+		if (strstr(cmd, "rootfsname=rootfsB")) return cmd_switch_prx300('B', req_tgt);
+		if (strstr(cmd, "rootfsname=rootfsA")) return cmd_switch_prx300('A', req_tgt);
 	}
 	co_log("switch: PRX300 bank not identified in /proc/cmdline; nothing changed.");
 	return 2;
@@ -3376,7 +3430,7 @@ int main(int argc, char **argv, char **envp)
 	else if (str_eq(c, "init")) { cmd_init(); return g_rc; }      /* 1 = the identity was refused */ /*@ #493 */
 	else if (str_eq(c, "reload")) { cmd_reload(); return g_rc; }
 	else if (str_eq(c, "update")) cmd_update_goi();
-	else if (str_eq(c, "switch")) return cmd_switch_image();       /* 1 = flash job, 2 = PRX300 bank error */
+	else if (str_eq(c, "switch")) return cmd_switch_image(argc > 2 ? argv[2] : NULL); /* 1 = flash job, 2 = PRX300 bank error */
 	else if (str_eq(c, "factoryreset")) { cmd_factory_reset(); return g_rc; }   /* 1 = nothing changed */
 	else if (str_eq(c, "mac")) return cmd_mac(argc > 2 ? argv[2] : NULL);   /* the unit's MAC for the shell */
 	else if (str_eq(c, "fw_zones")) return argc == 2 ? co_fw_zones(NULL, false) : (dprintf(2, "usage: config_onu fw_zones\n"), 2);

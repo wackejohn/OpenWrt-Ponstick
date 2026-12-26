@@ -1634,7 +1634,7 @@ static bool prx300_uci_device_mac(const char *path, const char *dev_name,
 	return false;
 }
 
-static void prx300_base_ethaddr(u8 base[6])
+static bool prx300_base_ethaddr(u8 base[6])
 {
 	static const u8 fallback[6] = { 0x00, 0xe0, 0x92, 0x00, 0x01, 0x40 };
 	char buf[256];
@@ -1661,45 +1661,82 @@ static void prx300_base_ethaddr(u8 base[6])
 	}
 	if (!ok)
 		memcpy(base, fallback, 6u);
+	return ok;
 }
 
-static void prx300_mgmt_mac(u8 mac[6])
+static int prx300_eeprom_iphost_mac(u8 mac[6])
+{
+	static const char *const eeprom[] = {
+		"/sys/bus/i2c/devices/0-0050/eeprom",
+		"/sys/bus/i2c/devices/0-004e/eeprom",
+		"/dev/sfp_eeprom0",
+	};
+	u8 sn[12];
+	for (u32 i = 0; i < sizeof eeprom / sizeof eeprom[0]; i++) {
+		int fd = open(eeprom[i], O_RDONLY | O_CLOEXEC);
+		ssize_t n;
+		if (fd < 0)
+			continue;
+		n = pread(fd, sn, sizeof sn, 68);
+		close(fd);
+		if (n == (ssize_t)sizeof sn) {
+			prx300_iphost_mac_from_serial(sn, sizeof sn, mac);
+			return 0;
+		}
+	}
+	return -ENOENT;
+}
+
+void prx300_mgmt_mac(u8 mac[6])
 {
 	char val[64];
 	u8 base_mac[6], lct_mac[6];
+	bool have_base;
 
 	/* 1. Explicit UCI gpon.onu.mgmt_mac (verbatim unicast MAC) */
 	if (prx300_uci_opt_read("/etc/config/gpon", "onu", "mgmt_mac", val, sizeof val) &&
 	    prx300_parse_mac_str(val, mac) && prx300_mac_is_valid_unicast(mac))
 		return;
 
-	/* 2. Explicit UCI network.mgmt.macaddr or device pon_mgmt macaddr */
+	/* 2. Explicit UCI network.mgmt / pon_mgmt / host_dev / host macaddr */
 	if ((prx300_uci_opt_read("/etc/config/network", "mgmt", "macaddr", val, sizeof val) ||
-	     prx300_uci_device_mac("/etc/config/network", PRX300_MGMT_IFNAME, val, sizeof val)) &&
+	     prx300_uci_device_mac("/etc/config/network", PRX300_MGMT_IFNAME, val, sizeof val) ||
+	     prx300_uci_opt_read("/etc/config/network", "host_dev", "macaddr", val, sizeof val) ||
+	     prx300_uci_device_mac("/etc/config/network", "host", val, sizeof val)) &&
 	    prx300_parse_mac_str(val, mac) && prx300_mac_is_valid_unicast(mac))
 		return;
 
 	/* 3. Read factory U-Boot base ethaddr */
-	prx300_base_ethaddr(base_mac);
+	have_base = prx300_base_ethaddr(base_mac);
 
 	/* 4. Lantiq-compatible LCT MAC clone: if LCT/LAN MAC was customized away from ethaddr, follow it */
 	if ((prx300_uci_device_mac("/etc/config/network", "eth0_0_1_lct", val, sizeof val) &&
 	     prx300_parse_mac_str(val, lct_mac) && prx300_mac_is_valid_unicast(lct_mac) &&
-	     memcmp(lct_mac, base_mac, 6u) != 0) ||
+	     (!have_base || memcmp(lct_mac, base_mac, 6u) != 0)) ||
 	    (prx300_uci_device_mac("/etc/config/network", "br-lan", val, sizeof val) &&
 	     prx300_parse_mac_str(val, lct_mac) && prx300_mac_is_valid_unicast(lct_mac) &&
-	     memcmp(lct_mac, base_mac, 6u) != 0) ||
+	     (!have_base || memcmp(lct_mac, base_mac, 6u) != 0)) ||
 	    (prx300_uci_opt_read("/etc/config/network", "lct", "macaddr", val, sizeof val) &&
 	     prx300_parse_mac_str(val, lct_mac) && prx300_mac_is_valid_unicast(lct_mac) &&
-	     memcmp(lct_mac, base_mac, 6u) != 0) ||
+	     (!have_base || memcmp(lct_mac, base_mac, 6u) != 0)) ||
 	    (prx300_uci_opt_read("/etc/config/network", "lan", "macaddr", val, sizeof val) &&
 	     prx300_parse_mac_str(val, lct_mac) && prx300_mac_is_valid_unicast(lct_mac) &&
-	     memcmp(lct_mac, base_mac, 6u) != 0)) {
+	     (!have_base || memcmp(lct_mac, base_mac, 6u) != 0))) {
 		memcpy(mac, lct_mac, 6u);
 		return;
 	}
 
-	/* 5. Default derived MAC: base ethaddr with +1 on octet 5 */
+	/* 5. Default derived MAC from U-Boot ethaddr (+1 on octet 5) */
+	if (have_base) {
+		memcpy(mac, base_mac, 6u);
+		mac[0] &= 0xfcu;
+		mac[5] = (mac[5] >= 0xfeu) ? (u8)(mac[5] - 1u) : (u8)(mac[5] + 1u);
+		return;
+	}
+
+	/* 6. Last resort when ethaddr is unavailable: derive from SFP EEPROM serial, else static fallback */
+	if (prx300_eeprom_iphost_mac(mac) == 0)
+		return;
 	memcpy(mac, base_mac, 6u);
 	mac[0] &= 0xfcu;
 	mac[5] = (mac[5] >= 0xfeu) ? (u8)(mac[5] - 1u) : (u8)(mac[5] + 1u);
@@ -4355,21 +4392,8 @@ void prx300_iphost_mac_from_serial(const u8 *serial, u32 n, u8 mac[6])
 
 int prx300_iphost_mac(u8 mac[6])
 {
-	static const char *const eeprom[] = { "/sys/bus/i2c/devices/0-0050/eeprom", "/dev/sfp_eeprom0" };
-	u8 sn[12];
-	for (u32 i = 0; i < sizeof eeprom / sizeof eeprom[0]; i++) {
-		int fd = open(eeprom[i], O_RDONLY | O_CLOEXEC);
-		ssize_t n;
-		if (fd < 0)
-			continue;
-		n = pread(fd, sn, sizeof sn, 68);
-		close(fd);
-		if (n == (ssize_t)sizeof sn) {
-			prx300_iphost_mac_from_serial(sn, sizeof sn, mac);
-			return 0;
-		}
-	}
-	return -ENOENT;
+	prx300_mgmt_mac(mac);
+	return 0;
 }
 
 void prx300_pm_tick(void)

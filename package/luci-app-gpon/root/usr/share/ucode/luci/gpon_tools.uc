@@ -285,7 +285,9 @@ function prx_ubi_info() {
 		let ksize = null, kname = null, ktime = null, rsize = null, ok = false, reason = null;
 		if (!kv || !rv) {
 			reason = 'missing_volume';
-		} else if (kv.corrupted || rv.corrupted) {
+		} else if (!bv || (bv.data_bytes ?? 0) <= 0) {
+			reason = 'missing_bootcore';
+		} else if (kv.corrupted || rv.corrupted || bv.corrupted) {
 			reason = 'corrupted_volume';
 		} else {
 			const kh = read_at('/dev/' + kv.vol, 0, 64);
@@ -426,12 +428,17 @@ function slot_state() {
 	if (s.current == 'bankA' || s.current == 'bankB') {
 		const env = envmap(run(UBOOT_PRINTENV + ' commit_bank active_bank img_validA img_validB img_versionA img_versionB'));
 		const cb = env.commit_bank ?? env.active_bank ?? null;
+		const cur_b = (s.current == 'bankB') ? 'B' : 'A';
 		const ob = (s.other == 'bankB') ? 'B' : 'A';
+		const cidx = (cur_b == 'B') ? 1 : 0;
 		const oidx = (ob == 'B') ? 1 : 0;
 		const info = prx_ubi_info();
+		const cps = info.slots[cidx];
 		const ps = info.slots[oidx];
+		const cvalid = (cur_b == 'B') ? (env.img_validB == 'true') : (env.img_validA == 'true');
 		const ovalid = (ob == 'B') ? (env.img_validB == 'true') : (env.img_validA == 'true');
 		const over = (ob == 'B') ? (env.img_versionB ?? null) : (env.img_versionA ?? null);
+		const cur_ok = !!(cvalid && cps && cps.ok);
 		const ok = !!(ovalid && ps && ps.ok);
 		return {
 			flash: s.flash,
@@ -441,6 +448,8 @@ function slot_state() {
 			committed: cb ? 'bank' + cb : null,
 			image0_is_valid: env.img_validA ?? null,
 			image1_is_valid: env.img_validB ?? null,
+			cur_ok: cur_ok,
+			cur_reason: !cvalid ? 'not marked valid' : (cps && !cps.ok ? (cps.reason || 'not bootable') : null),
 			other_ok: ok,
 			other_name: over || (ps ? ps.name : null),
 			other_kind: (ps && ps.ok) ? 'ours' : (ps && ps.present ? 'bad' : 'absent'),

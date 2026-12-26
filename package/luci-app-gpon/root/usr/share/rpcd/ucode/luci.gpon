@@ -3244,7 +3244,7 @@ const methods = {
 	slot: { call: function() { return slot_state(); } },
 
 	slot_switch: {
-		args: { confirm: 'confirm' },
+		args: { confirm: 'confirm', target: 'target' },
 		call: function(req) {
 			// a permanent commit carries its confirm word like every other erase / commit method
 			if ((req.args ?? {}).confirm !== 'switch')
@@ -3253,16 +3253,27 @@ const methods = {
 			if (s.other == 'bankA' || s.other == 'bankB') {
 				if (!s.flash)
 					return { ok: false, error: 'running from RAM, not from a flash partition' };
-				if (!s.other_ok)
-					return { ok: false, error: sprintf('%s is not a bootable image (%s)', s.other ?? 'the other partition', s.other_reason ?? s.other_kind) };
-				const sw = exec_argv(BIN_CONFIG_ONU, [ 'switch' ], { secs: 15 });
+				const raw_tgt = (req.args ?? {}).target;
+				let tb = (s.other == 'bankB') ? 'B' : 'A';
+				if (type(raw_tgt) == 'string' && raw_tgt != '') {
+					const m = match(raw_tgt, /^(?:bank)?([AB])$/);
+					if (!m)
+						return { ok: false, error: 'invalid target bank' };
+					tb = m[1];
+				}
+				const tname = 'bank' + tb;
+				if (tname == s.other && !s.other_ok)
+					return { ok: false, error: sprintf('%s is not a bootable image (%s)', tname, s.other_reason ?? s.other_kind) };
+				if (tname == s.current && !s.cur_ok)
+					return { ok: false, error: sprintf('%s is not a bootable image (%s)', tname, s.cur_reason ?? 'not bootable') };
+				const sw = exec_argv(BIN_CONFIG_ONU, [ 'switch', tb ], { secs: 15 });
 				if (sw.rc == 1)
-					return { ok: false, error: 'a flash job (a copy, a slot size change or a flash test) is running; try again when it has finished' };
+					return { ok: false, error: 'a flash job is running; retry after it completes' };
 				if (sw.rc != 0)
 					return { ok: false, error: trim(sw.err || sw.out || sprintf('config_onu switch failed (rc %d)', sw.rc)) };
 				const v = trim(exec_argv('/usr/sbin/fw_printenv', [ '-n', 'commit_bank' ], { secs: 5 }).out ?? '');
 				const committed = length(v) ? ('bank' + v) : null;
-				return (committed == s.other) ? { ok: true, committed: committed } : { ok: false, error: sprintf('commit_bank is still %s', committed ?? '?') };
+				return (committed == tname) ? { ok: true, committed: committed } : { ok: false, error: sprintf('commit_bank is still %s', committed ?? '?') };
 			}
 			// flash_map judges the other slot (marked valid, a firmware that can start, no flash job, nothing waiting for a restart),
 			// writes the boot setting and reads it back

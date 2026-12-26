@@ -23100,3 +23100,1048 @@ msgstr ""
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
 msgid "Expected CLASS.INSTANCE.ATTR=VALUE with a supported card field and a value that fits it."
 msgstr ""
+
+msgid "Link & Services"
+msgstr ""
+
+msgid "IPTV Proxy (msd_lite)"
+msgstr ""
+
+msgid "Diagnostics & Logs"
+msgstr ""
+
+msgid "Flash & Partitions"
+msgstr ""
+
+msgid "PON Status"
+msgstr ""
+
+msgid "Pending OLT service provisioning."
+msgstr ""
+
+msgid "Waiting for OLT provisioning."
+msgstr ""
+
+msgid "Not active."
+msgstr ""
+
+msgid "Active: matched by an OLT service."
+msgstr ""
+
+msgid "Active, but no OLT service matches this VLAN."
+msgstr ""
+
+msgid "Active."
+msgstr ""
+
+msgid "Ignored: \"%s\"."
+msgstr ""
+
+msgid "Configure PON authentication, ONT identity, VLAN mapping, and hardware options. Save & Apply takes effect per-field without rebooting."
+msgstr ""
+
+msgid "Configure PON authentication and ONT identity. Save & Apply does not reboot the device."
+msgstr ""
+
+msgid "ONT identity and OMCI attributes reported to the OLT."
+msgstr ""
+
+msgid "ONT Identity"
+msgstr ""
+
+msgid "VLAN & Services"
+msgstr ""
+
+msgid "Local VLAN translation, multicast, and management interfaces (not reported to the OLT)."
+msgstr ""
+
+msgid "Compatibility overrides are in Link & Services."
+msgstr ""
+
+msgid "Watchdog & Recovery"
+msgstr ""
+
+msgid "Local Overrides"
+msgstr ""
+
+msgid "Settings differing from defaults. Switch to Expert mode to view all tabs."
+msgstr ""
+
+msgid "Select PON standard (active: %s). Reloads PON firmware and omcid."
+msgstr ""
+
+msgid ""
+"Selects the optical PON standard and firmware loaded into the PRX300 PON IP.\n"
+"Save & Apply reloads omcid and resets the PON interface."
+msgstr ""
+
+msgid "Custom MAC for pon0 (xx:xx:xx:xx:xx:xx). Leave empty to use U-Boot ethaddr."
+msgstr ""
+
+msgid ""
+"Overrides the MAC address of the PON master interface (pon0) for MAC-authenticated OLTs.\n"
+"Applied live on Save & Apply."
+msgstr ""
+
+msgid "ONT Serial Number (SN)"
+msgstr ""
+
+msgid "4-char vendor ID + 8 hex digits (or 16 hex digits), e.g. HWTC1234ABCD."
+msgstr ""
+
+msgid "Authentication Mode"
+msgstr ""
+
+msgid "Select LOID or PLOAM Password (mutually exclusive). SN is always sent independently."
+msgstr ""
+
+msgid "LOID + LOID Password"
+msgstr ""
+
+msgid "PLOAM Password / Registration ID"
+msgstr ""
+
+msgid "LOID and PLOAM Password are mutually exclusive; switching clears the other credential on Save & Apply. SN is always sent."
+msgstr ""
+
+msgid "LOID"
+msgstr ""
+
+msgid "Logical ONU Identifier for OMCI authentication."
+msgstr ""
+
+msgid "Optional check code paired with LOID."
+msgstr ""
+
+msgid "Encoding format for the PLOAM password below."
+msgstr ""
+
+msgid "ASCII (up to 36 bytes)"
+msgstr ""
+
+msgid "Hexadecimal (up to 72 hex digits)"
+msgstr ""
+
+msgid "Up to 10 bytes (GPON) or 36 bytes (XG/XGS-PON). Leave empty to send zeros."
+msgstr ""
+
+msgid "Empty sends 0x00 padding. Some OLTs expect ASCII \"0\" (0x30) or spaces (0x20) instead when no password is set."
+msgstr ""
+
+msgid "OMCI Pre-Shared Key (ME 332)"
+msgstr ""
+
+msgid "Optional 16-byte PSK (auto, ASCII, or 32 hex digits). Leave empty to disable."
+msgstr ""
+
+msgid "Auto (derive from LOID / Password / SN)"
+msgstr ""
+
+msgid "Enables ITU-T G.988 ME 332 Enhanced Security Control when set to auto or a custom 16-byte PSK."
+msgstr ""
+
+msgid "Laser Transmitter (TX)"
+msgstr ""
+
+msgid "Toggle optical transmitter output (GPIO 24 TX_DISABLE) immediately."
+msgstr ""
+
+msgid "the value of the device the module answers as"
+msgstr ""
+
+msgid "the saved value"
+msgstr ""
+
+msgid "this module's default"
+msgstr ""
+
+msgid "this module's default: the saved settings are not loaded yet"
+msgstr ""
+
+msgid "What the OLT receives now is unknown: the GPON service did not answer."
+msgstr ""
+
+msgid "The OLT receives now: %s"
+msgstr ""
+
+msgid "This is not the saved value yet: Save & Apply sends it (and makes the ONU register with the OLT again). If it stays different, the system log (config_onu) says why."
+msgstr ""
+
+msgid "Emulated ONT Model"
+msgstr ""
+
+msgid "Automatic selects a matching preset from Vendor ID and Equipment ID."
+msgstr ""
+
+msgid "IP Host MAC (ME 134)"
+msgstr ""
+
+msgid "Hidden from OLT"
+msgstr ""
+
+msgid "Unavailable"
+msgstr ""
+
+msgid "Configure via Management / IP Host MAC (VLAN & Services)"
+msgstr ""
+
+msgid "Follows Management MAC, cloned LCT MAC, or factory ethaddr + 1"
+msgstr ""
+
+msgid "Edit in Network › Interfaces › Devices"
+msgstr ""
+
+msgid ""
+"MAC address reported to the OLT in OMCI ME 134/347.\n"
+"Priority: Management / IP Host MAC (gpon.onu.mgmt_mac) → cloned LCT/LAN MAC → factory U-Boot ethaddr + 1."
+msgstr ""
+
+msgid "OMCI MIB Template"
+msgstr ""
+
+msgid "Active template: %s."
+msgstr ""
+
+msgid "Template loaded by omcid from /etc/mibs/."
+msgstr ""
+
+msgid "Automatic (match UNI Mode)"
+msgstr ""
+
+msgid ""
+"Selects the OMCI MIB template in /etc/mibs/. Leave on Automatic to match the UNI mode.\n"
+"Save & Apply reloads omcid."
+msgstr ""
+
+msgid "Bridge ONT (PPTP)"
+msgstr ""
+
+msgid "Router ONT (VEIP)"
+msgstr ""
+
+msgid "UNI Mode"
+msgstr ""
+
+msgid "Model default:"
+msgstr ""
+
+msgid "VLAN Discovery"
+msgstr ""
+
+msgid "Inspect OMCI VLAN rules and run a 2-second PPPoE/DHCP probe to identify service VLANs."
+msgstr ""
+
+msgid "Auto-Discover on First O5"
+msgstr ""
+
+msgid "Run VLAN discovery once upon first O5 registration if no Internet VLAN is configured."
+msgstr ""
+
+msgid "Default VLAN (PVID)"
+msgstr ""
+
+msgid "Tag untagged ingress frames from the router with this VID (0-4094, or \"u\")."
+msgstr ""
+
+msgid "Map router VIDs to OLT VIDs as router:olt pairs, e.g. 2:41,3:43,4:u,5:44@5."
+msgstr ""
+
+msgid "Also configurable per service in Link & Services."
+msgstr ""
+
+msgid "Open Link & Services"
+msgstr ""
+
+msgid "Comma-separated router:olt pairs (max 16). VID 0-4094, \"u\" = untagged, \"@0-7\" = 802.1p PCP, \"@8\" = preserve router PCP."
+msgstr ""
+
+msgid "Applied live on Save & Apply."
+msgstr ""
+
+msgid "Multicast VLAN Mapping (IPTV)"
+msgstr ""
+
+msgid "Translate downstream multicast VID to router IPTV VID, e.g. 43@5:40 or 43."
+msgstr ""
+
+msgid ""
+"Format: router[@0-7] or router[@0-7]:olt_mcast (VID 1-4094, optional 802.1p PCP 0-7).\n"
+"Only downstream multicast traffic is translated; unicast and IGMP are unaffected. Leave empty to follow OLT."
+msgstr ""
+
+msgid "Multicast VLAN Status"
+msgstr ""
+
+msgid "Pending OLT multicast provisioning."
+msgstr ""
+
+msgid "IGMP Version"
+msgstr ""
+
+msgid "Override IGMP protocol version for IPTV multicast. Default follows OLT."
+msgstr ""
+
+msgid "Enforces the IGMP version for multicast joins (ME 309 / multicast bridge)."
+msgstr ""
+
+msgid "Disable Multicast MAC Learning"
+msgstr ""
+
+msgid "Prevent GSWIP from learning multicast source MACs on IPTV streams (active: %s)."
+msgstr ""
+
+msgid ""
+"Controls pon_eth.mcast_no_learn. Enable if downstream IPTV multicast shares your gateway source MAC and causes unicast MAC flapping.\n"
+"Applied live without dropping O5."
+msgstr ""
+
+msgid "N:1 Shared VLAN Mode"
+msgstr ""
+
+msgid "Enable hardware N:1 shared-VLAN MAC learning when multiple router VLANs map to one OLT VLAN."
+msgstr ""
+
+msgid "Automatic (when N:1 tvlan is configured)"
+msgstr ""
+
+msgid "Force On (N:1)"
+msgstr ""
+
+msgid "Off (1:1 VLAN)"
+msgstr ""
+
+msgid "Operator Management VLAN"
+msgstr ""
+
+msgid "Run local DHCP on pon_mgmt for operator TR-069 / ACS management (1-4094)."
+msgstr ""
+
+msgid "Creates a local DHCP interface (mgmt) on this VLAN for operator management / TR-069. Must differ from Internet PVID. Leave empty to disable."
+msgstr ""
+
+msgid "Management / IP Host MAC"
+msgstr ""
+
+msgid "Custom MAC for pon_mgmt and OMCI IP Host ME 134 (xx:xx:xx:xx:xx:xx). Leave empty to follow cloned LCT MAC or factory ethaddr + 1."
+msgstr ""
+
+msgid ""
+"Overrides the MAC used by pon_mgmt and OMCI IP Host ME 134/347 without changing U-Boot ethaddr.\n"
+"Applied live on Save & Apply without interrupting Internet VLANs."
+msgstr ""
+
+msgid "Management VLAN Status"
+msgstr ""
+
+msgid "IPv4 address: %s"
+msgstr ""
+
+msgid "No IPv4 lease obtained. Verify link state and management VLAN ID."
+msgstr ""
+
+msgid "Active MAC: %s"
+msgstr ""
+
+msgid "In-Band Management VLAN (LCT)"
+msgstr ""
+
+msgid "Dedicated VLAN ID (1-4094) on eth0_0_1_lct for isolated Web/SSH management. Leave empty for untagged LAN only."
+msgstr ""
+
+msgid ""
+"Creates management subinterface lct.<vid> on eth0_0_1_lct. Do not reuse a PON service VLAN ID.\n"
+"Applied live on Save & Apply."
+msgstr ""
+
+msgid "OLT Software Download"
+msgstr ""
+
+msgid "Policy for OLT-pushed OMCI firmware updates (never installed to flash)."
+msgstr ""
+
+msgid "Simulate (accept in RAM, never flash)"
+msgstr ""
+
+msgid "Reject"
+msgstr ""
+
+msgid "Firmware Capture Sink"
+msgstr ""
+
+msgid "Stream OLT-pushed images to tcp://, tftp://, or ftp://. Leave empty to disable."
+msgstr ""
+
+msgid "Flash Write Protection"
+msgstr ""
+
+msgid "Block unauthorized firmware or bootloader writes from OLT OMCI."
+msgstr ""
+
+msgid "Upstream Bandwidth Sweep"
+msgstr ""
+
+msgid "Sample aggregate shared PON downstream utilization."
+msgstr ""
+
+msgid "Cache Burst Timing Offset"
+msgstr ""
+
+msgid "Persist learned upstream burst timing across re-registrations. Applies on next start."
+msgstr ""
+
+msgid "OMCI Power Saving"
+msgstr ""
+
+msgid "Ignore OLT TX Power Control"
+msgstr ""
+
+msgid "Keep LAN Up on RX LOS"
+msgstr ""
+
+msgid "Mask RX_LOS so host SFP+ link stays up without fibre. Applied live."
+msgstr ""
+
+msgid ""
+"Enabled (default): masks A2h byte 110 bit 1 (RX_LOS) toward the host.\n"
+"Disabled: RX_LOS reflects real optical receiver state.\n"
+"Applied live on Save & Apply."
+msgstr ""
+
+msgid ""
+"Enabled (default): suppresses RX_LOS toward the host so LAN management stays reachable without fibre.\n"
+"Disabled: RX_LOS follows real fibre state.\n"
+"Applied live on Save & Apply."
+msgstr ""
+
+msgid "TTL UART Console"
+msgstr ""
+
+msgid "Warning: UART TX shares SFP pin 2 and may assert TX_FAULT on some hosts. Syncs with U-Boot env."
+msgstr ""
+
+msgid "Warning: console pins may assert TX_FAULT on some hosts. Reboot to apply."
+msgstr ""
+
+msgid "3.3 V TTL serial console on SFP+ edge pins (GPIO 30 TX / TX_FAULT mux, GPIO 28 RX). Syncs uart_select and console_en in U-Boot on Save & Apply."
+msgstr ""
+
+msgid "3.3 V TTL serial console on SFP edge pins (stored in U-Boot asc0; applies on next boot)."
+msgstr ""
+
+msgid "CPU High-Performance Mode (800 MHz)"
+msgstr ""
+
+msgid "Run PRX126 CPU at 800 MHz (default 400 MHz; QSPI remains 200 MHz). Reboot to apply."
+msgstr ""
+
+msgid "Sets U-Boot cpu_boost=1 to clock CPU at 800 MHz. Increases thermal output slightly under load. Applies after reboot."
+msgstr ""
+
+msgid "LAN-to-CPU Policer"
+msgstr ""
+
+msgid "Rate-limit control traffic from LAN to module CPU. Applied live."
+msgstr ""
+
+msgid "Applies a packet-engine policer to LAN management traffic (Web/SSH). Internet forwarding is unaffected. Applied live."
+msgstr ""
+
+msgid "Policer Committed Rate (CIR)"
+msgstr ""
+
+msgid "Packet-engine units. Empty = 8000000."
+msgstr ""
+
+msgid "Sustained rate in packet-engine meter units (3–312500000; default 8000000)."
+msgstr ""
+
+msgid "Policer Burst Size (CBS)"
+msgstr ""
+
+msgid "Packet-engine units. Empty = 240000."
+msgstr ""
+
+msgid "Committed burst size in meter units (1–1048575; default 240000)."
+msgstr ""
+
+msgid "PON-to-CPU Shaper"
+msgstr ""
+
+msgid "Rate-limit operator management traffic to module CPU. Applied live."
+msgstr ""
+
+msgid "Limits PON-side management traffic (e.g. TR-069) to the CPU. User data traffic is unaffected. Applied live."
+msgstr ""
+
+msgid "Shaper Rate (kbit/s)"
+msgstr ""
+
+msgid "Empty = 512 kbit/s."
+msgstr ""
+
+msgid "Sustained rate in kbit/s (20–2500000)."
+msgstr ""
+
+msgid "Shaper Burst (bytes)"
+msgstr ""
+
+msgid "Empty = 2048 bytes."
+msgstr ""
+
+msgid "Maximum burst size in bytes (1–16777215)."
+msgstr ""
+
+msgid "Suppress link reset on \"PLOAM Rx - message lost\" events."
+msgstr ""
+
+msgid "Enable only when debugging weak-signal or spurious PLOAM RX loss disconnects."
+msgstr ""
+
+msgid "Discovery TX Power Stepping"
+msgstr ""
+
+msgid "Cycle TX launch power (0 / -3 / -6 dB) during O2/O3 discovery until ONU-ID is assigned. Applied live."
+msgstr ""
+
+msgid "Steps launch power every 10 SN responses while unassigned. Leave off on OLTs that register normally. Applied live."
+msgstr ""
+
+msgid "Allow U-Boot Env Writes via EEPROM"
+msgstr ""
+
+msgid "Permit host EEPROM commands to modify U-Boot variables. Applied live."
+msgstr ""
+
+msgid "Permit host EEPROM commands to modify U-Boot variables. Reboot to apply."
+msgstr ""
+
+msgid "Controls whether host I2C commands (A2h 230/245) may update U-Boot variables (preboot, asc0). Off by default."
+msgstr ""
+
+msgid "Neighbor Discovery (LLDP / MNDP)"
+msgstr ""
+
+msgid "This module's sfp_i2c does not apply these fields."
+msgstr ""
+
+msgctxt "SFP part revision"
+msgid "Revision"
+msgstr ""
+
+msgid "Nominal bit rate advertised to the host router (A0h byte 12)."
+msgstr ""
+
+msgid "Active: %s"
+msgstr ""
+
+msgid "Factory: %s"
+msgstr ""
+
+msgid "Nominal Bit Rate (BR, Nominal)"
+msgstr ""
+
+msgid "Automatic (match link speed)"
+msgstr ""
+
+msgid "Factory default"
+msgstr ""
+
+msgid "Advertised SFP bit rate in units of 100 Mbit/s (A0h byte 12). Empty uses the factory value (10.0 Gbit/s)."
+msgstr ""
+
+msgid "Advertised SFP bit rate in units of 100 Mbit/s (A0h byte 12). Empty defaults to 2.5 Gbit/s (or 1 Gbit/s per sgmii_mode)."
+msgstr ""
+
+msgid "Block host I2C writes to the SFP EEPROM."
+msgstr ""
+
+msgid "Blocked host writes: %d"
+msgstr ""
+
+msgid "EEPROM Write Protection"
+msgstr ""
+
+msgid "Applied live on Save & Apply; re-seat module or cycle host SFP port to refresh."
+msgstr ""
+
+msgid "A0h EEPROM Source"
+msgstr ""
+
+msgid "Source of SFF-8472 page A0h presented to the host."
+msgstr ""
+
+msgid "Automatic"
+msgstr ""
+
+msgid "Physical EEPROM chip"
+msgstr ""
+
+msgid "Firmware emulated"
+msgstr ""
+
+msgid "Automatic detects a physical A0h chip and falls back to emulated EEPROM."
+msgstr ""
+
+msgid "Applied live without interrupting service."
+msgstr ""
+
+msgid "OMCI Log to Console"
+msgstr ""
+
+msgid "Redirect omcid logs to the serial console."
+msgstr ""
+
+msgid "Redirects omcid log output to the serial console instead of /tmp/log/omcid_debug."
+msgstr ""
+
+msgid "Redirects omcid log output to the serial console (requires serial console enabled)."
+msgstr ""
+
+msgid "OMCI Log Level"
+msgstr ""
+
+msgid "0 = verbose … 4 = off."
+msgstr ""
+
+msgid "0 — Verbose (all)"
+msgstr ""
+
+msgid "1 — Debug"
+msgstr ""
+
+msgid "2 — Warnings & errors"
+msgstr ""
+
+msgid "3 — Errors only (default)"
+msgstr ""
+
+msgid "4 — Off"
+msgstr ""
+
+msgid "omcid log verbosity (0 = all, 3 = errors only, 4 = off). Use 0–1 only while debugging to avoid filling RAM."
+msgstr ""
+
+msgid "Re-register OMCI"
+msgstr ""
+
+msgid "Re-register with the OLT using saved settings (brief service interruption)."
+msgstr ""
+
+msgid "omcid is not running; saved settings apply on next start."
+msgstr ""
+
+msgid "Registration Delay"
+msgstr ""
+
+msgid "Seconds to hold PON link down at boot while Web/SSH are reachable (0 or ≥5)."
+msgstr ""
+
+msgid "Disable PON Link"
+msgstr ""
+
+msgid "Log config_onu and monitor commands to syslog."
+msgstr ""
+
+msgid "Consecutive failed checks before rebooting (5–10 recommended)."
+msgstr ""
+
+msgid "Max Reboot Attempts"
+msgstr ""
+
+msgid "Maximum consecutive watchdog reboots (5–10 recommended)."
+msgstr ""
+
+msgid "Max LAN Restart Attempts"
+msgstr ""
+
+msgid "Maximum consecutive LAN port resets (5–10 recommended)."
+msgstr ""
+
+msgid "Checks Before LAN Restart"
+msgstr ""
+
+msgid "Consecutive failed pings before restarting LAN port (5–10 recommended)."
+msgstr ""
+
+msgid "Watchdog Target IP 1"
+msgstr ""
+
+msgid "Reachable LAN host IP to monitor (e.g. gateway router)."
+msgstr ""
+
+msgid "Watchdog Target IP 2"
+msgstr ""
+
+msgid "Secondary LAN host IP to monitor."
+msgstr ""
+
+msgid "Disable LOS Watchdog"
+msgstr ""
+
+msgid "Disable optical signal-loss monitoring and fibre-toggle factory reset."
+msgstr ""
+
+msgid "Fibre-Toggle Factory Reset"
+msgstr ""
+
+msgid "Reset to defaults (%s / %s, blank root password) after 5 optical LOS events within the window."
+msgstr ""
+
+msgid "Reset to factory defaults (blank root password) after 5 optical LOS events within the window."
+msgstr ""
+
+msgid "Time window in seconds (10–86400; default 600)."
+msgstr ""
+
+msgid "Persist diagnostic log in /root/ before watchdog reboots."
+msgstr ""
+
+msgid "Trigger Immediate Reboot"
+msgstr ""
+
+msgid "One-shot reboot after the configured delay on Save & Apply."
+msgstr ""
+
+msgid "Reboots once after the delay below (auto-clears on next boot). Requires a non-zero delay."
+msgstr ""
+
+msgid "Delay in seconds (60–300 recommended)."
+msgstr ""
+
+msgid "Seconds to wait before executing the one-shot reboot."
+msgstr ""
+
+msgid "serial number"
+msgstr ""
+
+msgid "The 16 MiB flash: boot loader, boot settings and firmware images."
+msgstr ""
+
+msgid "Select a partition to inspect or back up."
+msgstr ""
+
+msgid "U-Boot Bootloader"
+msgstr ""
+
+msgid "U-Boot Environment (Redundant)"
+msgstr ""
+
+msgid "Redundant U-Boot environment across ubootconfigA and ubootconfigB. Factory optical calibration is stored separately on mtd4."
+msgstr ""
+
+msgid "U-Boot Environment"
+msgstr ""
+
+msgid "Boot environment containing optical calibration and identity. Back up before making changes."
+msgstr ""
+
+msgid "Edit U-Boot Environment…"
+msgstr ""
+
+msgid "Factory Calibration (mtd4)"
+msgstr ""
+
+msgid "Read-only factory optical calibration partition. Keep a backup copy."
+msgstr ""
+
+msgid "Configuration Overlay (UBIFS)"
+msgstr ""
+
+msgid "Writable UBIFS overlay storing UCI configuration and installed packages across reboots."
+msgstr ""
+
+msgid "Backup / Restore Configuration…"
+msgstr ""
+
+msgid "Active"
+msgstr ""
+
+msgid "Next Boot"
+msgstr ""
+
+msgid "Retired"
+msgstr ""
+
+msgid "Invalid"
+msgstr ""
+
+msgid "Boot Slot %s"
+msgstr ""
+
+msgid "Set as Next Boot"
+msgstr ""
+
+msgid "Use System › Backup / Flash Firmware (sysupgrade) to flash firmware updates."
+msgstr ""
+
+msgid "Switch Boot Slot to %s?"
+msgstr ""
+
+msgid "Set U-Boot default boot slot to %s. The active slot remains untouched; takes effect after reboot."
+msgstr ""
+
+msgid "Boot slot switch failed: %s"
+msgstr ""
+
+msgid "Reboot Now?"
+msgstr ""
+
+msgid "%s is set as the next boot slot. Reboot to activate."
+msgstr ""
+
+msgid "Failed to read flash layout: %s"
+msgstr ""
+
+msgid "128 MiB SPI-NAND flash layout: U-Boot, redundant environment, factory calibration, dual-bank firmware (Bank A / B), and UBIFS overlay."
+msgstr ""
+
+msgid "Flash partition layout: bootloader, environment, and firmware slots. Select a partition to inspect or back up."
+msgstr ""
+
+msgid "Archive of critical SPI-NAND partitions (env A/B, calibration, U-Boot, GPHY firmware) with SHA-256 manifest. Download Bank A/B separately below."
+msgstr ""
+
+msgid "Full flash image including bootloader environment, factory calibration, and firmware slots."
+msgstr ""
+
+msgid "Download Full Backup"
+msgstr ""
+
+msgid "Loading…"
+msgstr ""
+
+msgid "Save & Apply"
+msgstr ""
+
+msgid "Save"
+msgstr ""
+
+msgid "The coloured zones are the ITU-T class B+ window (−28 … −8 dBm)."
+msgstr ""
+
+msgid "Coloured zones: the ITU-T class B+ window."
+msgstr ""
+
+msgid "The ITU-T class B+ window: the receiver works from −28 to −8 dBm."
+msgstr ""
+
+msgid "O5 Registered"
+msgstr ""
+
+msgid "O7 Rejected"
+msgstr ""
+
+msgid "Ranging…"
+msgstr ""
+
+msgid "Waiting for OLT"
+msgstr ""
+
+msgctxt "sent to the OLT"
+msgid "SN"
+msgstr ""
+
+msgctxt "sent to the OLT"
+msgid "PLOAM PW"
+msgstr ""
+
+msgctxt "sent to the OLT"
+msgid "LOID"
+msgstr ""
+
+msgid "Generic ONT"
+msgstr ""
+
+msgid "Pending O5"
+msgstr ""
+
+msgid "No services"
+msgstr ""
+
+msgid "No active path"
+msgstr ""
+
+msgid "Partial"
+msgstr ""
+
+msgid "Unverified"
+msgstr ""
+
+msgid "omcid is not running; no OMCI responses are sent to the OLT."
+msgstr ""
+
+msgid "OLT deactivated this ONU (O7 Emergency Stop)."
+msgstr ""
+
+msgid "Not yet registered (O5). Check credentials in Authentication."
+msgstr ""
+
+msgid "Vendor ID / Equipment ID differs from the selected ONT preset."
+msgstr ""
+
+msgid "No OMCI services provisioned yet. Check ONT Identity and MIB template."
+msgstr ""
+
+msgid "No provisioned services reach the host router."
+msgstr ""
+
+msgid "Signal Degrade (SD)"
+msgstr ""
+
+msgid "Signal Fail (SF)"
+msgstr ""
+
+msgid "Inter-burst Optical Emission"
+msgstr ""
+
+msgid "Laser Temperature Warning"
+msgstr ""
+
+msgid "Laser Temperature Alarm"
+msgstr ""
+
+msgid "Bias Current Overload"
+msgstr ""
+
+msgid "TX Bias High"
+msgstr ""
+
+msgid "TX Bias Low"
+msgstr ""
+
+msgid "Optical RX High"
+msgstr ""
+
+msgid "Optical RX Low"
+msgstr ""
+
+msgid "Loss of Signal (LOS)"
+msgstr ""
+
+msgid "TX Fault"
+msgstr ""
+
+msgid "TX_DISABLE Asserted"
+msgstr ""
+
+msgid "Optical RX Power"
+msgstr ""
+
+msgid "Transceiver Temperature"
+msgstr ""
+
+msgid "CPU0 Temperature"
+msgstr ""
+
+msgid "SoC thermal zone 0 (PRX300 CPU0)."
+msgstr ""
+
+msgid "CPU1 Temperature"
+msgstr ""
+
+msgid "Real-time SoC, PON datapath, optical DDM, QoS, and hardware telemetry."
+msgstr ""
+
+msgid "Click a subsystem block to jump to its telemetry."
+msgstr ""
+
+msgid "Optical"
+msgstr ""
+
+msgid "PLOAM"
+msgstr ""
+
+msgid "OMCI"
+msgstr ""
+
+msgid "Services"
+msgstr ""
+
+msgid "LOS (no signal)"
+msgstr ""
+
+msgid "Signal OK"
+msgstr ""
+
+msgid "Rejected"
+msgstr ""
+
+msgid "Flapping"
+msgstr ""
+
+msgid "Resetting"
+msgstr ""
+
+msgid "No OLT response"
+msgstr ""
+
+msgid "No OMCI"
+msgstr ""
+
+msgid "Stalled"
+msgstr ""
+
+msgid "Provisioning…"
+msgstr ""
+
+msgid "LOID password"
+msgstr ""
+
+msgid "End-to-end PON link diagnostics, OMCI service mapping, and remediation controls."
+msgstr ""
+
+msgid "Capturing initial snapshot."
+msgstr ""
+
+msgid "Waiting for PON driver"
+msgstr ""
+
+msgid "Waiting for PON driver status (O1/O5). Baseline capture starts upon first O1 reading."
+msgstr ""
+
+msgid "Capturing dark baseline"
+msgstr ""
+
+msgid "%s / 5 min dark baseline recorded. Keep fibre disconnected until complete."
+msgstr ""
+
+msgid "Baseline discarded"
+msgstr ""
+
+msgid "Dark baseline was purged. Restart logger with fibre disconnected to recapture."
+msgstr ""
+
+msgid "Baseline complete — connect fibre"
+msgstr ""
+
+msgid "Connect fibre now. Capture finishes 20 min after first light if O5 is reached, or 5 min otherwise."
+msgstr ""
+
+msgid "Optical signal detected (pending O5)"
+msgstr ""
+
+msgid "First light detected %s ago. Finishes in %s if O5 is not reached (20 min total if O5 is reached)."
+msgstr ""
+
+msgid "Optical signal detected, but O5 not reached within 5 min. Report is ready for download."
+msgstr ""
+
+msgid "Registered (O5) — collecting"
+msgstr ""
+
+msgid "Registered (O5). Capture completes in %s."
+msgstr ""
+
+msgid "Capture complete (20 min post-O5). Download the diagnostic report."
+msgstr ""
+
+msgid "Capture PON, OMCI, and optical telemetry snapshots for troubleshooting."
+msgstr ""
+
+msgid "Inspect and edit U-Boot environment variables. Changes take effect on next reboot."
+msgstr ""
+
+msgid "1 service does not reach the host router."
+msgid_plural "%d services do not reach the host router."
+msgstr[0] ""
+msgstr[1] ""

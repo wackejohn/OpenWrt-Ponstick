@@ -12,7 +12,7 @@
 		}
 	},
 	"admin/gpon/connection": {
-		"title": "Connection",
+		"title": "Link & Services",
 		"order": 70,
 		"action": {
 			"type": "view",
@@ -65,7 +65,7 @@
 		}
 	},
 	"admin/gpon/msd_lite": {
-		"title": "IPTV (msd_lite)",
+		"title": "IPTV Proxy (msd_lite)",
 		"order": 45,
 		"action": {
 			"type": "view",
@@ -73,7 +73,7 @@
 		}
 	},
 	"admin/gpon/logger": {
-		"title": "PON Logger",
+		"title": "Diagnostics & Logs",
 		"order": 80,
 		"action": {
 			"type": "view",
@@ -81,7 +81,7 @@
 		}
 	},
 	"admin/gpon/flash": {
-		"title": "Flash",
+		"title": "Flash & Partitions",
 		"order": 60,
 		"action": {
 			"type": "view",
@@ -96,7 +96,7 @@
 		}
 	},
 	"admin/status/hood": {
-		"title": "Under the hood",
+		"title": "PON Status",
 		"order": 2,
 		"action": {
 			"type": "view",

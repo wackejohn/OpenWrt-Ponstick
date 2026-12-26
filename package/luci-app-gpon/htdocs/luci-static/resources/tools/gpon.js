@@ -3169,6 +3169,7 @@ function pickButton(o) {
  *   table, translated at run time where a catalogue holds them. */
 const callIdentityNotice = rpc.declare({ object: 'luci.gpon', method: 'identity_notice' });
 const callIpHost = rpc.declare({ object: 'luci.gpon', method: 'iphost' });
+const callSlotSwitch = rpc.declare({ object: 'luci.gpon', method: 'slot_switch', params: [ 'confirm', 'target' ], nobatch: true });
 const callIdentityNoticeDismiss = rpc.declare({ object: 'luci.gpon', method: 'identity_notice_dismiss', nobatch: true });
 
 function injectCellStyle() {
@@ -3464,7 +3465,7 @@ const CellWidget = ui.AbstractElement.extend({
 					: cellValue(inForce, o.expert, this.choices).concat([ chip('info', null, cellWhose(c)) ])),
 				cellSourceAdds(c) ? E('div', {}, [ cellSourceNode(c.model) ]) : '',
 				cellRuns(c) || '',
-				o.link ? E('div', { 'class': 'gpon-cell-src' }, [ E('a', { 'href': o.link.href }, [ o.link.text ]) ]) : '' ]);
+				o.link ? E('div', { 'class': 'gpon-cell-src' }, [ E('a', Object.assign({ 'href': o.link.href }, o.link.onClick ? { 'click': o.link.onClick } : {}), [ o.link.text ]) ]) : '' ]);
 			L.dom.bindClassInstance(this.node, this);
 			return this.node;
 		}
@@ -3803,11 +3804,11 @@ function lineStages(d) {
 	const pe = d.running ? (d.persona || null) : null;
 	const b = d.brief || null;
 	const st1 = (p === 5) ? 'ok' : (p === 7) ? 'err' : (p === null) ? 'unknown' : 'wait';
-	const cap1 = (p === 5) ? _('accepted') : (p === 7) ? _('refused') : (p === 3 || p === 4) ? _('registering…')
-		: (p === null) ? _('not checked') : _('no answer yet');
+	const cap1 = (p === 5) ? _('O5 Registered') : (p === 7) ? _('O7 Rejected') : (p === 3 || p === 4) ? _('Ranging…')
+		: (p === null) ? _('Unavailable') : _('Waiting for OLT');
 	const creds = d.creds || {};
 	const s1 = { id: 'basic', label: _('Authentication'), state: st1, caption: cap1,
-		cap2: d.expert ? [ _('serial number', 'sent to the OLT') ].concat(creds.password ? [ _('password', 'sent to the OLT') ] : [],
+		cap2: d.expert ? [ _('SN', 'sent to the OLT') ].concat(creds.password ? [ _('PLOAM PW', 'sent to the OLT') ] : [],
 			creds.loid ? [ _('LOID', 'sent to the OLT') ] : []).join(' + ') : null };
 	/* the value in force of an identity row (W1334 §5.6: persona.cells[] replaced presented[]) */
 	const pres = function(id) {
@@ -3818,35 +3819,35 @@ function lineStages(d) {
 	const mismatch = !!(pe && pe.base && pe.base.identity_match === false);
 	const st2 = !pe ? 'unknown' : mismatch ? 'warn' : d.trial ? 'info' : (st1 === 'ok') ? 'ok' : 'wait';
 	const ids = [ pres('vendor_id'), pres('equipment_id') ].filter(function(x) { return x; }).join(' · ');
-	const s2 = { id: 'ident', label: _('What the OLT sees'), state: st2,
-		plate: pe ? (personaShort(pe) || _('a generic ONT')) : null,
-		caption: !pe ? _('not checked') : (st2 === 'wait') ? _('Not reached yet') : (d.expert && ids) ? ids : null,
+	const s2 = { id: 'ident', label: _('ONT Identity'), state: st2,
+		plate: pe ? (personaShort(pe) || _('Generic ONT')) : null,
+		caption: !pe ? _('Unavailable') : (st2 === 'wait') ? _('Pending O5') : (d.expert && ids) ? ids : null,
 		capWide: !!(pe && st2 !== 'wait' && d.expert && ids) };
 	let st3, cap3;
-	if (st1 !== 'ok' || !pe) { st3 = 'wait'; cap3 = _('Not reached yet'); }
-	else if (!b || !b.known) { st3 = 'unknown'; cap3 = _('not checked'); }
-	else if (!b.total) { st3 = 'wait'; cap3 = _('nothing yet'); }
-	else if (b.err && !b.held) { st3 = 'err'; cap3 = _('not reaching the router'); }
-	else if (b.err) { st3 = 'warn'; cap3 = _('partly delivered'); }
-	else if (b.unknown && !b.held) { st3 = 'wait'; cap3 = _('not confirmed yet'); }
+	if (st1 !== 'ok' || !pe) { st3 = 'wait'; cap3 = _('Pending O5'); }
+	else if (!b || !b.known) { st3 = 'unknown'; cap3 = _('Unavailable'); }
+	else if (!b.total) { st3 = 'wait'; cap3 = _('No services'); }
+	else if (b.err && !b.held) { st3 = 'err'; cap3 = _('No active path'); }
+	else if (b.err) { st3 = 'warn'; cap3 = _('Partial'); }
+	else if (b.unknown && !b.held) { st3 = 'wait'; cap3 = _('Unverified'); }
 	else { st3 = b.held ? 'ok' : 'info'; cap3 = b.text; }
-	const s3 = { id: 'vlan', label: _('Delivery'), state: st3, caption: cap3,
+	const s3 = { id: 'vlan', label: _('VLAN & Services'), state: st3, caption: cap3,
 		lanes: (b && pe && st1 === 'ok') ? b.lanes : [] };
 	let hint = null;
 	if (!d.running)
-		hint = { code: 'down', text: _('The module\'s GPON service is not running: nothing is sent to the OLT now.'), link: false };
+		hint = { code: 'down', text: _('omcid is not running; no OMCI responses are sent to the OLT.'), link: false };
 	else if (st1 === 'err')
-		hint = { code: 'refused', text: _('The OLT has switched this module off.'), link: true };
+		hint = { code: 'refused', text: _('OLT deactivated this ONU (O7 Emergency Stop).'), link: true };
 	else if (st1 !== 'ok')
-		hint = { code: 'auth', text: _('The OLT has not accepted the module yet. The Authentication tab holds what the OLT checks.'), link: true };
+		hint = { code: 'auth', text: _('Not yet registered (O5). Check credentials in Authentication.'), link: true };
 	else if (mismatch)
-		hint = { code: 'mismatch', text: _('The Vendor ID and Equipment ID are not those of the chosen model: the OLT may refuse the module.'), link: false };
+		hint = { code: 'mismatch', text: _('Vendor ID / Equipment ID differs from the selected ONT preset.'), link: false };
 	else if (st3 === 'wait' && b && b.known && !b.total)
-		hint = { code: 'nosvc', text: _('The OLT has set up no service yet. What the OLT sees decides which services it sets up.'), link: true };
+		hint = { code: 'nosvc', text: _('No OMCI services provisioned yet. Check ONT Identity and MIB template.'), link: true };
 	else if (st3 === 'err')
-		hint = { code: 'none', text: _('No service reaches the router'), link: true };
+		hint = { code: 'none', text: _('No provisioned services reach the host router.'), link: true };
 	else if (st3 === 'warn')
-		hint = { code: 'some', text: N_(b.err, 'One service does not reach the router.', '%d services do not reach the router.').format(b.err), link: true };
+		hint = { code: 'some', text: N_(b.err, '1 service does not reach the host router.', '%d services do not reach the host router.').format(b.err), link: true };
 	return { stages: [ s1, s2, s3 ], hint: hint,
 		follow: st1 === 'wait' || (st1 === 'ok' && !!pe && !!b && b.known && !b.total) };
 }
@@ -4278,6 +4279,7 @@ return baseclass.extend({
 	identityNotice: identityNotice,
 	callIdentityNotice: callIdentityNotice,
 	callIpHost: callIpHost,
+	callSlotSwitch: callSlotSwitch,
 	trialOf: trialOf,
 	trialText: trialText,
 	trialBusyText: trialBusyText,

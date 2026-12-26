@@ -165,15 +165,14 @@ void prx300_pm_tick(void);           /* omcid's 1-s PM tick: prx300_pm_step on a
  * ONU_EVENT_15MIN_INTERVAL_END): every counter sampled, its interval up to now becomes the previous one */
 void prx300_pm_interval_end(void);
 
-/* The IP host's MAC on a PRX300 whose IP host device (PRX300_MGMT_IFNAME) does not exist — no management VLAN —
- * (omcid_sys_uni.c): the one the stock MaxLinear firmware as 8311
- * builds it reports in ME 134 / 347 — 8311 lib/8311.sh get_8311_base_mac and lib/pon.sh pon_mac_get host: 10:B3:6F and the
- * last six characters of the SFP serial number (A0h bytes 68..79, its NUL bytes and trailing newlines dropped as the shell's
- * $(dd ...) drops them) when, whitespace removed, they are three hex pairs, else the first six hex digits of the serial's
- * SHA-256 (8311's filterhex fallback; a serial ending in one or two hex pairs makes 8311 a malformed address, this one too);
- * the IP host's is that base + 1 (8311_iphost_mac in the boot loader's environment, unset there, is not read). */
+/* Unified PRX300 management / OMCI IP Host (ME 134 / 347) MAC resolution:
+ * 1. gpon.onu.mgmt_mac
+ * 2. network.mgmt.macaddr / pon_mgmt / host_dev / host device macaddr
+ * 3. Cloned LCT/LAN MAC (eth0_0_1_lct / br-lan / lct / lan) if different from U-Boot ethaddr
+ * 4. U-Boot ethaddr + 1 (falling back to SFP EEPROM serial derivation only if ethaddr is absent). */
+void prx300_mgmt_mac(u8 mac[6]);
 void prx300_iphost_mac_from_serial(const u8 *serial, u32 n, u8 mac[6]);
-int prx300_iphost_mac(u8 mac[6]);   /* from the module's SFP EEPROM: 0, or < 0 when it cannot be read */
+int prx300_iphost_mac(u8 mac[6]);
 
 /* Query PON firmware version string via PONFW_FW_VERSION_CMD_ID. */
 int prx300_fw_version_get(char *out, u32 cap);
