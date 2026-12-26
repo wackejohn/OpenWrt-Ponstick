@@ -328,7 +328,7 @@ struct omcid_cfg {
 	char ip_hosts[24];           /* gpon.onu.ip_hosts as read */ /*@ W866 */
 	bool ip_hosts_bad;           /* set, not empty, and not a number 1..OMCID_IP_HOSTS_MAX: not applied (logged) */
 	/* identity, as read — personal; resolved into id */ /*@ D12; TASKS #621 */
-	char vendor_id[96], ont_version[96], equipment_id[96];
+	char vendor_id[96], ont_version[96], equipment_id[96], vendor_product_code[24];
 	struct omcid_ident id;
 	struct omcid_mib_xform xf;   /* the transform stage's configuration (UCI start only) */
 	/* the other keys: the effective value is struct omcid_opts' after the parse; here where it came from */
@@ -416,8 +416,12 @@ void omcid_cfg_copy(struct omcid_cfg *dst, const struct omcid_cfg *src);
  * that keep the module reachable and its log where the user put it: the LCT device (-g, the LCT port: netifd's answer and the
  * three network.lct inputs of gk_lct_device) and gpon.onu.omci_log_level / omci_log_to_console (-d / -l). `given` and io as
  * omcid_cfg_resolve's. */
+/* Keep LCT, logging, and user-configured ONT identity labels on MIB fallback so the ONU never registers as factory
+ * "SPGA"/"SPGMAC" and triggers OLT vendor-whitelist penalties (e.g. 600s O2 cooldown on Huawei OLTs). */
 #define OMCID_CFG_FALLBACK_KEEP { "network.lct", "network.lct.device", "network.lct.ifname", "gpon.onu.omci_log_level", \
-				  "gpon.onu.omci_log_to_console" }
+				  "gpon.onu.omci_log_to_console", "gpon.onu.vendor_id", "gpon.onu.equipment_id", \
+				  "gpon.onu.ont_version", "gpon.onu.omcid_version", "gpon.onu.omcid_version2", \
+				  "gpon.onu.vendor_product_code" }
 void omcid_cfg_resolve_fallback(struct omcid_cfg *c, u32 given, const struct omcid_cfg_io *io);
 /*@ W1230 (the profile builder's preview, W1225 §3.6): the configuration a Save & Apply of the DRAFT d would resolve — the same
  * resolve over the same io, with d's options laid over the saved ones (src/common/omng_draft.h: an option d unsets reads as

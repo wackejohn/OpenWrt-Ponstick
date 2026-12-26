@@ -308,6 +308,13 @@ const struct gpon_key GPON_KEYS[] = {
 	  .verify = GK_T("state omcid.mib.template names the file; doc:olt_asked refusals fall"),
 	  .risk = GK_T("re-registration (an attempt); a template whose ports or schedulers differ from what the OLT expects keeps services from"
 		  " being set up") },
+	{ .key = "gpon.onu.vendor_product_code", .trigger = "change", .effect = "reregister", .owner = "omcid", .reader = GK_OMC,
+	  .flags = GK_DECL | GK_LUCI | GK_OLT, .kind = GKF_NUM, .lo = 0u, .hi = 65535u, .side = GKS_OLT,
+	  .meaning = GK_T("Vendor product code reported in ONU2-G attribute 3 (ME 257.3, 0-65535 decimal or 0x hex); empty = preset or MIB template default"),
+	  .detail = GK_T("Sets the 16-bit Vendor product code reported to the OLT in ONU2-G (ME 257 attribute 3), accepting decimal (e.g. 463) or hexadecimal with 0x prefix (e.g. 0x01cf).\nLeave empty to follow the selected ONT preset or MIB template."),
+	  .when = GK_T("the OLT verifies ONU2-G attribute 3 against the operator's original ONT hardware code"),
+	  .verify = GK_T("omci MIB ME 257 attribute 3 reports the configured value"),
+	  .risk = GK_T("re-registration") },
 	{ .key = "gpon.onu.omcc_version", .trigger = "change", .effect = "reregister", .owner = "omcid", .reader = GK_OMC,
 	  .rescue = true, .stage = "registered", .label = GK_T("OMCC version"),
 	  .helps = GK_T("The OLT switches the module off again and again shortly after registering it."),

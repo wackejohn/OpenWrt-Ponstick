@@ -1448,15 +1448,15 @@ static int plan_copy(struct mib *m, u16 cls_id, u16 inst, const struct me_class 
 }
 
 /* the snapshot's extended-message count (copy_num_ext) over its entries: an ME's consecutive entries are one record of
- * (their values + 6) bytes, a record that would leave fewer than 1 byte of the budget opens a message — mib_copy_ex's own rule,
- * read off the entries as mib_upload_next_ext reads them */
+ * (their values + 8) bytes per ITU-T G.988 A.2.16 (2-byte attr_len + class + instance + mask + values), a record that
+ * would leave fewer than 1 byte of the budget opens a message — read off the entries as mib_upload_next_ext reads them */
 static void copy_ext_count(struct mib *m)
 {
 	s32 rem = 0;
 	m->copy_num_ext = 0;
 	for (u32 i = 0; i < m->copy_num;) {
 		u16 cls = cp(m, i)->class_id, inst = cp(m, i)->instance;
-		s32 v = 6;
+		s32 v = 8;
 		while (i < m->copy_num && cp(m, i)->class_id == cls && cp(m, i)->instance == inst)
 			v += cp(m, i++)->nvalues;
 		if (rem - v < 1) {
@@ -1502,10 +1502,10 @@ static void copy_sort(struct mib *m, u32 first)
 }
 
 /* one instance of the class-ordered walk (the snapshot without a plan): rem counts the extended messages as the walk always did,
- * per instance */
+ * per instance (G.988 A.2.16: 2-byte attr_len + 6-byte ME header + attribute values) */
 static int walk_one(struct mib *m, u32 total, s32 *rem)
 {
-	s32 v = (s32)total + 6;
+	s32 v = (s32)total + 8;
 	if (*rem - v < 1) {
 		m->copy_num_ext++;
 		*rem = OMCID_EXT_UPLOAD_BUDGET;
@@ -1793,12 +1793,10 @@ bool mib_copy_expire(struct mib *m, u64 now_ms)
 	return true;
 }
 
-/* extended upload-next (DATA: mib_upload_next_action_handle 0x420190-0x4202b8): the snapshot's consecutive entries of
- * one ME form ONE record {class(2), instance(2), OR of their masks(2), their values concatenated}; records are packed
- * into messages of OMCID_EXT_UPLOAD_BUDGET bytes with the copy's own rule (a record starts a new message when
- * rem - size < 1); message seq's records are written and its length (1966 - rem) returned; past the last message 0.
- * INFERENCE (open question, not a reason to deviate): G.988's extended MIB upload next response may carry a per-record
- * length field — stock2 writes none. */
+/* extended upload-next (ITU-T G.988 A.2.16): the snapshot's consecutive entries of one ME form ONE reported ME record:
+ * {attr_len(2), class(2), instance(2), OR of their masks(2), their values concatenated}; records are packed into
+ * messages of OMCID_EXT_UPLOAD_BUDGET bytes (a record starts a new message when rem - size < 1); message seq's records
+ * are written and its length (1966 - rem) returned; past the last message 0. */
 u32 mib_upload_next_ext(const struct mib *m, u16 seq, u8 *out, u32 cap)
 {
 	s32 rem = OMCID_EXT_UPLOAD_BUDGET;
@@ -1811,7 +1809,7 @@ u32 mib_upload_next_ext(const struct mib *m, u16 seq, u8 *out, u32 cap)
 		s32 size;
 		while (j < m->copy_num && cp(m, j)->class_id == cls && cp(m, j)->instance == inst)
 			sum += cp(m, j++)->nvalues;
-		size = (s32)sum + 6;
+		size = (s32)sum + 8;
 		if (rem - size < 1) {
 			if (msg == seq)
 				return (u32)(OMCID_EXT_UPLOAD_BUDGET - rem);
@@ -1821,15 +1819,16 @@ u32 mib_upload_next_ext(const struct mib *m, u16 seq, u8 *out, u32 cap)
 		rem -= size;
 		if (msg == seq && o + (u32)size <= cap) {
 			u16 mask = 0;
-			u32 vo = o + 6;
+			u32 vo = o + 8;
 			for (u32 k = i; k < j; k++) {
 				memcpy(out + vo, cp(m, k)->values, cp(m, k)->nvalues);
 				vo += cp(m, k)->nvalues;
 				mask |= cp(m, k)->attr_mask;
 			}
-			out[o] = (u8)(cls >> 8); out[o + 1] = (u8)cls;
-			out[o + 2] = (u8)(inst >> 8); out[o + 3] = (u8)inst;
-			out[o + 4] = (u8)(mask >> 8); out[o + 5] = (u8)mask;
+			out[o]     = (u8)(sum >> 8);  out[o + 1] = (u8)sum;
+			out[o + 2] = (u8)(cls >> 8);  out[o + 3] = (u8)cls;
+			out[o + 4] = (u8)(inst >> 8); out[o + 5] = (u8)inst;
+			out[o + 6] = (u8)(mask >> 8); out[o + 7] = (u8)mask;
 			o += (u32)size;
 		}
 		i = j;
