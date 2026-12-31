@@ -338,6 +338,7 @@ function upgradeDialog(o) {
 		};
 		dlg = gpon.dialog({ title: _('Install the firmware %s').format(name), onClose: function() { if (!gone) { o.cancel(); resolve(true); } },
 			body: [
+				signatureLine(plan),
 				chooser('gsj-way', [
 					{ id: 'other', title: _('Into the other slot'), off: hard ? refusalText(hard) : null, more: more,
 						text: [ secs, ' ', _('The running firmware stays as the one to go back to.') ].concat(
@@ -395,5 +396,7 @@ return baseclass.extend({
 	restarting: restarting,
 	startDialog: startDialog,
 	upgradeDialog: upgradeDialog,
+	signatureAsk: signatureAsk,
+	signatureLine: signatureLine,
 	jobNotice: jobNotice
 });
