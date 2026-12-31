@@ -547,7 +547,7 @@ int cb_step_lan(void)
 	cb_cfg(OMNG_HOST_LINK_KEY, NULL, hl, sizeof hl);
 	int host_link = omng_host_link_parse(hl);
 	if (host_link < 0) {
-		co_logt_err("[lan]", "The link speed to the router is set to '%s', which is not auto, 1g or 2g5: the module uses "
+		co_logt_err("[lan]", "The link speed to the router is set to '%s', which is not auto, 1g, 2g5 or 2g5_aneg_off: the module uses "
 			    "automatic.", hl);
 		host_link = OMNG_HL_AUTO;
 	}

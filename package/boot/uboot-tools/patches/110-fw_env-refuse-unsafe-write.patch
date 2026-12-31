@@ -1,19 +1,28 @@
---- a/tools/env/fw_env.c	2026-10-17 18:23:32.077488184 +0100
-+++ b/tools/env/fw_env.c	2026-10-17 18:23:32.088669965 +0100
-@@ -123,6 +123,12 @@
+From: Peter Pon <336728588+metal-stress@users.noreply.github.com>
+Subject: [PATCH] fw_env: refuse to write when no valid environment copy was found, and read the pair as the boot loader does
+
+fw_setenv would otherwise write the built-in default environment over the module's boot settings, which hold its laser
+calibration and identity. fw_env_flush refuses.
+
+Of two valid copies, U-Boot 2011.12 on the Falcon starts from the first one only when the flags are (1,0), and from the second
+for every other pair. fw_env took the first one when both flags were equal, which is what a power cut inside a write leaves
+(the new copy is whole, the old one not marked obsolete yet): fw_printenv then showed values the boot loader did not use. With
+the boot loader's rule both see the same copy at every moment of a write, and the next write goes over the other one.
+
+--- a/tools/env/fw_env.c
++++ b/tools/env/fw_env.c
+@@ -124,6 +124,10 @@
  
  static int have_redund_env;
  
-+/* OpenWrt MA5671A: set when fw_env_open found no valid copy (the built-in default env was substituted) or two valid
-+ * copies with different data and a flag pair the U-Boot 2011.12 Falcon loader resolves differently (it boots the FIRST
-+ * copy only for flags (1,0), the SECOND for every other pair). Writing then would destroy the calibration (goi_config) and
-+ * identity, or rewrite the copy U-Boot does not boot over the one it does: fw_env_flush refuses. */
++/* OpenWrt MA5671A: set when fw_env_open found no valid copy (the built-in default env was substituted). Writing it would
++ * destroy the calibration (goi_config) and identity: fw_env_flush refuses. */
 +static const char *env_unsafe;
 +
  #define DEFAULT_ENV_INSTANCE_STATIC
  #include <env_default.h>
  
-@@ -515,6 +521,13 @@
+@@ -516,6 +520,13 @@
  	if (!environment.dirty)
  		return 0;
  
@@ -27,7 +36,7 @@
  	/*
  	 * Update CRC
  	 */
-@@ -1442,6 +1455,7 @@
+@@ -1443,6 +1454,7 @@
  			memcpy(single->data, default_environment,
  			       sizeof(default_environment));
  			environment.dirty = 1;
@@ -35,17 +44,32 @@
  		}
  
  		environment.image = buf0;
-@@ -1516,7 +1530,13 @@
+@@ -1517,24 +1529,13 @@
  			       sizeof(default_environment));
  			environment.dirty = 1;
  			dev_current = 0;
 +			env_unsafe = "no copy of the environment has a valid CRC";
  		} else {
-+			if (environment.flag_scheme == FLAG_BOOLEAN &&
-+			    !((flag0 == ENV_REDUND_ACTIVE && flag1 == ENV_REDUND_OBSOLETE) ||
-+			      (flag0 == ENV_REDUND_OBSOLETE && flag1 == ENV_REDUND_ACTIVE)) &&
-+			    memcmp(redundant0->data, redundant1->data, ENV_SIZE))
-+				env_unsafe = "both copies are valid with different data and an ambiguous flag pair";
  			switch (environment.flag_scheme) {
  			case FLAG_BOOLEAN:
- 				if (flag0 == ENV_REDUND_ACTIVE &&
+-				if (flag0 == ENV_REDUND_ACTIVE &&
+-				    flag1 == ENV_REDUND_OBSOLETE) {
+-					dev_current = 0;
+-				} else if (flag0 == ENV_REDUND_OBSOLETE &&
+-					   flag1 == ENV_REDUND_ACTIVE) {
+-					dev_current = 1;
+-				} else if (flag0 == flag1) {
+-					dev_current = 0;
+-				} else if (flag0 == 0xFF) {
+-					dev_current = 0;
+-				} else if (flag1 == 0xFF) {
+-					dev_current = 1;
+-				} else {
+-					dev_current = 0;
+-				}
++				/* OpenWrt MA5671A: as the Falcon's U-Boot 2011.12 chooses */
++				dev_current = !(flag0 == ENV_REDUND_ACTIVE &&
++						flag1 == ENV_REDUND_OBSOLETE);
+ 				break;
+ 			case FLAG_INCREMENTAL:
+ 				if (flag0 == 255 && flag1 == 0)

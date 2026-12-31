@@ -23,7 +23,6 @@
 enum sfpe_err {
 	SFPE_OK = 0,
 	SFPE_NO_ENV,		/* no copy of the environment has a valid CRC */
-	SFPE_DISAGREE,		/* both copies valid, different, and U-Boot's rule and fw_env's name different copies */
 	SFPE_ABSENT,		/* no sfp_snapshot variable (or an environment without a terminator before it) */
 	SFPE_LENGTH,		/* the value is not 528 characters */
 	SFPE_ALPHABET,		/* a character outside the base64 alphabet (padding included) */
@@ -41,7 +40,7 @@ enum sfpe_err {
 static inline const char *sfpe_err_name(int e)
 {
 	static const char *const n[SFPE_N] = {
-		"ok", "no valid copy of the U-Boot environment", "the two U-Boot environment copies disagree",
+		"ok", "no valid copy of the U-Boot environment",
 		"no snapshot stored", "the snapshot's length is wrong", "the snapshot is not base64", "the snapshot's magic is wrong",
 		"an unknown snapshot version", "the snapshot's payload length is wrong", "the snapshot's CRC is wrong",
 		"the snapshot's bank bits are wrong", "the snapshot's A0h is not a valid page",
@@ -81,17 +80,13 @@ static inline u32 sfpe_copies(u64 size)
 }
 
 /* The copy to read, each SFPE_COPY_SIZE bytes (c1 unused for one copy). U-Boot 2011.12's rule (omci-utils-ng lib/uenv
- * uenv_select_uboot): one valid CRC -> that copy; both valid -> copy 0 ONLY for flags (1, 0), every other pair -> copy 1. Where
- * fw_env's boolean rule (uenv_select: (0,1) -> 1, equal -> 0, 0xFF -> that copy, else 0) names the other copy AND the data differ,
- * the environment is not read at all (omng_envsafe.h DISAGREE: then nobody can say which one the unit holds). The canonical pairs
- * (1,0) / (0,1) — the only ones U-Boot's saveenv, fw_setenv and omci-utils-ng's writer leave — never disagree.
- * Returns 0 / 1, or -SFPE_NO_ENV / -SFPE_DISAGREE. */
+ * uenv_select_uboot; every reader of the pair goes by it): one valid CRC -> that copy; both valid -> copy 0 ONLY for flags (1, 0),
+ * every other pair -> copy 1. A write that was cut short leaves both marked as current.
+ * Returns 0 / 1, or -SFPE_NO_ENV. */
 static inline int sfpe_select(u32 ncopies, const u8 *c0, const u8 *c1)
 {
 	u32 hdr = ncopies == 2 ? 5 : 4;
 	bool ok0, ok1;
-	u8 f0, f1;
-	int ub, fw;
 
 	if (ncopies < 1 || ncopies > 2)
 		return -SFPE_NO_ENV;
@@ -103,13 +98,7 @@ static inline int sfpe_select(u32 ncopies, const u8 *c0, const u8 *c1)
 		return -SFPE_NO_ENV;
 	if (ok0 != ok1)
 		return ok0 ? 0 : 1;
-	f0 = c0[4];
-	f1 = c1[4];
-	ub = f0 == 1 && f1 == 0 ? 0 : 1;
-	fw = f0 == 1 && f1 == 0 ? 0 : f0 == 0 && f1 == 1 ? 1 : f0 == f1 ? 0 : f0 == 0xFF ? 0 : f1 == 0xFF ? 1 : 0;
-	if (ub != fw && memcmp(c0 + 5, c1 + 5, SFPE_COPY_SIZE - 5) != 0)
-		return -SFPE_DISAGREE;
-	return ub;
+	return !(c0[4] == 1 && c1[4] == 0);
 }
 
 /* The value of `name` in an environment data area ("name=value\0 … \0\0", len bytes): the first entry whose name matches (U-Boot's

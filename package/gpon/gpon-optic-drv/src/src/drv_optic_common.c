@@ -360,7 +360,8 @@ enum optic_errorcode optic_init_temptable ( struct optic_control *p_ctrl,
 			table_nom[i].quality[t] = init;
 	}
 
-	p_ctrl->state.table_read[t] = false;
+	/* t counts within the table's own memory, table_read[] over both: the two differ for the temperature translation */
+	p_ctrl->state.table_read[type - OPTIC_TABLETYPE_INTERN_MIN] = false;
 
 	return OPTIC_STATUS_OK;
 }

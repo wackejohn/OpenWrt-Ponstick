@@ -33,9 +33,6 @@ static bool validate_str(const char *s, bool name, bool package)
 }
 bool ucf_valid_name(const char *s) { return validate_str(s, true, false); }
 bool ucf_valid_type(const char *s) { return validate_str(s, false, false); }
-/* STRICTER than libuci on purpose: uci_validate_package() lets any printable byte through (incl. '/' and '.', since
- * libuci also loads packages by absolute path). A package name here becomes a path component, so it is
- * [A-Za-z0-9_-]+ — every real /etc/config name on both images fits (DATA: stock2 rootfs, 17 files). */
 bool ucf_valid_package(const char *s)
 {
 	if (!s || !*s) return false;
@@ -648,8 +645,6 @@ int ucf_apply_delta(ucf_pkg *p, const char *text, u32 len, u32 *applied, u32 *sk
 		bool semi;
 		c.eol_comment = false;
 		char *arg = parse_str(&c, &semi);
-		/*@ out of arena is not a malformed line: the delta was not applied whole (W1433 AU4, APP-01: a commit that took it
-		 * for one dropped the pending changes); the caller grows its arena and starts again */
 		if (!arg && p->a->failed && !failed0) { ret = -ENOMEM; break; }
 		bool line_ok = arg != NULL && !semi;
 		if (arg && c.eol_comment) {                        /* '#' ends the argument; the rest is ignored */
@@ -679,12 +674,12 @@ int ucf_apply_delta(ucf_pkg *p, const char *text, u32 len, u32 *applied, u32 *sk
 }
 
 /* ================================================================================== file layer (SYS) */
-#if defined(__mips__)
+#if defined(NG_SYS)
 #define UCI_CONFDIR "/etc/config"
 #define UCI_SAVEDIR "/tmp/.uci"
 #define UCI_FILEMODE 0600
 #define UCI_LOCK_MS 5000           /* ONE budget for the whole lock acquisition of a commit, re-opens included */
-#define UCI_REOPEN_TRIES 5         /* a commit re-opens at most this often when the locked file was replaced (U1) */
+#define UCI_REOPEN_TRIES 5         /* a commit re-opens at most this often when the locked file was replaced */
 
 static const char *confdir(const struct ucf_dirs *d) { return d && d->confdir ? d->confdir : UCI_CONFDIR; }
 static const char *savedir(const struct ucf_dirs *d) { return d && d->savedir ? d->savedir : UCI_SAVEDIR; }
@@ -783,11 +778,6 @@ int ucf_commit_edit(const char *pkg, ucf_edit_fn edit, void *ctx, const struct u
 	sb_init(&sb, dpath, sizeof dpath);
 	if (!sb_path_join(&sb, savedir(d), pkg)) return -ENAMETOOLONG;
 
-	/*@ no O_CREAT: like `uci set` on a package that does not exist, this is -ENOENT, never a new empty file.
-	 * W487 U1: the fd is opened BEFORE the lock is ours. A committer that held the lock meanwhile has renamed a NEW
-	 * file over the path, so once we get the lock our fd may be the old, unlinked inode — parsing it and renaming our
-	 * result over the path would silently drop that commit. So: after the lock, the locked fd must still be the file
-	 * at the path (st_dev/st_ino of fstat(fd) == stat(path)); if not, reopen and lock again, within ONE budget. */
 	int fd = -1;
 	struct stat st;
 	u64 lock_end = mono_ms() + UCI_LOCK_MS;
@@ -801,7 +791,7 @@ int ucf_commit_edit(const char *pkg, ucf_edit_fn edit, void *ctx, const struct u
 		if (r) goto out;
 		struct stat at;
 		r = stat(path, &at) ? -errno : 0;
-		if (r) goto out;                                   /*@ the package was removed meanwhile */
+		if (r) goto out;
 		if (at.st_dev == st.st_dev && at.st_ino == st.st_ino) break;
 		close(fd);
 		fd = -1;
@@ -917,7 +907,7 @@ int ucf_commit_ops(const char *pkg, const struct ucf_op *ops, u32 nops, const st
 	return ucf_commit_edit(pkg, ops_edit, &c, d, a, changed);
 }
 
-/* see ucf.h "GROWING BUFFERS" */ /*@ TASKS #493 / #574 */
+/* see ucf.h "GROWING BUFFERS" */
 bool ucf_grow(void **mem, u32 *cap, void *stat_mem, u32 want, u32 max)
 {
 	if (*cap >= max) return false;
@@ -979,8 +969,6 @@ int ucf_load_grow(ucf_pkg *p, struct arena *a, const char *pkg, const struct ucf
 	return -ENOMEM;
 }
 
-/*@ (W1436: each call's own buffers, mapped for the read and returned — re-entrant; until then two function-static 64 KiB
- * buffers, one caller at a time per process, and a package of 64 KiB or more unreadable) */
 int ucf_get_str(const char *path, char *out, u32 cap)
 {
 	char pb[256];

@@ -1,0 +1,32 @@
+From: Peter Pon <336728588+metal-stress@users.noreply.github.com>
+Subject: [PATCH] pinctrl: falcon: clock a pad bank before reading its pin list
+
+pinctrl_falcon_probe() read a bank's AVAIL register, which says which pins exist, before it switched the bank's
+clock on. With the clock off the register reads 0 (measured on a FALC ON-S: 0x01ffffff, 0 with the clock off,
+0x01ffffff again), so the driver knew no pin of that bank and refused every request for one: "pin 3 is not
+registered so it cannot be requested". It went unseen where the boot loader leaves all five clocks on. The boot
+loader of the Zyxel PMG3000-D20B leaves only bank 1's on: there GPIO 3 was never driven, and a router that looks
+for the module's presence before it reads it (a MikroTik RB5009) found no module.
+
+
+diff -urN a/drivers/pinctrl/pinctrl-falcon.c b/drivers/pinctrl/pinctrl-falcon.c
+--- a/drivers/pinctrl/pinctrl-falcon.c
++++ b/drivers/pinctrl/pinctrl-falcon.c
+@@ -527,12 +527,16 @@
+ 			return PTR_ERR(falcon_info.membase[*bank]);
+ 		}
+ 
++		/* while the bank's clock is off its AVAIL register reads 0:
++		 * wait for the clock, then for the bank to be active
++		 */
++		clk_enable(falcon_info.clk[*bank]);
++		clk_activate(falcon_info.clk[*bank]);
+ 		avail = pad_r32(falcon_info.membase[*bank],
+ 					LTQ_PADC_AVAIL);
+ 		pins = fls(avail);
+ 		lantiq_load_pin_desc(&falcon_pads[pad_count], *bank, pins);
+ 		pad_count += pins;
+-		clk_enable(falcon_info.clk[*bank]);
+ 		dev_dbg(&pdev->dev, "found %s with %d pads\n",
+ 				res.name, pins);
+ 	}

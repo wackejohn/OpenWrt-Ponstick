@@ -434,6 +434,7 @@ enum onu_errorcode gtc_counter_update(	struct onu_control *ctrl,
 		}
 
 		ret |= GTC_COUNTER_UPDATE(rx_gem_frames_total, gem_rxfcnt);
+		ret |= GTC_COUNTER_UPDATE(rx_gem_bytes_total, gtc_gem_rxbcnt_get());
 		ret |= GTC_COUNTER_UPDATE(rx_gem_frames_dropped, gem_herr_2);
 		ret |= GTC_COUNTER_UPDATE(rx_oversized_frames,
 					  ictrlg_counter.rx_oversized_frames);

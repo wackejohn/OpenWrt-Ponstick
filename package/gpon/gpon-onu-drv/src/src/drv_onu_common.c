@@ -1649,18 +1649,17 @@ enum onu_errorcode onu_register_get(struct onu_device *p_dev,
 				    const struct onu_reg_addr *param_in,
 				    struct onu_reg_val *param_out)
 {
+	/* the ioctl hands one buffer as question and answer: the value lands on the address */
+	const unsigned long addr = KSEG1 | param_in->address;
+
 	(void)p_dev;
 
 	param_out->form = param_in->form;
 
 	switch (param_in->form) {
 	case 32:
-		param_out->value =
-			reg_r32((unsigned long *)(KSEG1 | param_in->address));
-		/*@ #FAITHFUL-DEVIATION(gtc latch shadow) — DEVIATIONS §B, user D4: a raw read of a GTC
-		   clear-on-read latch keeps its bits for /proc/driver/onu/gtc (drv_onu_ll_gtc.c). The
-		   read itself and the reply are unchanged. */
-		gtc_ll_latch_note(KSEG1 | param_in->address, param_out->value);
+		param_out->value = reg_r32((unsigned long *)addr);
+		gtc_ll_latch_note(addr, param_out->value);
 		break;
 
 	default:

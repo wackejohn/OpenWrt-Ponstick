@@ -223,29 +223,57 @@ static void pretend_overlay(void)
 			 p.committed, g_boot.ractive[1] ? 1u : 0u);
 }
 
+/* the images as the platform knows them */
+static void images_take(const struct plat_image img[2])
+{
+	for (u32 i = 0; i < 2; i++) {
+		g_boot.rvalid[i] = img[i].valid;
+		g_boot.rcommitted[i] = img[i].chosen;
+		g_boot.ractive[i] = img[i].running;
+		memset(g_boot.rversion[i], 0, OMCID_SWIMAGE_VERSION_LEN);
+		memcpy(g_boot.rversion[i], img[i].version, strnlen(img[i].version, OMCID_SWIMAGE_VERSION_LEN));
+	}
+}
+
+/* does U-Boot's environment name the images as Peter-Pon does? /proc/mtd alone says nothing: any Linux with flash has one */
+static bool images_ours(void)
+{
+	char v[65];
+	return env_read("committed_image", v, sizeof v) == 0;
+}
+
 int omcid_swimage_boot_read(void)
 {
+	struct plat_image own[2] = { { .running = true, .chosen = true, .valid = true } };   /* where nothing says more: image 0 runs */
 	char mtd[2048];
 	long n = -1;
 	u32 running = 0;
+	bool told;
+	int rc;
 	if (g_boot.taken)
 		return g_boot.status;
 	memset(&g_boot, 0, sizeof g_boot);
 	g_boot.taken = true;
-	if (g_hooks.proc_mtd) {
+	rc = g_hooks.images ? g_hooks.images(g_hooks.user, own) : PLAT_FAILED;
+	if (rc != PLAT_OK && g_hooks.proc_mtd) {
 		memset(mtd, 0, sizeof mtd);
 		n = g_hooks.proc_mtd(g_hooks.user, mtd, sizeof mtd);
 		mtd[sizeof mtd - 1] = 0;
 	}
-	if (n < 0)
+	told = rc == PLAT_OK || (rc == PLAT_CANNOT && (n < 0 || !images_ours()));
+	if (told)
+		images_take(own);
+	else if (n < 0)
 		g_boot.status = -1;
 	else
 		running = omcid_swimage_running_from_mtd(mtd);
 	for (u32 img = 0; img < 2; img++) {
-		g_boot.rvalid[img] = boot_valid(img);
-		g_boot.rcommitted[img] = boot_committed(img);
-		g_boot.ractive[img] = running == img;
-		boot_version(img, g_boot.rvalid[img], g_boot.rversion[img]);
+		if (!told) {
+			g_boot.rvalid[img] = boot_valid(img);
+			g_boot.rcommitted[img] = boot_committed(img);
+			g_boot.ractive[img] = running == img;
+			boot_version(img, g_boot.rvalid[img], g_boot.rversion[img]);
+		}
 		g_boot.valid[img] = g_boot.rvalid[img];
 		g_boot.committed[img] = g_boot.rcommitted[img];
 		g_boot.active[img] = g_boot.ractive[img];

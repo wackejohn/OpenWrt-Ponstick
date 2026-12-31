@@ -1,12 +1,15 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: Peter-Pon r708\n"
-"Report-Msgid-Bugs-To: https://github.com/metal-stress/peter-pon-openwrt-falcon/issues\n"
+"Report-Msgid-Bugs-To: https://github.com/metal-stress/peter-pon-openwrt-"
+"falcon/issues\n"
 "POT-Creation-Date: 2026-12-05 15:08+0000\n"
 "PO-Revision-Date: 2026-12-24 03:32+0000\n"
-"Last-Translator: Peter-Pon <https://github.com/metal-stress/peter-pon-openwrt-falcon>\n"
+"Last-Translator: Peter-Pon <https://github.com/metal-stress/peter-pon-"
+"openwrt-falcon>\n"
 "Language: it\n"
-"Language-Team: Peter-Pon <https://github.com/metal-stress/peter-pon-openwrt-falcon>\n"
+"Language-Team: Peter-Pon <https://github.com/metal-stress/peter-pon-openwrt-"
+"falcon>\n"
 "Plural-Forms: nplurals=2; plural=n != 1;\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
@@ -27538,30 +27541,56 @@ msgstr "quando l'OLT lo chiede"
 msgid "VoIP Routing Table"
 msgstr "Tabella di routing VoIP"
 
-msgid "Optional policy routing table (a name from /etc/iproute2/rt_tables or a numeric ID) holding the VoIP interface address, IMS routes and default route. Leave empty to use the main table."
-msgstr "Tabella di policy routing facoltativa (un nome da /etc/iproute2/rt_tables o un ID numerico) che contiene l'indirizzo dell'interfaccia VoIP, le route IMS e la route predefinita. Lasciare vuota per usare la tabella main."
+msgid ""
+"Optional policy routing table (a name from /etc/iproute2/rt_tables or a "
+"numeric ID) holding the VoIP interface address, IMS routes and default "
+"route. Leave empty to use the main table."
+msgstr ""
+"Tabella di policy routing facoltativa (un nome da /etc/iproute2/rt_tables o "
+"un ID numerico) che contiene l'indirizzo dell'interfaccia VoIP, le route IMS "
+"e la route predefinita. Lasciare vuota per usare la tabella main."
 
 msgid "TR-069 Routing Table"
 msgstr "Tabella di routing TR-069"
 
-msgid "Optional policy routing table (a name from /etc/iproute2/rt_tables or a numeric ID) for the TR-069 management interface. Leave empty to use the main table."
-msgstr "Tabella di policy routing facoltativa (un nome da /etc/iproute2/rt_tables o un ID numerico) per l'interfaccia di gestione TR-069. Lasciare vuota per usare la tabella main."
+msgid ""
+"Optional policy routing table (a name from /etc/iproute2/rt_tables or a "
+"numeric ID) for the TR-069 management interface. Leave empty to use the main "
+"table."
+msgstr ""
+"Tabella di policy routing facoltativa (un nome da /etc/iproute2/rt_tables o "
+"un ID numerico) per l'interfaccia di gestione TR-069. Lasciare vuota per "
+"usare la tabella main."
 
 #: package/luci-app-gpon/msgids/gpon_keytext.js:328
 msgid "Extended PM parent classes"
 msgstr "Classi padre della PM estesa"
 
 #: package/luci-app-gpon/msgids/gpon_keytext.js:329
-msgid "The OLT's extended performance monitoring accepts PPTP Ethernet, xDSL, bridge, bridge port, ANI-G, GEM and VEIP parents, and answers an unknown parent with a parameter error, as this model does."
-msgstr "Il monitoraggio delle prestazioni esteso dell'OLT accetta come classi padre PPTP Ethernet, xDSL, bridge, porta bridge, ANI-G, GEM e VEIP e risponde a una classe padre sconosciuta con un errore di parametro, come fa questo modello."
+msgid ""
+"The OLT's extended performance monitoring accepts PPTP Ethernet, xDSL, "
+"bridge, bridge port, ANI-G, GEM and VEIP parents, and answers an unknown "
+"parent with a parameter error, as this model does."
+msgstr ""
+"Il monitoraggio delle prestazioni esteso dell'OLT accetta come classi padre "
+"PPTP Ethernet, xDSL, bridge, porta bridge, ANI-G, GEM e VEIP e risponde a "
+"una classe padre sconosciuta con un errore di parametro, come fa questo "
+"modello."
 
 #: package/luci-app-gpon/msgids/gpon_keytext.js:330
 msgid "VLAN tagging operation modes"
 msgstr "Modalità dell'operazione di tagging VLAN"
 
 #: package/luci-app-gpon/msgids/gpon_keytext.js:331
-msgid "The OLT's VLAN tagging operation accepts every operation mode, including native VLAN, and checks an association only for PPTP Ethernet and xDSL UNIs, as this model does. A mode the module cannot drive is kept with the entity."
-msgstr "L'operazione di tagging VLAN dell'OLT accetta ogni modalità operativa, inclusa la VLAN nativa, e verifica un'associazione solo per le UNI PPTP Ethernet e xDSL, come fa questo modello. Una modalità che il modulo non può pilotare viene conservata insieme all'entità."
+msgid ""
+"The OLT's VLAN tagging operation accepts every operation mode, including "
+"native VLAN, and checks an association only for PPTP Ethernet and xDSL UNIs, "
+"as this model does. A mode the module cannot drive is kept with the entity."
+msgstr ""
+"L'operazione di tagging VLAN dell'OLT accetta ogni modalità operativa, "
+"inclusa la VLAN nativa, e verifica un'associazione solo per le UNI PPTP "
+"Ethernet e xDSL, come fa questo modello. Una modalità che il modulo non può "
+"pilotare viene conservata insieme all'entità."
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/voip.js
 msgid "IMS SIP Registration"
@@ -27570,3 +27599,1449 @@ msgstr "Registrazione IMS SIP"
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/voip.js
 msgid "Not registered"
 msgstr "Non registrato"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+#, python-format
+msgid "%s down / %s up"
+msgstr "%s download / %s upload"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+#, python-format
+msgid "%s modem"
+msgstr "Modem %s"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "-- add MAC --"
+msgstr "-- aggiungi MAC --"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "-- add MAC or MAC range --"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "-- default --"
+msgstr "-- default --"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
+msgid "2.5 Gbit/s without auto-negotiation"
+msgstr "2,5 Gbit/s senza negoziazione automatica"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid ""
+"<em>Automatic</em> uses the client ID configured below, else the default "
+"DUID of this device, else a DUID-LL derived from the MAC address of this "
+"interface."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid ""
+"<em>Automatic</em> uses the client ID configured below, else the default "
+"DUID of this device, else the MAC address of this interface."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid ""
+"<em>Default DUID</em> always uses the default DUID of this device, even if a "
+"client ID is configured below."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid ""
+"<em>Hardware address</em> always uses a DUID-LL derived from the MAC address "
+"of this interface."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid ""
+"<em>Hardware address</em> always uses the MAC address of this interface."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "<em>None</em> sends no client identifier at all."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+#, python-format
+msgid "A section named \"%s\" already exists"
+msgstr "Esiste già una sezione denominata \"%s\""
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
+msgid ""
+"A value \"from this unit\" is specific to this module. \"Not known for this "
+"model\" means the model has no recorded value. The module sends the value "
+"for the model family or its own value; an Equipment ID is left empty."
+msgstr ""
+"Un valore \"da questa unità\" è specifico di questo modulo. \"Non noto per "
+"questo modello\" significa che il modello non ha un valore registrato. Il "
+"modulo invia il valore della famiglia del modello o il proprio; un ID "
+"apparecchiatura resta vuoto."
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Add execute permission to directories"
+msgstr "Aggiungi il permesso di esecuzione alle directory"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid ""
+"Advertise the GCMP-256 pairwise cipher. Mandatory for Wi-Fi 7 (EHT) and "
+"recommended otherwise, but some clients and chipsets fail to associate when "
+"it is offered. Enabled by default only in Compatibility Mode on a Wi-Fi 7 "
+"(EHT) radio, disabled otherwise."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid ""
+"Advertise the SAE-EXT-KEY AKM (SAE using a group-dependent hash). Mandatory "
+"for Wi-Fi 7 (EHT) and recommended otherwise, but some clients misbehave when "
+"it is offered, in particular together with 802.11r Fast Transition. Enabled "
+"by default only in Compatibility Mode on a Wi-Fi 7 (EHT) radio, disabled "
+"otherwise."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "All instances"
+msgstr "Tutte le istanze"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Allow browsing directories"
+msgstr "Consenti di sfogliare le directory"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Amber"
+msgstr "Ambra"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js
+msgid "Applies after a restart of the module."
+msgstr "Si applica dopo un riavvio del modulo."
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid ""
+"Ask the device to renew its lease now; the lease is forgotten if the device "
+"does not respond"
+msgstr ""
+"Chiede al dispositivo di rinnovare ora il suo lease; il lease viene "
+"dimenticato se il dispositivo non risponde"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Auto negotiation"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js
+msgid ""
+"Automatic and On both hold the router back. This has an effect when the "
+"router accepts PAUSE frames (flow control) on the port the module is in. The "
+"module asks for that when the link is negotiated, and a router that offers "
+"it switches it on by itself. Where the router declines, or the link is not "
+"negotiated and the router ignores the frames, PAUSE reception has to be "
+"switched on at the router. Choose Off if the router's link becomes unstable."
+msgstr ""
+"Automatico e On trattengono entrambi il router. Questo ha effetto quando il "
+"router accetta i frame PAUSE (controllo di flusso) sulla porta in cui si "
+"trova il modulo. Il modulo lo chiede quando il collegamento è negoziato, e "
+"un router che lo offre lo attiva da sé. Se il router rifiuta, o il "
+"collegamento non è negoziato e il router ignora i frame, la ricezione dei "
+"PAUSE va attivata sul router. Scegliere Off se il collegamento del router "
+"diventa instabile."
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid ""
+"Automatic channel selection skips the DFS channels. These need a radar check "
+"of 1 to 10 minutes before the access point starts, and the access point has "
+"to leave the channel when a radar is detected. Where all 5 GHz channels are "
+"DFS channels, no channel is found then."
+msgstr ""
+"La selezione automatica del canale salta i canali DFS. Questi richiedono un "
+"controllo radar da 1 a 10 minuti prima che l'access point si avvii, e "
+"l'access point deve lasciare il canale quando viene rilevato un radar. Dove "
+"tutti i canali a 5 GHz sono canali DFS, non viene allora trovato alcun "
+"canale."
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js
+msgid ""
+"Automatic suits nearly every router. Choose a speed only when the link does "
+"not hold or settles at the wrong one. 2.5 Gbit/s without auto-negotiation is "
+"for routers that do not negotiate at this speed. The module cannot tell then "
+"whether the link is up, and always shows it as up. The router must run the "
+"same speed. A router that takes the speed from the module reads it when it "
+"starts: restart the router after the change, or set the speed on the "
+"router's port. The change is a trial: if you do not keep it, because the "
+"module cannot be reached any more, it goes back by itself."
+msgstr ""
+"Automatico va bene per quasi tutti i router. Scegliere una velocità solo "
+"quando il collegamento non regge o si assesta sulla velocità sbagliata. 2,5 "
+"Gbit/s senza negoziazione automatica è per i router che non negoziano a "
+"questa velocità. Il modulo non può allora sapere se il collegamento è attivo "
+"e lo mostra sempre come attivo. Il router deve funzionare alla stessa "
+"velocità. Un router che prende la velocità dal modulo la legge all'avvio: "
+"dopo la modifica riavviare il router, oppure impostare la velocità sulla "
+"porta del router. La modifica è una prova: se non viene mantenuta, perché il "
+"modulo non è più raggiungibile, si annulla da sola."
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Blue"
+msgstr "Blu"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Both apply to the same interfaces."
+msgstr "Entrambi si applicano alle stesse interfacce."
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Brightness"
+msgstr "Luminosità"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Changes the administrator password for accessing the device"
+msgstr "Cambia la password di amministratore per accedere al dispositivo"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid ""
+"Check that the DSL cable is plugged into this device and into the wall "
+"socket."
+msgstr ""
+"Verificare che il cavo DSL sia collegato a questo dispositivo e alla presa a "
+"muro."
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Color"
+msgstr "Colore"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Connected for"
+msgstr "Connesso da"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Connecting"
+msgstr "Connessione in corso"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Controls the receive (RX) flow control"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Controls the transmission (TX) flow control"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Create Folder"
+msgstr "Crea cartella"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Current directory:"
+msgstr "Directory corrente:"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Customize permissions"
+msgstr "Personalizza permessi"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+#, python-format
+msgid "DSLAM (%s)"
+msgstr "DSLAM (%s)"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Delete file…"
+msgstr "Elimina file…"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Directories"
+msgstr "Directory"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid ""
+"Directory to store the hosts file (IP address to hostname mapping) of this "
+"interface in, e.g. for a separate DNS server instance. If unspecified, the "
+"global hosts directory (Network &gt; DHCP &gt; odhcpd) is used. Otherwise, a "
+"subdirectory of the global one is recommended (odhcpd only)."
+msgstr ""
+"Directory in cui salvare il file hosts (associazione tra indirizzo IP e nome "
+"host) di questa interfaccia, ad es. per un'istanza separata del server DNS. "
+"Se non specificata, viene usata la directory hosts globale (Rete &gt; DHCP "
+"&gt; odhcpd). Altrimenti è consigliata una sottodirectory di quella globale "
+"(solo odhcpd)."
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid ""
+"Directory to store the lease files in (one file per interface, their "
+"contents are internal to <code>odhcpd</code>)."
+msgstr ""
+"Directory in cui salvare i file dei lease (un file per interfaccia, il loro "
+"contenuto è interno a <code>odhcpd</code>)."
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid ""
+"Disable to manually control the duplex and link speed of the network device."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Disconnected"
+msgstr "Disconnesso"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid ""
+"Dnsmasq instance to which this DHCP server is bound. If unspecified, the "
+"section is valid for all dnsmasq instances."
+msgstr ""
+"Istanza di dnsmasq a cui è associato questo server DHCP. Se non specificata, "
+"la sezione vale per tutte le istanze di dnsmasq."
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js
+msgid "Done, with the values it has (result 0)"
+msgstr "Eseguito, con i valori che ha (risultato 0)"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Download speed in use"
+msgstr "Velocità di download in uso"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Edit the static lease of this device"
+msgstr "Modifica il lease statico di questo dispositivo"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Enter a MAC address or a range"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js
+msgid ""
+"Every SFP module gives the router a small data page: maker, type, speed and "
+"live readings. The router reads it over an I2C bus. Some routers use the "
+"same bus for other parts of their own. If that bus locks up with the module "
+"fitted, \"Identity only\" lets a hardware block of the module answer instead "
+"of its software: the router still recognises the module, but reads no live "
+"values. \"Off\" keeps the module away from the bus. The internet service "
+"itself does not use it."
+msgstr ""
+"Ogni modulo SFP fornisce al router una piccola pagina di dati: produttore, "
+"tipo, velocità e letture in tempo reale. Il router la legge tramite un bus "
+"I2C. Alcuni router usano lo stesso bus per altri propri componenti. Se quel "
+"bus si blocca con il modulo inserito, \"Solo identità\" fa rispondere un "
+"blocco hardware del modulo al posto del suo software: il router riconosce "
+"ancora il modulo, ma non legge i valori in tempo reale. \"Off\" tiene il "
+"modulo lontano dal bus. Il servizio Internet in sé non lo usa."
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Everyone"
+msgstr "Tutti"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Everyone: read/write"
+msgstr "Tutti: lettura/scrittura"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Exclude DFS channels"
+msgstr "Escludi canali DFS"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Execute"
+msgstr "Esegui"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Expecting a preset or \"file/directory\" octal pair (e.g. 0640/0750)"
+msgstr ""
+"Atteso un valore predefinito o una coppia ottale \"file/directory\" (ad es. "
+"0640/0750)"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Expecting a preset or octal permission mask (e.g. 0640)"
+msgstr ""
+"Atteso un valore predefinito o una maschera di permessi ottale (ad es. 0640)"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "FT roam"
+msgstr "Roaming FT"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Failed to generate the mount configuration"
+msgstr "Impossibile generare la configurazione di montaggio"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Forbidden"
+msgstr "Vietato"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Forget addresses"
+msgstr "Dimentica indirizzi"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Forget lease"
+msgstr "Dimentica lease"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid ""
+"Forget the addresses the device has registered; it registers them again if "
+"it still uses them"
+msgstr ""
+"Dimentica gli indirizzi registrati dal dispositivo; li registra di nuovo se "
+"li usa ancora"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Full duplex"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "GCMP-256 pairwise cipher"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid ""
+"Global directory to store hosts files in (IP address to hostname mapping, "
+"one file per interface)."
+msgstr ""
+"Directory globale in cui salvare i file hosts (associazione tra indirizzo IP "
+"e nome host, un file per interfaccia)."
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Green"
+msgstr "Verde"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Group"
+msgstr "Gruppo"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Group only"
+msgstr "Solo gruppo"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Half duplex"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Hardware address"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Hosts directory"
+msgstr "Directory hosts"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "I understand, continue"
+msgstr ""
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js
+msgid "Identity only"
+msgstr "Solo identità"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js
+msgid ""
+"If the router's I2C bus locks up with the module fitted, try Identity only: "
+"the router recognises the module but reads no live values. If it still locks "
+"up, choose Off: the router then reads nothing and may refuse the module or "
+"need the port speed set by hand."
+msgstr ""
+"Se il bus I2C del router si blocca con il modulo inserito, provare \"Solo "
+"identità\": il router riconosce il modulo ma non legge i valori in tempo "
+"reale. Se si blocca ancora, scegliere \"Off\": il router non legge allora "
+"nulla e può rifiutare il modulo o richiedere che la velocità della porta sia "
+"impostata a mano."
+
+#: package/luci-app-gpon/msgids/luci_core.js
+#, python-format
+msgid "In other words: \"%s these %s to set this %s\"."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+#, python-format
+msgctxt "this tag gets these options"
+msgid "In other words: \"This %s gets these %s\"."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Infrared"
+msgstr "Infrarosso"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+msgid "Install it anyway"
+msgstr "Installa comunque"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+msgid "Install this file?"
+msgstr "Installare questo file?"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid ""
+"Interfaces on which odhcpd offers this static lease. If unspecified, odhcpd "
+"offers it on all interfaces."
+msgstr ""
+"Interfacce su cui odhcpd offre questo lease statico. Se non specificate, "
+"odhcpd lo offre su tutte le interfacce."
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Interfaces → Devices"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+#, python-format
+msgid "Internally, these configuration entries are called %s."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Invalid set name"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js
+msgid "Late change counter"
+msgstr "Contatore delle modifiche ritardato"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/profile.js
+msgid "Later versions of this firmware can still read the file."
+msgstr ""
+"Le versioni successive di questo firmware possono ancora leggere il file."
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Lease directory"
+msgstr "Directory dei lease"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Leave empty to use the maximum brightness supported by the LED."
+msgstr "Lasciare vuoto per usare la luminosità massima supportata dal LED."
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid ""
+"Limit matching to %{limit.inv?%{gt}}<var>%{limit.num}</var> packets per "
+"<var>%{limit.unit}</var>%{limit.burst? burst <var>%{limit.burst}</var>}"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid ""
+"Limits traffic matching to the specified rate. Prefix with ! to match "
+"packets exceeding the rate."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Link Speed"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Mark VLAN as locally terminated on the bridge"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+#, python-format
+msgid "Match %s, Tag %s, sets a tag of the same name"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+#, python-format
+msgid "Matching option syntax: %s."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Missing plugin:"
+msgstr ""
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js
+msgid "Module Data for the Router"
+msgstr "Dati del modulo per il router"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid ""
+"Most commonly this means that a port has its primary VLAN (PVID) set to a "
+"different VLAN than its untagged egress VLAN — a combination that is allowed "
+"by 802.1Q but very rarely intentional."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid ""
+"Must match the nft table family that holds the set, as shown by nft list "
+"sets."
+msgstr ""
+"Deve corrispondere alla famiglia della tabella nft che contiene il set, come "
+"mostrato da nft list sets."
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "New folder name"
+msgstr "Nome della nuova cartella"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "No access"
+msgstr "Nessun accesso"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid ""
+"No bridge eligible for switch-style configuration was found. This view "
+"requires a bridge with VLAN filtering enabled (explicitly or implicitly via "
+"bridge-vlan sections) whose member ports are all physical ethernet or DSA "
+"switch ports. Bridges containing wireless, tunnel, VLAN sub-interfaces or "
+"other virtual members are intentionally excluded."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "No managed switch found"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "No ports are configured on this bridge."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "No self-generated addresses found"
+msgstr "Nessun indirizzo autogenerato trovato"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "No subdirectories"
+msgstr "Nessuna sottodirectory"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Noise margin"
+msgstr "Margine di rumore"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_models.js
+msgid "Not known for this model:"
+msgstr "Non noto per questo modello:"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js
+msgid ""
+"Not known yet: the router has not read the module, and the module could not "
+"tell whether the board has its own EEPROM chip."
+msgstr ""
+"Non ancora noto: il router non ha letto il modulo, e il modulo non è "
+"riuscito a stabilire se la scheda ha un proprio chip EEPROM."
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_models.js
+msgid "Not readable"
+msgstr "Non leggibile"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+msgid "Not signed: a private build, or a file with a language built in."
+msgstr ""
+"Non firmato: una build fatta in proprio dal codice sorgente, o un file con "
+"una lingua inserita."
+
+#: package/luci-app-gpon/msgids/luci_core.js
+#, python-format
+msgctxt "invalid tag combinations may cause crashes"
+msgid "Note: invalid %s combinations may cause dnsmasq to crash silently."
+msgstr ""
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js
+msgid "On (default)"
+msgstr "On (predefinito)"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "One of them has an IPv4 address outside the DHCP pools."
+msgstr "Uno di essi ha un indirizzo IPv4 fuori dai pool DHCP."
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "One of them ignores the host."
+msgstr "Uno di essi ignora l'host."
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Only forget leases of devices which are gone."
+msgstr "Dimenticare solo i lease di dispositivi non più presenti."
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Only one of them has an IPv4 address."
+msgstr "Solo uno di essi ha un indirizzo IPv4."
+
+#: package/luci-app-gpon/msgids/luci_core.js
+#, python-format
+msgid "Or \"These %s set this %s\"."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Others"
+msgstr "Altri"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Others only"
+msgstr "Solo altri"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Owner & group"
+msgstr "Proprietario e gruppo"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Owner & group: read/write"
+msgstr "Proprietario e gruppo: lettura/scrittura"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Owner & group: read/write, others: read-only"
+msgstr "Proprietario e gruppo: lettura/scrittura, altri: sola lettura"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Owner only"
+msgstr "Solo proprietario"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Owner only: read/write"
+msgstr "Solo proprietario: lettura/scrittura"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Owner: read/write, others: read-only"
+msgstr "Proprietario: lettura/scrittura, altri: sola lettura"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Passwords do not match."
+msgstr "Le password non coincidono."
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Pink"
+msgstr "Rosa"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Please contact your administrator."
+msgstr "Contattare l'amministratore."
+
+#: package/luci-app-gpon/msgids/luci_core.js
+#, python-format
+msgid "Please enter a VLAN ID between %d and %d."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Please review the configuration via the legacy"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+#, python-format
+msgid "Port \"%s\" already has VLAN %d as its native (untagged) VLAN."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+#, python-format
+msgid ""
+"Port \"%s\" has the primary VLAN flag together with tagged egress on VLAN %d "
+"(PVID ≠ untagged VLAN)."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+#, python-format
+msgid "Port \"%s\" is both tagged and untagged on VLAN %d."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+#, python-format
+msgid ""
+"Port \"%s\" is configured as untagged on more than one VLAN (%d and %d)."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+#, python-format
+msgid ""
+"Port \"%s\" is the primary VLAN on VLAN %d but has no untagged egress (PVID "
+"≠ untagged VLAN)."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+#, python-format
+msgid "Port specification \"%s\" on VLAN %d cannot be parsed."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Preferred client ID"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+#, python-format
+msgid "Prefix named (IPv6) options with %s."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+#, python-format
+msgctxt "prepend a tag with ! to invert their meaning"
+msgid ""
+"Prepend a %s with %s to invert their domain of application, e.g. to send "
+"options to a host lacking a %s."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js
+msgid "Processing error on a read (result 1)"
+msgstr "Errore di elaborazione in lettura (risultato 1)"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Provider"
+msgstr "Operatore"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Purple"
+msgstr "Porpora"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_flash.js
+msgid "Reads the whole image and checks it, about 10 s. Nothing is written."
+msgstr ""
+"Legge l'intera immagine e la verifica, circa 10 s. Non viene scritto nulla."
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Red"
+msgstr "Rosso"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+#, python-format
+msgid "Remove VLAN %d"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+#, python-format
+msgid "Remove VLAN %d as tagged from all selected ports"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+#, python-format
+msgid "Remove VLAN %d as tagged from selected ports that have it"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+#, python-format
+msgid "Remove VLAN %d as untagged (native) from all selected ports"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+#, python-format
+msgid "Remove VLAN %d as untagged (native) from selected ports that have it"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+#, python-format
+msgid "Remove VLAN %d?"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Renew lease"
+msgstr "Rinnova lease"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid ""
+"Router Lifetime published in <abbr title=\"Router Advertisement, ICMPv6 Type "
+"134\">RA</abbr> messages. 0 means that this router is not a default router. "
+"Values above 9000 seconds might not work with some older hosts."
+msgstr ""
+"Intervallo di validità del router annunciato nei messaggi <abbr "
+"title=\"Router Advertisement, ICMPv6 Type 134\">RA</abbr>. 0 significa che "
+"questo router non è un router predefinito. Valori superiori a 9000 secondi "
+"potrebbero non funzionare con alcuni host meno recenti."
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "SAE-EXT-KEY (SAE-GDH)"
+msgstr ""
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js
+#, python-format
+msgid ""
+"SPI NOR flash, %s: the boot loader, its settings, and one firmware image."
+msgstr ""
+"Flash SPI NOR, %s: il boot loader, le sue impostazioni e un'immagine "
+"firmware."
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js
+#, python-format
+msgid ""
+"SPI NOR flash, %s: the boot loader, its settings, and two firmware images — "
+"one runs, the other waits. Inspect reads what an image holds from the flash "
+"itself."
+msgstr ""
+"Flash SPI NOR, %s: il boot loader, le sue impostazioni e due immagini "
+"firmware — una è in esecuzione, l'altra attende. Esamina legge ciò che "
+"un'immagine contiene direttamente dalla flash."
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Select Directory"
+msgstr "Seleziona directory"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Select Folder"
+msgstr "Seleziona cartella"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Select all ports"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+#, python-format
+msgid "Select all ports having VLAN %d assigned as tagged (%d)"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+#, python-format
+msgid "Select all ports having VLAN %d assigned as untagged / native (%d)"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Select one or more ports first"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Select one or more ports first."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Select ports"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid ""
+"Selects the <abbr title=\"DHCP Unique Identifier\">DUID</abbr> to send when "
+"requesting DHCPv6."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid ""
+"Selects the client identifier (DHCP option 61) to send when requesting DHCP."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Self-generated IPv6 Addresses"
+msgstr "Indirizzi IPv6 autogenerati"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid ""
+"Signal Transition Disable (WPA3 Specification v3.5 section 13) so that a "
+"client which has connected once no longer downgrades to a weaker security "
+"mode for this SSID. The advertised bitmap is derived from the encryption "
+"mode."
+msgstr ""
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+msgid "Signed by the Peter-Pon project."
+msgstr "Firmato dal progetto Peter-Pon."
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Source MAC address (range)"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Speed"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Static"
+msgstr "Statico"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Static (kernel: none)"
+msgstr "Statico (kernel: none)"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+#, python-format
+msgid "Supported link speeds: %s"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Switch / VLAN Configuration"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Switch/VLAN config"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "System log size"
+msgstr "Dimensione del log di sistema"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "The LED stays in the configured default state, on or off."
+msgstr "Il LED resta nello stato predefinito configurato, acceso o spento."
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "The MAC address %h is already used by another static lease."
+msgstr "L'indirizzo MAC %h è già usato da un altro lease statico."
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js
+msgid ""
+"The OLT reads this software version, as the one that runs. Some OLTs accept "
+"only versions from their own ONTs. Find \"Software version\" on the "
+"operator's ONT web page (for example V5R019C10S125). Enter up to 14 "
+"characters. Disable this setting to send the model's value. Use \"\\xHH\" "
+"for bytes you cannot type and \"\\0\" for trailing padding."
+msgstr ""
+"L'OLT legge questa versione software come quella in esecuzione. Alcuni OLT "
+"accettano solo versioni dei propri ONT. Cercare \"Software version\" sulla "
+"pagina web dell'ONT dell'operatore (per esempio V5R019C10S125). Inserire "
+"fino a 14 caratteri. Disattivare questa impostazione per inviare il valore "
+"del modello. Usare \"\\xHH\" per i byte che non si possono digitare e "
+"\"\\0\" per il riempimento finale."
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid ""
+"The Switch / VLAN configuration view is new and still considered "
+"experimental. Bugs in this view may result in network misconfiguration that "
+"can leave your device unreachable over the network."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+#, python-format
+msgid ""
+"The bridge device \"%s\" has a VLAN configuration that this view cannot "
+"represent."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js
+msgid ""
+"The change counter the OLT reads takes in its latest writes six seconds "
+"after the last one, as this model's does. The module itself applies every "
+"write at once."
+msgstr ""
+"Il contatore delle modifiche che l'OLT legge tiene conto delle ultime "
+"scritture dell'OLT sei secondi dopo l'ultima, come fa quello di questo "
+"modello. Il modulo stesso applica subito ogni scrittura."
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "The default fw4 table uses inet (IPv4+6)."
+msgstr "La tabella fw4 predefinita usa inet (IPv4+6)."
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "The device does not support being asked to renew; forget the lease"
+msgstr ""
+"Il dispositivo non supporta la richiesta di rinnovo; dimentica il lease"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid ""
+"The device has been asked to renew its lease; forget the lease without "
+"waiting for it"
+msgstr ""
+"È stato chiesto al dispositivo di rinnovare il suo lease; dimentica il lease "
+"senza attenderlo"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid ""
+"The files are rewritten whenever a lease changes: a directory on volatile "
+"storage (e.g. under <code>/tmp</code>) avoids flash wear."
+msgstr ""
+"I file vengono riscritti ogni volta che un lease cambia: una directory su "
+"memoria volatile (ad es. in <code>/tmp</code>) evita l'usura della flash."
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
+msgid "The flash did not always store the boot settings at the first try"
+msgstr ""
+"La flash non ha sempre salvato le impostazioni di avvio al primo tentativo"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid ""
+"The lease is forgotten at once and its address can be given to another "
+"device. The device itself is not told: if it is still connected, it keeps "
+"using the address until it renews its lease, which can cause address "
+"conflicts."
+msgstr ""
+"Il lease viene dimenticato subito e il suo indirizzo può essere assegnato a "
+"un altro dispositivo. Il dispositivo stesso non viene informato: se è ancora "
+"connesso, continua a usare l'indirizzo finché non rinnova il lease, il che "
+"può causare conflitti di indirizzi."
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
+msgid ""
+"The link to the router restarts. Keep this page open: the setting stays as "
+"soon as the module answers again."
+msgstr ""
+"Il collegamento con il router si riavvia. Tenere aperta questa pagina: "
+"l'impostazione resta non appena il modulo risponde di nuovo."
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/profile.js
+msgid ""
+"The model this profile was made for has been replaced by a newer one: the "
+"profile's own values are used on the new model, its old entity list is left "
+"out."
+msgstr ""
+"Il modello per cui è stato creato questo profilo è stato sostituito da uno "
+"più recente: i valori propri del profilo vengono usati sul nuovo modello, il "
+"suo vecchio elenco di entità viene tralasciato."
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "The modem is negotiating with the provider side."
+msgstr "Il modem sta negoziando con il lato dell'operatore."
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js
+msgid ""
+"The module data for the router is switched off (GPON > ONU Configuration > "
+"Module EEPROM): the router reads nothing from the module."
+msgstr ""
+"I dati del modulo per il router sono disattivati (GPON > Configurazione ONU "
+"> EEPROM del modulo): il router non legge nulla dal modulo."
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js
+msgid ""
+"The module data for the router is switched off: the router reads nothing "
+"from the module."
+msgstr ""
+"I dati del modulo per il router sono disattivati: il router non legge nulla "
+"dal modulo."
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
+msgid ""
+"The module did not answer over the new link in time. It puts the setting "
+"back by itself."
+msgstr ""
+"Il modulo non ha risposto in tempo sul nuovo collegamento. Ripristina da sé "
+"l'impostazione precedente."
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon_svg.js
+msgid "The operator set this service up for another port of its own ONT."
+msgstr ""
+"L'operatore ha configurato questo servizio per un'altra porta del proprio "
+"ONT."
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon_svg.js
+#, python-format
+msgid ""
+"The operator set this service up for another port of its own ONT. It reaches "
+"the router with VLAN %d."
+msgstr ""
+"L'operatore ha configurato questo servizio per un'altra porta del proprio "
+"ONT. Arriva al router con la VLAN %d."
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid ""
+"The requested change conflicts with the existing native VLAN assignment of "
+"one or more selected ports. No change was made; a port cannot have the same "
+"VLAN as both native and tagged."
+msgstr ""
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js
+msgid ""
+"The router reads the identity only, no live values (GPON > ONU Configuration "
+"> Module EEPROM)."
+msgstr ""
+"Il router legge solo l'identità, nessun valore in tempo reale (GPON > "
+"Configurazione ONU > EEPROM del modulo)."
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+msgid ""
+"The settings do not fit beside this firmware, so it can only be installed "
+"without them. To keep them, remove files you added and start again."
+msgstr ""
+"Le impostazioni non entrano accanto a questo firmware, che quindi si può "
+"installare solo senza di esse. Per mantenerle, rimuovere i file aggiunti e "
+"ricominciare."
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "The zone name is already used by another zone"
+msgstr "Il nome della zona è già usato da un'altra zona"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "There are no self-generated addresses"
+msgstr "Non ci sono indirizzi autogenerati"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "They filter which options apply to which hosts."
+msgstr ""
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_goi.js
+msgid ""
+"This board keeps its calibration in a flash block of its own, written in the "
+"factory. The module reads it there at every start and never changes it: "
+"nothing has to be stored or imported here."
+msgstr ""
+"Questa scheda conserva la propria calibrazione in un blocco della flash "
+"dedicato, scritto in fabbrica. Il modulo la legge lì a ogni avvio e non la "
+"modifica mai: qui non c'è nulla da salvare o importare."
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "This device"
+msgstr "Questo dispositivo"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+msgid "This file is signed with a key this module does not know."
+msgstr "Questo file è firmato con una chiave che questo modulo non conosce."
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+msgid ""
+"This file was changed or damaged after it was signed. Download it again if "
+"you did not change it."
+msgstr ""
+"Questo file è stato modificato o danneggiato dopo la firma. Se non siete "
+"stati voi a modificarlo, scaricarlo di nuovo."
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "This lease is static, but its configuration was not found"
+msgstr "Questo lease è statico, ma la sua configurazione non è stata trovata"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Transition Disable"
+msgstr ""
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_models.js
+msgid ""
+"Type the values of the operator's ONT on ONU Configuration › What the OLT "
+"sees."
+msgstr ""
+"Digitare i valori dell'ONT dell'operatore in Configurazione ONU › Cosa vede "
+"l'OLT."
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Ultraviolet"
+msgstr "Ultravioletto"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+#, python-format
+msgid "Unable to remove the lease: %s"
+msgstr "Impossibile rimuovere il lease: %s"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Unknown error"
+msgstr "Errore sconosciuto"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Unnamed set"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Unsupported VLAN configuration"
+msgstr ""
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
+#, python-format
+msgid "Upload limits from the OLT: %s"
+msgstr "Limiti di upload dall'OLT: %s"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Upload speed in use"
+msgstr "Velocità di upload in uso"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid ""
+"Use a speed compatible with your device, forcing a higher speed will result "
+"in the system setting a lower value, but one that is compatible with the "
+"network interface"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Use digits only. With a leading zero, use octal digits (0-7)."
+msgstr "Usare solo cifre. Con uno zero iniziale, usare cifre ottali (0-7)."
+
+#: package/luci-app-gpon/msgids/luci_core.js
+#, python-format
+msgctxt "use the add button to add a new tag"
+msgid "Use the <em>%s</em> button to add a new %s."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+#, python-format
+msgid "Use the <em>Add</em> Button to add a new %s."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "VLAN"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+#, python-format
+msgid "VLAN %d does not exist."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+#, python-format
+msgid "VLAN %d is already configured."
+msgstr ""
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
+#, python-format
+msgid "VLAN %s: %s Mbit/s"
+msgstr "VLAN %s: %s Mbit/s"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+#, python-format
+msgid "VLAN ID %s is outside the valid range %d–%d."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "VLANs"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Violet"
+msgstr "Viola"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "White"
+msgstr "Bianco"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+#, python-format
+msgid "Wi-Fi %d"
+msgstr "Wi-Fi %d"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+#, python-format
+msgid "Wildcards (%s) allowed."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid ""
+"With inet, dnsmasq uses the UCI family option if set, otherwise infers it "
+"from the set name or type."
+msgstr ""
+"Con inet, dnsmasq usa l'opzione UCI family se impostata, altrimenti la "
+"deduce dal nome o dal tipo del set."
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid ""
+"With ip or ip6, dnsmasq adds only IPv4 or IPv6 addresses to the set, "
+"respectively."
+msgstr ""
+"Con ip o ip6, dnsmasq aggiunge al set rispettivamente solo indirizzi IPv4 o "
+"IPv6."
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js
+#, python-format
+msgid "Without an EEPROM chip on the board, the router reads: %s"
+msgstr "Senza un chip EEPROM sulla scheda, il router legge: %s"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
+#, python-format
+msgid ""
+"Writes that needed another try, over all starts: %d. The settings are sound "
+"now. Keep a backup on a PC (System > Backup / Flash Firmware). If the number "
+"grows, send us a PON Logger report."
+msgstr ""
+"Scritture che hanno richiesto un altro tentativo, su tutti gli avvii: %d. "
+"Ora le impostazioni sono integre. Conservare un backup su un PC (Sistema > "
+"Backup / Flash firmware). Se il numero aumenta, inviarci un rapporto del PON "
+"Logger."
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Yellow"
+msgstr "Giallo"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+#, python-format
+msgid ""
+"You are about to remove VLAN %d%s. This will also remove the VLAN from every "
+"port that currently has it assigned (tagged or untagged)."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "You can enable VLAN filtering on a bridge from the"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "You do not have access to any page of this menu."
+msgstr "Non si ha accesso ad alcuna pagina di questo menu."
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid ""
+"a DUID of an even number (20 to 260) of hexadecimal characters, optionally "
+"followed by \"%\" and an IAID of 1 to 8 hexadecimal characters"
+msgstr ""
+"un DUID di un numero pari (da 20 a 260) di caratteri esadecimali, "
+"eventualmente seguito da \"%\" e da un IAID da 1 a 8 caratteri esadecimali"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgctxt "interfaces"
+msgid "all"
+msgstr "tutto"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid ""
+"and either correct the unusual configuration or remove the offending VLAN "
+"assignments before returning here."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "custom"
+msgstr "Personalizzato"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "directories not browsable"
+msgstr "directory non sfogliabili"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+#, python-format
+msgctxt "when a specific tag is encountered"
+msgid ""
+"dnsmasq conditionally applies chosen DHCP options when a specific %s is "
+"encountered."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "execute-only"
+msgstr "sola esecuzione"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon_svg.js
+msgid "from another port of the operator's ONT"
+msgstr "da un'altra porta dell'ONT dell'operatore"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "group"
+msgstr "gruppo"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid ""
+"kiB: Sets maximum log buffer size independently of maximum log file size; "
+"default is the same maximum as for the log file size"
+msgstr ""
+"KiB: imposta la dimensione massima del buffer del log indipendentemente "
+"dalla dimensione massima del file di log; il valore predefinito è lo stesso "
+"massimo del file di log"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid ""
+"kiB: Sets maximum log file and maximum log buffer size, unless maximum log "
+"buffer size is specified separately"
+msgstr ""
+"KiB: imposta la dimensione massima del file di log e del buffer del log, a "
+"meno che la dimensione massima del buffer non sia specificata separatamente"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "label"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "label (optional)"
+msgstr ""
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
+msgid "not known for this model: type the value of the operator's ONT"
+msgstr ""
+"non noto per questo modello: digitare il valore dell'ONT dell'operatore"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "others"
+msgstr "altri"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "page."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "read/execute"
+msgstr "lettura/esecuzione"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "read/write"
+msgstr "lettura/scrittura"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "read/write/execute"
+msgstr "lettura/scrittura/esecuzione"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon_svg.js
+msgid ""
+"set up for another port of the operator's ONT; the VLAN rules of the "
+"router's port would change its VLAN"
+msgstr ""
+"configurato per un'altra porta dell'ONT dell'operatore; le regole VLAN della "
+"porta del router ne cambierebbero la VLAN"
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_models.js
+msgid "the first four letters of the serial number"
+msgstr "le prime quattro lettere del numero di serie"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "up"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "valid IPv4 address or address with prefix length"
+msgstr "indirizzo IPv4 valido o indirizzo con lunghezza del prefisso"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "valid IPv4 netmask"
+msgstr "maschera di rete IPv4 valida"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "valid MAC address range"
+msgstr "intervallo di indirizzi MAC valido"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "valid multicast MAC address range"
+msgstr "intervallo di indirizzi MAC multicast valido"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "write-only"
+msgstr "sola scrittura"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "write/execute"
+msgstr "scrittura/esecuzione"
+
+#: package/luci-app-gpon/msgids/luci_core.js
+#, python-format
+msgid "… and %d more."
+msgstr ""

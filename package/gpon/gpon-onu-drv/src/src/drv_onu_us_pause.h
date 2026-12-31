@@ -17,6 +17,8 @@ uint32_t onu_us_pause_resolve(uint32_t stored, uint32_t ps1, uint32_t resolved);
 uint32_t onu_us_pause_unasked_flow(uint32_t resolved);
 /** what the 1000BASE-X poll resolved, for the view: no page, the router's page, the flow mode written */
 void onu_us_pause_link(bool no_page, uint16_t page, uint32_t flow);
+/** a new link session: what the last one resolved is over */
+void onu_us_pause_link_none(void);
 /** /proc/driver/onu/us_pause */
 void onu_us_pause_dump(struct seq_file *s);
 

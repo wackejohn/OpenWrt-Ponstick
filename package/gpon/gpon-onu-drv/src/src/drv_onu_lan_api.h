@@ -435,7 +435,8 @@ struct lan_host_lane {
 	uint8_t poll;		/* LAN_HOST_LANE_*: its status callback (SERDES = 1000BASE-X AN, SGMII = SGMII AN, FIXED = none) */
 	uint8_t speed;		/* enum lan_mode_speed: the lane's rate (the SERDES rate cache) */
 	int8_t an;		/* AN enable as last written: -1 never since load, 0 off, 1 on */
-	int8_t in_sync;		/* the last poll's sync reading: -1 no poll yet, 0 out of sync, 1 in sync */
+	int8_t in_sync;		/* the last poll's sync reading: -1 none since the port was set up (FIXED: never one) or the port is off,
+				   0 out of sync, 1 in sync */
 	uint8_t decision;	/* LAN_HOST_LANE_DEC_*: the SERDES poll's AN decision (NONE on another callback) */
 	uint32_t polls, sync_losses, rekicks, rate_switches, bringups, an_pages, an_fallbacks, sgmii_swaps;
 	/*@ #FAITHFUL-DEVIATION(host lane sync confirm) — B62, W1437 part SG; (host lane rx errors) — B63 */

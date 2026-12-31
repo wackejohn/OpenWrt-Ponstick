@@ -1007,7 +1007,7 @@ static struct {
 	uint32_t fallback_resumes;	/* links given back at once on the session's fallback after a loss */
 	uint32_t sgmii_swaps;	/* swaps between the SERDES and the SGMII poll (sgmii_mode_swap) */
 	int8_t an;		/* ANEGCTL bit 2 as this driver last wrote it: -1 never since load, 0 off, 1 on */
-	int8_t in_sync;		/* the last poll's TBISTAT sync bit: -1 no poll yet, 0 out of sync, 1 in sync */
+	int8_t in_sync;		/* the last poll's TBISTAT sync bit: -1 none since the port was set up, 0 out of sync, 1 in sync */
 	uint8_t by_fallback;	/* the SERDES poll's last decision: 0 a page, 1 the fallback */
 } sgmii_lane = { .an = -1, .in_sync = -1 };
 _Static_assert(LAN_HOST_LANE_GONE_N == SGMII_LOOK_CONFIRM_N + 1, "the view's loss classes are the second read + each confirm look");
@@ -1025,6 +1025,7 @@ static void sgmii_session_start(void)
 	sgmii_session.fallback = false;
 	sgmii_session.first_try = 0;
 	sgmii_session.first_look = false;
+	onu_us_pause_link_none();
 }
 
 static bool sgmii_fallback_resume(const struct onu_control *ctrl, const uint8_t port)
@@ -1347,6 +1348,7 @@ STATIC int sgmii_bringup(struct onu_control *ctrl, const uint8_t port, const boo
 		sgmii_rate_sel = cfg->speed_mode ? cfg->speed_mode : LAN_MODE_SPEED_1000;
 		sgmii_sync_miss = 0;
 		sgmii_lane.bringups++;
+		sgmii_lane.in_sync = -1;					/* unknown until a poll reads it; the fixed poll never does */
 		sgmii_look.phase = SGMII_LOOK_NONE;
 		sgmii_look.open = false;					/* a port (re)configuration starts over */
 		sgmii_autoneg_cache = (uint32_t)cfg->autoneg_mode;
@@ -1393,6 +1395,10 @@ STATIC int sgmii_bringup(struct onu_control *ctrl, const uint8_t port, const boo
 		sgmii_lane.an = 1;
 		break;
 	default:
+		/* a lane that ran with auto-negotiation before keeps it in the hardware: a port's reset does not reach that block */
+		eim_sgmii_autoneg_enable(0);
+		sgmii_lane.an = 0;
+		onu_us_pause_link(true, 0, (uint32_t)cfg->flow_control_mode);	/* no page will come: the MAC's flow is the stored one */
 		if (cfg->mode == LAN_MODE_SGMII_SLOW || cfg->mode == LAN_MODE_SGMII_FAST)
 			eim_sgmii_carrier_ext_set(0);
 		else if (cfg->mode == LAN_MODE_TBI_MAC)
@@ -1621,7 +1627,8 @@ void lan_host_lane_get(const struct onu_control *ctrl, struct lan_host_lane *out
 		}
 	out->speed = (uint8_t)sgmii_rate_sel;
 	out->an = sgmii_lane.an;
-	out->in_sync = sgmii_lane.in_sync;
+	/* a port that is switched off is not polled: its last reading says nothing about now */
+	out->in_sync = out->port >= 0 && ctrl->lan_port_en_status[out->port] ? sgmii_lane.in_sync : -1;
 	out->decision = out->poll != LAN_HOST_LANE_SERDES ? LAN_HOST_LANE_DEC_NONE
 		      : sgmii_aneg_try < 6 ? LAN_HOST_LANE_DEC_PENDING
 		      : sgmii_lane.by_fallback ? LAN_HOST_LANE_DEC_FALLBACK : LAN_HOST_LANE_DEC_PAGE;
@@ -1767,6 +1774,10 @@ STATIC enum onu_errorcode lan_port_worker_tail(struct onu_control *ctrl, const u
 		lan_loop_det_latch_clear(port);
 	if (ctrl->ploam_fsm_enable)
 		return onu_lan_status_update(ctrl, port);
+	/* nobody updates the status while the PON line is off: say here that the port is down, or the poll that follows an enable finds
+	   "up" as before and never clocks the port again (a lane without auto-negotiation has no other sign of its link) */
+	if (!enable)
+		ctrl->lan_link_status[port].up = 0;
 	return ONU_STATUS_OK;
 }
 

@@ -1,25 +1,4 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/*@ mtd.h — the flash partitions as Linux and U-Boot name them, and the o32 MTD ioctl ABI (W908, TASKS #658 F-E).
- *
- * PURE (host tests too):
- *   · /proc/mtd: the rows "mtdN: <size hex> <erasesize hex> \"<name>\"" (the header line, and any line not of that shape,
- *     skipped). A name is 0..31 PRINTABLE bytes (0x20..0x7e): a row whose name holds any other byte, or is longer, is not a row
- *     — it can never compare equal to a name a caller asks for. A name that two rows carry is AMBIGUOUS, and every lookup here
- *     answers "absent" for it;
- *   · the kernel command line's mtdparts= (cmdlinepart's grammar), the partition map U-Boot passed;
- *   · U-Boot's dual-image naming on these boards: the booting slot is called "linux", the other keeps "image0" / "image1"
- *     (addmtdparts0 / addmtdparts1 — CLAUDE.md flash map).
- * SYS (MIPS): mtd_rows_load() (/proc/mtd + each row's sysfs offset), the o32 MTD ioctls and mtd_erase().
- *
- * Why ours: no C library parses /proc/mtd or mtdparts= (mtd-utils' libmtd reads sysfs and is a shared library). Until W908
- * six parsers lived in five programs (flash_test, flash_health, unit_env, config_onu, stick_id, plus the MTD write guard), with
- * different rules for an unprintable name, for two partitions with one name and for a second mtdparts= device; and three
- * programs carried their own copy of the ioctl numbers.
- *
- * WHICH SLOT BOOTED stays each program's POLICY, built from these facts: flash_test requires three sources to agree (the
- * command line's linux offset, the linux partition's sysfs offset, the names); unit_env takes the names, then the committed
- * slot on a one-slot layout; config_onu's U-Boot page takes the names, then the linux partition's size; `config_onu switch`
- * keeps stock's `cut -c 31`. */
 #ifndef LIB_MTD_H
 #define LIB_MTD_H
 
@@ -77,7 +56,7 @@ struct mtdio_erase { u32 start, length; };
 #define MTDIO_UNLOCK      MIPS_IOW('M', 6, 8)
 #define MTDIO_ISLOCKED    MIPS_IOR('M', 23, 8)
 
-#if defined(__mips__)
+#if defined(NG_SYS)
 /* <root>/proc/mtd into buf (bufcap bytes), its rows into r[] (the first cap), each stored row's offset from
  * <root>/sys/class/mtd/mtd<idx>/offset (decimal, Linux mtdpart.c; -1 when unreadable). root "" on the unit, "." in a sandbox.
  * Returns the number of rows the text has (as mtd_rows), or -errno when /proc/mtd cannot be read. */

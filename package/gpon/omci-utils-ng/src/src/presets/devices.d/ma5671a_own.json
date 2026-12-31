@@ -19,6 +19,11 @@
    "olt_vendor": "HWTC",
    "image": "Peter-Pon",
    "src": "DATA: a user's report of a line"
+  },
+  {
+   "olt_vendor": "HWTC",
+   "image": "Peter-Pon",
+   "src": "DATA: a user's report of a line"
   }
  ],
  "lines_src": "no recording of a line"

@@ -26,8 +26,8 @@ include $(INCLUDE_DIR)/kernel.mk
 
 PKG_NAME:=gpon_sfp_i2c_drv
 PKG_VERSION:=2.2.1
-PKG_RELEASE:=9
-PP_DRIVER_REV:=r705
+PKG_RELEASE:=10
+PP_DRIVER_REV:=r711
 
 PKG_MAINTAINER:=Peter Pon <336728588+metal-stress@users.noreply.github.com>
 PKG_LICENSE:=GPL-2.0

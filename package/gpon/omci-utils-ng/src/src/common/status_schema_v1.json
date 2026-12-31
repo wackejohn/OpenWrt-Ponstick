@@ -1,5 +1,5 @@
 {
-  "_doc": "omci-ng/1 status documents: the shape every producer must emit (port_scoping/omci_utils/STATUS_SCHEMA.md). A key may be ADDED within omci-ng/1 (add it here and in STATUS_SCHEMA.md in the same change); a key no producer fills (a constant, or never written) is REMOVED here, in STATUS_SCHEMA.md and from its readers in the same change (STATUS_SCHEMA.md section 2 rule 4, the user 2026-11-11); a renamed or changed key gets one line in the overlay changelog; a key is never retyped. Every leaf is \"<type>|<class>\". Types: int, num (int or float), str, bool; a trailing ? = may also be null. Class (D12, DECISIONS.md, amended 2026-10-01 / TASKS #521): diagnostic = no personal data, a debug log may carry it; personal = identifies a user, a unit or its operator (serials, vendor/equipment ids, addresses): LuCI shows it, a log carries it only with the user's consent (status_check.py --strip-personal removes it, --keep-personal keeps it, both drop every key this schema does not class); secret = a CREDENTIAL (DECISIONS D38: the values that let someone clone the subscription - the GPON serial, the PLOAM password, the LOID and the LOID password - and every other password / key): LuCI and every document on the unit show it in clear, NOTHING that leaves the unit carries it - every stripper removes it in every mode, consent or not (an own leaf's object marks it with \"secret\": true). An object with \"__nullable__\": true may be null; [\"list\", item, n] = a list of item, of exactly n entries (null = any length), [\"list\", item, n, \"nullable\"] = the same or null; \"$name\" = the object in defs. \"writer\" {document: program}: a document whose envelope tool names the program that writes it, not the document (one program, three documents: persona.json and owner.json are omcid's, W1408, W1419) - its section is still the document's name.",
+  "_doc": "omci-ng/1 status documents: the shape every producer must emit. A key may be ADDED within omci-ng/1; a key no producer fills (a constant, or never written) is REMOVED here and from its readers in the same change; a renamed or changed key gets one line in the changelog; a key is never retyped. Every leaf is \"<type>|<class>\". Types: int, num (int or float), str, bool; a trailing ? = may also be null. Class: diagnostic = no personal data, a debug log may carry it; personal = identifies a user, a unit or its operator (serials, vendor/equipment ids, addresses): LuCI shows it, a log carries it only with the user's consent (the log's stripper removes it without consent and keeps it with it; both drop every key this schema does not class); secret = a CREDENTIAL (the values that let someone clone the subscription - the GPON serial, the PLOAM password, the LOID and the LOID password - and every other password / key): LuCI and every document on the unit show it in clear, NOTHING that leaves the unit carries it - every stripper removes it in every mode, consent or not (an own leaf's object marks it with \"secret\": true). An object with \"__nullable__\": true may be null; [\"list\", item, n] = a list of item, of exactly n entries (null = any length), [\"list\", item, n, \"nullable\"] = the same or null; \"$name\" = the object in defs. \"writer\" {document: program}: a document whose envelope tool names the program that writes it, not the document (one program, three documents: persona.json and owner.json are omcid's) - its section is still the document's name.",
   "envelope": {
     "schema": "str|diagnostic",
     "tool": "str|diagnostic",
@@ -38,6 +38,12 @@
         "erase_ms": "int|diagnostic",
         "at_s": "int|diagnostic",
         "by": "str|diagnostic"
+      },
+      "earlier": {
+        "__nullable__": true,
+        "failed": "int|diagnostic",
+        "repeated": "int|diagnostic",
+        "copy": "int|diagnostic"
       }
     },
     "cred_change": {
@@ -125,7 +131,13 @@
         "value": "int|diagnostic",
         "stored": "int|diagnostic",
         "source": "str|diagnostic",
-        "lane_mode": "int?|diagnostic"
+        "host_link": "str?|diagnostic"
+      },
+      "enh_options": {
+        "__nullable__": true,
+        "value": "int|diagnostic",
+        "stored": "int|diagnostic",
+        "source": "str|diagnostic"
       },
       "tod": {"__nullable__": true, "enabled": "bool|diagnostic", "pps": "bool|diagnostic"},
       "dying_gasp": {"__nullable__": true, "a2": "int|diagnostic"},
@@ -140,6 +152,7 @@
         "pending_save": "bool|diagnostic"
       },
       "policy": {"allow_host_boot_env": "bool|diagnostic", "save_min_gap_s": "int|diagnostic"},
+      "router_eeprom": {"setting": "str?|diagnostic", "now": "str?|diagnostic", "stored": "str?|diagnostic"},
       "write_protect": {
         "enabled": "bool|diagnostic",
         "sdk_set": "bool?|diagnostic",
@@ -267,7 +280,6 @@
       "alarms": ["list", {"mono_ms": "int|diagnostic", "source": "str|diagnostic", "kind": "str|diagnostic", "code": "int|diagnostic", "name": "str|diagnostic", "set": "bool|diagnostic"}, null],
       "link": ["list", {"mono_ms": "int|diagnostic", "kind": "str|diagnostic", "port": "int?|diagnostic", "index": "int?|diagnostic", "old": "int?|diagnostic", "new": "int?|diagnostic", "speed": "int?|diagnostic", "duplex": "int?|diagnostic"}, null],
       "optic_states": ["list", {"mono_ms": "int|diagnostic", "state": "int|diagnostic", "name": "str|diagnostic"}, null],
-      "gaps": ["list", {"device": "str|diagnostic", "cause": "str|diagnostic", "from_ms": "int|diagnostic", "to_ms": "int?|diagnostic"}, null],
       "gaps": ["list", {"device": "str|diagnostic", "cause": "str|diagnostic", "from_ms": "int|diagnostic", "to_ms": "int?|diagnostic"}, null],
       "rx_dips": ["list", {"mono_ms": "int|diagnostic", "rx_nw": "int|diagnostic", "mean_nw": "int|diagnostic", "samples": "int|diagnostic"}, null],
       "lost": {"timeline": "int|diagnostic", "ploam": "int|diagnostic", "alarms": "int|diagnostic", "link": "int|diagnostic", "optic_states": "int|diagnostic", "ploam_kept": "int|diagnostic", "gaps": "int|diagnostic", "rx_dips": "int|diagnostic"}
@@ -546,7 +558,9 @@
         "pon.tree_us_class": ["list", "int?|diagnostic", null],
         "pon.tree_us_mean_pm": ["list", "int?|diagnostic", null],
         "pon.own_ds_kbps": ["list", "int?|diagnostic", null],
-        "pon.tree_ds_pm": ["list", "int?|diagnostic", null]
+        "pon.tree_ds_pm": ["list", "int?|diagnostic", null],
+        "tmu.us_drop_ps": ["list", "int?|diagnostic", null],
+        "tmu.ds_drop_ps": ["list", "int?|diagnostic", null]
       },
       "peak": {
         "id": ["list", "str|diagnostic", null], "v": ["list", "int|diagnostic", null],
@@ -611,6 +625,7 @@
       "gem_in_use": ["list", "int|diagnostic", null]
     },
     "qos_hw": {
+      "__optional__": true,
       "tconts": ["list", {"idx": "int|diagnostic", "alloc_id": "int|diagnostic", "egress_port": "int?|diagnostic",
                           "preempt_port": "int?|diagnostic"}, null],
       "gem_ports": ["list", {"id": "int|diagnostic", "idx": "int|diagnostic", "is_omci": "int|diagnostic", "is_mc": "int|diagnostic",
@@ -626,14 +641,16 @@
                                     "mc": "int|diagnostic", "interworking": "int|diagnostic", "meter": "int?|diagnostic",
                                     "color_marking": "int|diagnostic", "exception_profile": "int|diagnostic",
                                     "ext_vlan": "int?|diagnostic"}}, null],
-      "queues": ["list", {"idx": "int|diagnostic", "egress_port": "int?|diagnostic", "sbin": "int|diagnostic",
+      "queues": ["list", {"__optional__": true, "idx": "int|diagnostic", "egress_port": "int?|diagnostic", "sbin": "int|diagnostic",
                           "scheduler": "int|diagnostic", "input": "int|diagnostic", "tcont": "int?|diagnostic",
                           "weight": "int|diagnostic", "mode": "int|diagnostic", "sbin_enable": "int|diagnostic",
                           "wred": "int|diagnostic", "avg_weight": "int|diagnostic", "size": "int|diagnostic",
                           "reservation": "int|diagnostic", "thr_red": "int|diagnostic", "thr_green_max": "int|diagnostic",
                           "thr_green_min": "int|diagnostic", "thr_yellow_max": "int|diagnostic",
                           "thr_yellow_min": "int|diagnostic", "p_green": "int|diagnostic", "p_yellow": "int|diagnostic",
-                          "path": ["list", "int|diagnostic", null], "shaper": "int?|diagnostic"}, null],
+                          "path": ["list", "int|diagnostic", null], "shaper": "int?|diagnostic", "dir": "str?|diagnostic",
+                          "dropped": {"__nullable__": true, "unassigned": "int|diagnostic", "green": "int|diagnostic",
+                                      "yellow": "int|diagnostic", "red": "int|diagnostic"}}, null],
       "schedulers": ["list", {"idx": "int|diagnostic", "weight": "int|diagnostic", "level": "int|diagnostic",
                               "use_tcont": "int|diagnostic", "scheduler_id": "int|diagnostic", "port_idx": "int|diagnostic",
                               "connected": "int|diagnostic", "use_regular": "int|diagnostic", "policy": "int|diagnostic",
@@ -645,6 +662,15 @@
                           "pbs": "int|diagnostic", "color_aware": "int|diagnostic", "mode": "int|diagnostic"}, null],
       "egress_ports": ["list", {"epn": "int|diagnostic", "enable": "int|diagnostic", "thr_unassigned": "int|diagnostic",
                                 "thr_green": "int|diagnostic", "thr_yellow": "int|diagnostic", "thr_red": "int|diagnostic"}, null],
+      "drops": {"__nullable__": true,
+                "up": {"queues": "int|diagnostic", "unread": "int|diagnostic", "total": "int|diagnostic",
+                       "busiest": {"__nullable__": true, "queue": "int|diagnostic", "dropped": "int|diagnostic"}},
+                "down": {"queues": "int|diagnostic", "unread": "int|diagnostic", "total": "int|diagnostic",
+                         "busiest": {"__nullable__": true, "queue": "int|diagnostic", "dropped": "int|diagnostic"}}},
+      "us_pause": {"__nullable__": true, "mode": "str|diagnostic", "in_force": "int|diagnostic", "why": "str?|diagnostic",
+                   "link": "str|diagnostic", "partner_pause": "int?|diagnostic", "partner_asym": "int?|diagnostic",
+                   "flow_mac": "str?|diagnostic", "assert_used": "int|diagnostic", "release_used": "int|diagnostic",
+                   "used_now": "int|diagnostic"},
       "calls": "int|diagnostic",
       "errors": ["list", "str|diagnostic", null],
       "cost_ms": "int|diagnostic"
@@ -841,7 +867,6 @@
           "__optional__": true,
           "n": "int|diagnostic",
           "name": "str|diagnostic",
-          "g988": "str|diagnostic",
           "size": "int|diagnostic",
           "props": "str|diagnostic",
           "fmt": "str|diagnostic",
@@ -1127,6 +1152,7 @@
                                    "reasons": ["list", "str|diagnostic", null], "ms": "int?|diagnostic",
                                    "result": "str?|diagnostic", "line": "str?|diagnostic", "credentials": "str?|diagnostic",
                                    "dying_gasp_result": "str?|diagnostic"}},
+      "olt_restarts": {"__nullable__": true, "count": "int|diagnostic", "first_s": "int|diagnostic", "last_s": "int|diagnostic"},
       "last_reload": {"__nullable__": true, "mono_s": "int|diagnostic", "by": "str?|diagnostic",
                       "live": ["list", "str|diagnostic", null],
                       "refused": ["list", {"key": "str?|diagnostic", "why": "str?|diagnostic"}, null],
@@ -1152,12 +1178,12 @@
                  "stalls": "int|diagnostic", "stalls_routine": "int|diagnostic", "o5_silences": "int|diagnostic"}
     },
     "persona": {"__installed__": "base.local", "v": "int|diagnostic", "key": "str|personal", "model_key": "str|diagnostic",
-                "name": "str?|diagnostic", "label": "str?|personal", "oem": "str?|authored",
+                "name": "str?|authored", "label": "str?|personal", "oem": "str?|authored",
                 "base": {"by": "str|diagnostic", "local": "bool|diagnostic", "key": "str?|diagnostic", "ident_pad": "str|diagnostic",
-                         "build": {"__nullable__": true, "presented": "str|personal", "shape_of": "str|diagnostic",
+                         "build": {"__nullable__": true, "presented": "str|personal", "shape_of": "str|authored",
                                    "why": "str|diagnostic", "held": "bool|diagnostic"},
-                         "option": {"value": "str?|diagnostic", "rejected": "bool|diagnostic"},
-                         "table": {"__nullable__": true, "device": "str|diagnostic", "error": "str|diagnostic"},
+                         "option": {"value": "str?|authored", "rejected": "bool|diagnostic"},
+                         "table": {"__nullable__": true, "device": "str|authored", "error": "str|diagnostic"},
                          "matched": {"__nullable__": true, "device": "str|personal", "label": "str?|personal",
                                      "vendor_id": "str?|diagnostic", "equipment_id_prefix": "str?|personal"},
                          "identity_match": "bool?|diagnostic",
@@ -1206,7 +1232,7 @@
                                            "lines": "int|diagnostic"}, null],
                 "library": {"file": "str|diagnostic", "loaded": "bool|diagnostic", "error": "str?|diagnostic",
                             "devices": "int|diagnostic", "stacks": "int|diagnostic",
-                            "local": ["list", {"file": "str|diagnostic", "name": "str?|diagnostic",
+                            "local": ["list", {"file": "str|personal", "name": "str?|personal",
                                                "loaded": "bool|diagnostic", "error": "str?|diagnostic"}, null]},
                 "not_delivered": ["list", {"class": "int|diagnostic", "name": "str?|authored"}, null],
                 "accepted_unapplied": "int|diagnostic",
@@ -1340,10 +1366,11 @@
       "requests_cut": "bool|diagnostic",
       "original_is_model": "str|diagnostic"
     },
-    "olt_asked": {
+    "olt_asked": {"__installed__": "persona_installed",
       "since_s": "int|diagnostic",
       "rule": "str|diagnostic",
-      "persona": "str?|diagnostic",
+      "persona": "str?|authored",
+      "persona_installed": "bool|diagnostic",
       "requests": "int|diagnostic",
       "retransmitted": "int|diagnostic",
       "mib_resets": "int|diagnostic",
@@ -1367,13 +1394,13 @@
     },
     "library": {
       "v": "int|diagnostic",
-      "devices": ["list", {"__installed__": "installed", "name": "str|diagnostic", "label": "str?|personal", "oem": "str?|authored",
+      "devices": ["list", {"__installed__": "installed", "name": "str|authored", "was": ["list", "str|diagnostic", null], "label": "str?|personal", "oem": "str?|authored",
                            "family": "str?|diagnostic", "grade": "str|diagnostic",
                            "evidence_from": ["list", "str|diagnostic", null, "nullable"], "lines": "int|diagnostic",
                            "operators": ["list", "str|authored", null],
                            "auto": "bool|diagnostic", "installed": "bool|diagnostic",
-                           "service_point": {"__nullable__": true, "class": "int?|diagnostic", "words": "str?|diagnostic"},
-                           "cells": ["list", {"id": "str|diagnostic", "value": "str?|diagnostic", "state": "str|diagnostic"}, null],
+                           "service_point": {"__nullable__": true, "class": "int|diagnostic"},
+                           "cells": ["list", {"__optional__": true, "id": "str|diagnostic", "value": "str?|diagnostic", "state": "str|diagnostic", "inferred": "bool|diagnostic", "vendor_code": "str|diagnostic"}, null],
                            "router_advice": "bool|diagnostic",
                            "instances": {"known": "str|diagnostic"},
                            "g": "int?|diagnostic", "l": "str?|diagnostic", "s": "str?|diagnostic", "k": "int?|diagnostic",
@@ -1461,7 +1488,8 @@
                 "flash_map": {"source": "str|diagnostic", "mtdparts": "str?|diagnostic",
                               "sizes_k": ["list", "int?|diagnostic", null], "match": "str?|diagnostic"},
                 "converted": "bool|diagnostic",
-                "model": "str?|diagnostic", "model_basis": "str?|diagnostic"},
+                "model": "str?|diagnostic", "model_basis": "str?|diagnostic",
+                "factory_record": "str?|diagnostic", "factory_oui": "str?|diagnostic"},
       "eeprom": {"verdict": "str|diagnostic", "basis": "str|diagnostic",
                  "census": {"__nullable__": true, "a0": "str|diagnostic", "a2": "str|diagnostic"},
                  "chip_valid": "bool?|diagnostic", "chip_cc_ok": "bool?|diagnostic", "chip_br": "int?|diagnostic", "chip_diag": "int?|diagnostic",
@@ -1666,7 +1694,9 @@
     "assist_facts": {
       "__optional__": true,
       "copies": "int?|diagnostic",
+      "earlier": "int?|diagnostic",
       "deactivations": "int?|diagnostic",
+      "every_min": "int?|diagnostic",
       "refused_writes": "int?|diagnostic",
       "delivered": "int?|diagnostic", "not_delivered": "int?|diagnostic", "unclear": "int?|diagnostic",
       "key": "str?|diagnostic",

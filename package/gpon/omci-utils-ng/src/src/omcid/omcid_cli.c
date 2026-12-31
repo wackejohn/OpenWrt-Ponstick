@@ -34,6 +34,8 @@ static omcid_cli_rx_fn g_rx;
 static u32 g_action_timeout = CLI_ACTION_TIMEOUT_DEFAULT;
 
 void omcid_cli_set_rx(omcid_cli_rx_fn fn) { g_rx = fn; }
+static omcid_cli_tx_fn g_rms_tx;
+void omcid_cli_set_tx(omcid_cli_tx_fn fn) { g_rms_tx = fn; }
 u32 omcid_cli_action_timeout(void) { return g_action_timeout; }
 static void dbg_levels_reset(void);
 static bool g_quit;
@@ -394,10 +396,6 @@ static int mer_collect(struct omci_ctx *ctx, struct mib *mib, u16 class_id, u16 
 		const struct omcid_lib_class *lib = cls->attrs ? omcid_persona_lib_of(cls) : NULL;
 		const struct omcid_model_class *mc = omcid_model_of(cls);
 		r->added = lib ? lib->added : 0u;
-		/* layout 0 = no row of omcid's table describes the class (mib.uc: neither judged nor reported missing; meg's
-		 * headers are its layout): the identity's own class, AND a class omcid implements outside its model — ME 332
-		 * (omcid_me_sec.c) — since the MIB page's table (src/mib/me751.json) is generated from the model's own sources
-		 * (omcid751_me.json + omcid819_later.json): no model row = no table row */
 		r->layout = (lib && !lib->added) ? 0u : !omcid_model_find(class_id) ? 0u
 			    : (mc && mc == omcid_model_layout(class_id, 2u)) ? 2u : 1u;
 	}
@@ -1304,10 +1302,8 @@ static void c_almd(struct cli *c, char *args)
 	pr(c, "errorcode=%d \n", CE_OK);
 }
 
-#define OMCID_IOC_GPE_OMCI_WINDOW_SET 0x9f040477u
 #define SWIU_WINDOW 2048u
 #define SWIU_END_TIMEOUT_MS 300000u
-struct swiu_window_io { u32 len; u8 data[7936]; };   /* the whole struct zeroed (7940 bytes), len = n (< 7937), the bytes copied */
 
 static int swiu_step(struct cli *c, u16 image, u8 action, const u8 *content, u32 clen, u32 retries)
 {
@@ -1358,7 +1354,6 @@ static int swiu_step(struct cli *c, u16 image, u8 action, const u8 *content, u32
 
 static int swiu_upgrade(struct cli *c, u16 image, u8 commit, u8 activate, const char *path)
 {
-	static struct swiu_window_io win;
 	static u8 sect[1 + SWIU_WINDOW];
 	u8 start[5], end[12];
 	long size;
@@ -1390,10 +1385,7 @@ static int swiu_upgrade(struct cli *c, u16 image, u8 commit, u8 activate, const 
 			out("ERROR(%d) %s file window %u read failed\n", 0, path, window);
 			return -1;
 		}
-		memset(&win, 0, sizeof win);
-		win.len = (u32)n;
-		memcpy(win.data, sect + 1, (u32)n);
-		rc = c->ctx ? omci_api_issue(c->ctx, OMCID_IOC_GPE_OMCI_WINDOW_SET, &win, (u32)sizeof win) : -1;
+		rc = c->ctx ? plat_sections_put(c->ctx->plat, sect + 1, (u32)n) : -1;
 		if (rc) {
 			out("ERROR(%d) SW Image window set failed, api_ret=%d\n", 0, rc);
 			return -13;
@@ -1777,24 +1769,16 @@ static void c_dmls(struct cli *c, char *args)
 }
 
 /* ==================================================================== the versions vig / omcivg */
-#define OMCID_IOC_ONU_VERSION_GET 0x41e00104u
 #define OMCID_SW_VERSION    "6BA1896SPE2C05"            /* the vendor's value */
 #define OMCID_SW_INTERNAL   "1620-00802-05-00-000D-01"  /* the vendor's value */
 
 static void c_vig(struct cli *c, char *args)
 {
-	static u8 buf[480];
 	char onu[80];
 	const char *api = "7.5.1";
-	u32 n;
 	if (help(c, args, omcid_cli_usage_vig))
 		return;
-	memset(buf, 0, sizeof buf);
-	if (omci_api_issue(c->ctx, OMCID_IOC_ONU_VERSION_GET, buf, sizeof buf) == 0 &&
-	    (n = (u32)strnlen((const char *)buf, sizeof buf)) < sizeof onu) {
-		memcpy(onu, buf, n);
-		onu[n] = 0;
-	} else {
+	if (plat_version_get(omcid_plat(c->ctx), onu, sizeof onu) != 0) {
 		strlcpy(onu, "n/a", sizeof onu);
 		api = "n/a";
 	}
@@ -1813,7 +1797,6 @@ static void c_omcivg(struct cli *c, char *args)
 static void c_rms(struct cli *c, char *args)
 {
 	static u8 frame[1976];
-	static u8 ex[4 + 1980];
 	u32 count;
 	int n, rc;
 	if (help(c, args, omcid_cli_usage_rms))
@@ -1829,18 +1812,15 @@ static void c_rms(struct cli *c, char *args)
 		return;
 	}
 	if (frame[3] == OMCI_DEV_BASELINE && n == 40) {
-		memcpy(ex + 4, frame, 40);
-		ex[44] = 0; ex[45] = 0; ex[46] = 0; ex[47] = 0x28;
+		frame[43] = 0x28;                                  /* the trailer 00 00 00 28 (the rest of the frame is 0) */
 		count = 44;
 	} else if (frame[3] == OMCI_DEV_EXTENDED && (u32)n < 1980u) {
-		memcpy(ex + 4, frame, (u32)n);
 		count = (u32)n;
 	} else {
 		pr(c, "errorcode=%d\n", CE_ERROR);
 		return;
 	}
-	ex[0] = (u8)(count >> 24); ex[1] = (u8)(count >> 16); ex[2] = (u8)(count >> 8); ex[3] = (u8)count;
-	rc = omci_api_issue(c->ctx, OMCID_IOC_OMCI_SEND, ex, count + 4u);
+	rc = g_rms_tx ? g_rms_tx(c->ctx, frame, count) : c->ctx ? plat_omci_send(c->ctx->plat, frame, count) : 0;
 	pr(c, "errorcode=%d\n", rc > 0 ? 0 : rc);
 }
 

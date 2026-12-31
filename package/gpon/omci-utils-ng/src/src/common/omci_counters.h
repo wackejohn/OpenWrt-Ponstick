@@ -1,23 +1,4 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/*@ omci_counters.h — OUR omcid's OMCI counters (TASKS #632, W832, 2026-10-21): a struct in omcid's own memory, counted
- * by its OMCI hook (src/omcid/omcid_hook.c, at the two OMCI ioctls) and published in /var/run/omci-ng/omci_stats.json
- * (src/omcid/omcid_sys_stats.c; the renderer is src/omci_ngd/ngd_pure.c ngd_omci_json, which omci_ngd's ngd.json `omci` shares
- * with its neutral values — STATUS_SCHEMA §27 / §7).
- * Until W832 the counters were lib_hook's shared stats page, /var/run/omci-ng/stats (a 1024-byte file omci_ngd created and
- * clocked, mapped by the hook — src/omcid/hook/step3_page.{c,h} after TASKS #632 step 3); the counting rule below is that page's, moved
- * VERBATIM. Only the file's own words went (magic, version, bytes, the reserved words): nothing reads a layout any more.
- * Across an omcid restart in one boot the counters CONTINUE from the document the previous omcid published (the page survived
- * an omcid restart in tmpfs; omcid_sys_stats.c omcid_stats_init reads the document back and refuses anything its own renderer
- * would not write again byte for byte).
- *
- * dir[0] = downstream (OLT -> ONU, the event fifo, id 4); dir[1] = upstream (ONU -> OLT, the send ioctl, counted after the
- * driver returned >= 0). ⚠ "Accepted" is not "sent": outside O5 the driver drops an upstream OMCI message and still returns 0
- * (oracle mod_onu gpe_omci_send @0x24904-0x24928: PLOAM state != 5 -> debug print, return 0; our port mirrors it), and the
- * hook cannot tell, so such a message is counted as upstream (review W496 F9).
- * A message is counted when it has >= 8 bytes and device id 0x0A (baseline) or 0x0B (extended); otherwise short_msg /
- * other_dev. All counters are u32 and wrap (a reader takes differences modulo 2^32). Timestamps are clock_s as last set by
- * omcid's loop (omio_counters_clock: CLOCK_MONOTONIC seconds, once per loop pass — the hook reads no clock per message);
- * 0 = never. */
 #ifndef OMCI_COUNTERS_H
 #define OMCI_COUNTERS_H
 
@@ -43,11 +24,6 @@ struct omio_dir_stats {
 	u32 result[16];    /* responses (AK set, AR clear) of an OMIO_RESULT_ACTIONS action, by result code (low nibble) */
 };
 
-/*@ The error ring: the last OMIO_ERR_SLOTS responses with a non-zero result (the responses counted in dir[].result[1..15]),
- * in either direction. Writer (omcid_hook.c ring_put, only on such a response): n = err_head++; slot err[n % 16]; the three
- * data words and seq = 2n+2, which names the record. A reader (ngd_pure.c ngd_ring_read) takes record n only if its slot's seq
- * is 2n+2 (a slot of an earlier lap, or one never written, is skipped). omcid's one thread writes and reads them: no seqlock
- * since TASKS #658 F7 (W907). Never payload bytes. */
 #define OMIO_ERR_SLOTS 16u
 struct omio_err {
 	u32 seq;       /* 2n+2 = record n; 0 = never written */
@@ -79,11 +55,5 @@ u32 omio_me_slot(u16 cls);
 
 /* Count one message. msg/len = the OMCI message (no length word). O(1), no syscall, no allocation. s may not be NULL. */
 void omio_count(struct omio_stats *s, u32 dir, const u8 *msg, u32 len);
-/* Count one upstream exchange buffer {u32 length; u8 message[]} as passed to the send ioctl (exchange_len = the exchange's
- * length word). */
-void omio_count_send(struct omio_stats *s, const u8 *p_data, u32 exchange_len);
-/* the downstream element (p_data, n valid bytes) as the event FIFO delivers it (an id-4 frame, cut by its two length words; a
- * payload under 12 bytes = short_msg); s NULL = parse only */
-void omio_count_recv(struct omio_stats *s, const u8 *p_data, u32 n);
 
 #endif

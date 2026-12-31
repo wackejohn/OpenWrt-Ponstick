@@ -1,17 +1,4 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/*@ pf_doc.c — the export writer, the import reader and the trial's plan (pf.h; W1189 §1.7, §1.8). PURE.
- *
- * THE ALLOW-LIST IS BY CONSTRUCTION: a device member reaches an export only when PROFILE_FIELDS (src/common/profile_fields.h)
- * names it in the `lib_device` column of an EXPORTED row (pf_device_key_ok reads the table itself — no second list to drift),
- * or it is one of the four members every entry needs (name, label, evidence, mib_text). Whatever else omcid's answer carries is
- * not written; a provenance text (about, note, src, <field>_src) is left out at every depth. The line and the verdict are
- * machine-derived from the status documents (omcid.json, omci_stats.json, service_map.json) but for the owner's two texts.
- *
- * THE PLAN of an import (W1334 §5.6 "Writers", "`overrides[]` — THE IMPORT PLAN'S ALONE"; W1418, W1419, W1432 §5; pf.h
- * pf_plan): the trial writes gpon.onu.persona = the profile's name and NOTHING ELSE — an import types no owner option, and every
- * value the owner set stays his and wins. What the plan says is THE RESOLVER's answer about the candidate (the loader's one-shot
- * `omcid --check-profile FILE --resolve`), projected: its persona.cells[] rows with `same` false (`overrides[]`) and its
- * owner.changes[] rows (`checks[]`). The applet compares nothing. */
 #include "pf.h"
 #include "omng_prof_rows.h"
 #include "profile_fields.h"
@@ -28,7 +15,8 @@ bool pf_is_text_key(const char *k, u32 n)
 	       (n > 4 && !memcmp(k + n - 4, "_src", 4));
 }
 
-static const char *const STRUCT_KEYS[] = { "name", "label", "evidence", "mib_rows_text", "rows_in_force", "model", "id", NULL };
+/* module_mib: an older profile may hold it; it is installed as it came, and omcid says that it no longer reads it */
+static const char *const STRUCT_KEYS[] = { "name", "label", "evidence", "mib_rows_text", "rows_in_force", "model", "id", "module_mib", NULL };
 _Static_assert(PF_FILE_MAX == PF_DEVICE_MAX + 32u * 1024u, "an export holds its device and the rest (pf.h)");
 
 bool pf_device_key_ok(const char *key, u32 n)
@@ -407,7 +395,6 @@ int pf_import_read(const char *text, u32 n, struct pf_imp *imp, strbuf *dev, cha
 	}
 	if (!jv_strict(text, n, 32, true, &doc) || !jv_is(doc, '{'))
 		return fail(why, cap, "the file is not a profile export (it is not one JSON object)") ? 0 : -1;
-	/*@ W1334 Part 4: the format first — an export r681-r683 wrote is refused with the one plain reason, whatever it holds */
 	if (jv_get(doc, "format", &v) && jv_s64(v, &fmt) && fmt >= 1 && fmt < PROFILE_FORMAT)
 		return fail(why, cap, "the export was " PROFILE_FORMAT_EARLIER) ? 0 : -1;
 	jit_start(doc, &it);
@@ -430,9 +417,6 @@ int pf_import_read(const char *text, u32 n, struct pf_imp *imp, strbuf *dev, cha
 	    !jv_is(imp->model, '{'))
 		return fail(why, cap, "the export holds no device and model") ? 0 : -1;
 	(void)jv_get(doc, "based_on", &imp->based_on);
-	/*@ the device: its members are the allow-list's (an unknown one is refused, a provenance text left out); the name forced into
-	 * the local profiles' x_ space, the evidence forced provisional; the template stays inline (mib_text: ONE file, W1334 part
-	 * O6b — the loader checks it) */
 	char name[PF_NAME_MAX + 8] = "";
 	if (!get_text(imp->device, "name", name + 2, sizeof name - 2) || !name[2])
 		return fail(why, cap, "the export's device has no name") ? 0 : -1;
@@ -496,8 +480,7 @@ int pf_import_read(const char *text, u32 n, struct pf_imp *imp, strbuf *dev, cha
 		copy_value(dev, x, 0, &imp->dropped_texts);
 	}
 	sb_putc(dev, '}');
-	{   /*@ W1446 FL: the library device the export was made from (its name alone) — the installed profile shows that device's
-	     * fidelity (omcid_library.c local_new) */
+	{
 		char bname[PF_NAME_MAX] = "";
 		if (imp->based_on.n && get_text(imp->based_on, "name", bname, sizeof bname) && bname[0]) {
 			sb_puts(dev, ",\"based_on\":{\"name\":");
@@ -712,7 +695,7 @@ int pf_plan(const struct pf_imp *imp, struct jv ans, strbuf *out, char *why, u32
 	if (jit_start(cells, &it))
 		while (jit_next(&it, NULL, &x)) {
 			struct jv id, ow, md;
-			if (!jv_get(x, "same", &v) || !jv_bool(v, &b) || b)   /* profile-mutant:plan_same_false */
+			if (!jv_get(x, "same", &v) || !jv_bool(v, &b) || b)
 				continue;
 			if (!jv_get(x, "id", &id) || !jv_get(x, "owner", &ow) || !jv_get(x, "model", &md))
 				continue;

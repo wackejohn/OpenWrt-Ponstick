@@ -1,0 +1,123 @@
+{
+ "format": "oem-tables-1",
+ "oem": "broadcom",
+ "image": "5043gcnt4_VOIP_SILABS_BDK_RDK_RDKWIFI_TR104v2_WL21D2GA3251113",
+ "label": "Technicolor FGA2235",
+ "file": "lib/libomciutil.so",
+ "sha256": "05d3d9c3b92f508d0faf07ba06c500c5a1e07ef1bcc8223d1691f2262bbb7c9e",
+ "src": "DATA: a recording of a line",
+ "attrs_whole": false,
+ "classes_whole": false,
+ "std_types": {"0": "the one layout recorded"},
+ "defined_options": [1],
+ "defined_src": "1: the recording holds the attribute",
+ "access_src": "G.988 for the attributes the module's own class lacks; null: the module's own",
+ "modes": [{"name": "standard", "std_types": [0], "src": "DATA: a recording of a line"}],
+ "tables": [
+  {
+   "index": 1, "class": 7, "name": "Software image", "std": 0, "created_by": "onu", "actions": null,
+   "attrs": [
+    {"n": 1, "type": "octets", "size": 14, "read": null, "write": null, "sbc": null, "option": 1},
+    {"n": 2, "type": "u8", "size": 1, "read": null, "write": null, "sbc": null, "option": 1},
+    {"n": 3, "type": "u8", "size": 1, "read": null, "write": null, "sbc": null, "option": 1},
+    {"n": 4, "type": "u8", "size": 1, "read": null, "write": null, "sbc": null, "option": 1},
+    {"n": 5, "name": "Product code", "type": "octets", "size": 25, "read": true, "write": false, "sbc": false, "option": 1},
+    {"n": 6, "name": "Image hash", "type": "octets", "size": 16, "read": true, "write": false, "sbc": false, "option": 1}
+   ]
+  },
+  {
+   "index": 2, "class": 134, "name": "IP host config data", "std": 0, "created_by": "onu", "actions": null,
+   "attrs": [
+    {"n": 1, "type": "u8", "size": 1, "read": null, "write": null, "sbc": null, "option": 1},
+    {"n": 2, "type": "octets", "size": 6, "read": null, "write": null, "sbc": null, "option": 1},
+    {"n": 3, "type": "octets", "size": 25, "read": null, "write": null, "sbc": null, "option": 1},
+    {"n": 4, "type": "u32", "size": 4, "read": null, "write": null, "sbc": null, "option": 1},
+    {"n": 5, "type": "u32", "size": 4, "read": null, "write": null, "sbc": null, "option": 1},
+    {"n": 6, "type": "u32", "size": 4, "read": null, "write": null, "sbc": null, "option": 1},
+    {"n": 7, "type": "u32", "size": 4, "read": null, "write": null, "sbc": null, "option": 1},
+    {"n": 8, "type": "u32", "size": 4, "read": null, "write": null, "sbc": null, "option": 1},
+    {"n": 9, "type": "u32", "size": 4, "read": null, "write": null, "sbc": null, "option": 1},
+    {"n": 10, "type": "u32", "size": 4, "read": null, "write": null, "sbc": null, "option": 1},
+    {"n": 11, "type": "u32", "size": 4, "read": null, "write": null, "sbc": null, "option": 1},
+    {"n": 12, "type": "u32", "size": 4, "read": null, "write": null, "sbc": null, "option": 1},
+    {"n": 13, "type": "u32", "size": 4, "read": null, "write": null, "sbc": null, "option": 1},
+    {"n": 14, "type": "octets", "size": 25, "read": null, "write": null, "sbc": null, "option": 1},
+    {"n": 15, "type": "octets", "size": 25, "read": null, "write": null, "sbc": null, "option": 1},
+    {"n": 16, "name": "Relay agent options", "type": "u16", "size": 2, "read": true, "write": true, "sbc": false, "option": 1}
+   ]
+  },
+  {
+   "index": 3, "class": 256, "name": "ONU-G", "std": 0, "created_by": "onu", "actions": null,
+   "attrs": [
+    {"n": 1, "type": "octets", "size": 4, "read": null, "write": null, "sbc": null, "option": 1},
+    {"n": 2, "type": "octets", "size": 14, "read": null, "write": null, "sbc": null, "option": 1},
+    {"n": 3, "type": "octets", "size": 8, "read": null, "write": null, "sbc": null, "option": 1},
+    {"n": 4, "type": "u8", "size": 1, "read": null, "write": null, "sbc": null, "option": 1},
+    {"n": 5, "type": "u8", "size": 1, "read": null, "write": null, "sbc": null, "option": 1},
+    {"n": 6, "type": "u8", "size": 1, "read": null, "write": null, "sbc": null, "option": 1},
+    {"n": 7, "type": "u8", "size": 1, "read": null, "write": null, "sbc": null, "option": 1},
+    {"n": 8, "type": "u8", "size": 1, "read": null, "write": null, "sbc": null, "option": 1},
+    {"n": 9, "type": "u8", "size": 1, "read": null, "write": null, "sbc": null, "option": 1},
+    {"n": 10, "type": "octets", "size": 24, "read": null, "write": null, "sbc": null, "option": 1},
+    {"n": 11, "type": "octets", "size": 12, "read": null, "write": null, "sbc": null, "option": 1},
+    {"n": 12, "type": "u8", "size": 1, "read": null, "write": null, "sbc": null, "option": 1},
+    {"n": 13, "type": "u16", "size": 2, "read": null, "write": null, "sbc": null, "option": 1}
+   ]
+  },
+  {
+   "index": 4, "class": 257, "name": "ONU2-G", "std": 0, "created_by": "onu", "actions": null,
+   "attrs": [
+    {"n": 1, "type": "octets", "size": 20, "read": null, "write": null, "sbc": null, "option": 1},
+    {"n": 2, "type": "u8", "size": 1, "read": null, "write": null, "sbc": null, "option": 1},
+    {"n": 3, "type": "u16", "size": 2, "read": null, "write": null, "sbc": null, "option": 1},
+    {"n": 4, "type": "u8", "size": 1, "read": null, "write": null, "sbc": null, "option": 1},
+    {"n": 5, "type": "u8", "size": 1, "read": null, "write": null, "sbc": null, "option": 1},
+    {"n": 6, "type": "u16", "size": 2, "read": null, "write": null, "sbc": null, "option": 1},
+    {"n": 7, "type": "u8", "size": 1, "read": null, "write": null, "sbc": null, "option": 1},
+    {"n": 8, "type": "u8", "size": 1, "read": null, "write": null, "sbc": null, "option": 1},
+    {"n": 9, "type": "u16", "size": 2, "read": null, "write": null, "sbc": null, "option": 1},
+    {"n": 10, "type": "u32", "size": 4, "read": null, "write": null, "sbc": null, "option": 1},
+    {"n": 11, "type": "u16", "size": 2, "read": null, "write": null, "sbc": null, "option": 1},
+    {"n": 12, "type": "u8", "size": 1, "read": null, "write": null, "sbc": null, "option": 1},
+    {"n": 13, "type": "u16", "size": 2, "read": null, "write": null, "sbc": null, "option": 1},
+    {"n": 14, "type": "u16", "size": 2, "read": null, "write": null, "sbc": null, "option": 1}
+   ]
+  },
+  {
+   "index": 5, "class": 264, "name": "UNI-G", "std": 0, "created_by": "onu", "actions": null,
+   "attrs": [
+    {"n": 1, "type": "u16", "size": 2, "read": null, "write": null, "sbc": null, "option": 1},
+    {"n": 2, "type": "u8", "size": 1, "read": null, "write": null, "sbc": null, "option": 1},
+    {"n": 3, "type": "u8", "size": 1, "read": null, "write": null, "sbc": null, "option": 1},
+    {"n": 4, "type": "u16", "size": 2, "read": null, "write": null, "sbc": null, "option": 1},
+    {"n": 5, "name": "Relay agent options", "type": "u16", "size": 2, "read": true, "write": true, "sbc": false, "option": 1}
+   ]
+  },
+  {
+   "index": 6, "class": 278, "name": "Traffic scheduler", "std": 0, "created_by": "onu", "actions": null,
+   "attrs": [
+    {"n": 1, "type": "u16", "size": 2, "read": null, "write": null, "sbc": null, "option": 1},
+    {"n": 2, "type": "u16", "size": 2, "read": null, "write": null, "sbc": null, "option": 1},
+    {"n": 3, "type": "u8", "size": 1, "read": true, "write": true, "sbc": null, "option": 1},
+    {"n": 4, "type": "u8", "size": 1, "read": null, "write": null, "sbc": null, "option": 1}
+   ]
+  },
+  {
+   "index": 7, "class": 336, "name": "ONU dynamic power management control", "std": 0, "created_by": "onu", "actions": null,
+   "attrs": [
+    {"n": 1, "type": "u8", "size": 1, "read": null, "write": null, "sbc": null, "option": 1},
+    {"n": 2, "type": "u8", "size": 1, "read": null, "write": null, "sbc": null, "option": 1},
+    {"n": 3, "type": "u16", "size": 2, "read": null, "write": null, "sbc": null, "option": 1},
+    {"n": 4, "type": "u16", "size": 2, "read": null, "write": null, "sbc": null, "option": 1},
+    {"n": 5, "type": "u32", "size": 4, "read": null, "write": null, "sbc": null, "option": 1},
+    {"n": 6, "type": "u32", "size": 4, "read": null, "write": null, "sbc": null, "option": 1},
+    {"n": 7, "type": "u32", "size": 4, "read": null, "write": null, "sbc": null, "option": 1},
+    {"n": 8, "type": "u16", "size": 2, "read": null, "write": null, "sbc": null, "option": 1},
+    {"n": 9, "type": "u64", "size": 8, "read": null, "write": null, "sbc": null, "option": 1},
+    {"n": 10, "type": "u8", "size": 1, "read": null, "write": null, "sbc": null, "option": 1},
+    {"n": 11, "type": "u8", "size": 1, "read": null, "write": null, "sbc": null, "option": 1},
+    {"n": 12, "type": "u32", "size": 4, "read": null, "write": null, "sbc": null, "option": 1}
+   ]
+  }
+ ]
+}

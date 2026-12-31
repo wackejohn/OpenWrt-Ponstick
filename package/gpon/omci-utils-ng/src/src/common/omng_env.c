@@ -20,7 +20,7 @@
 #include <sys/file.h>
 #include <sys/sysmacros.h>
 
-#if defined(__mips__)
+#if defined(NG_SYS)
 #define LOCK_PATH "/var/lock/fw_printenv.lock"   /* fw_env_main.c's, the one both images' fw_* tools take */
 
 void (*omng_env_written_hook)(struct omng_uenv *x);
@@ -90,12 +90,6 @@ static void lock_drop(struct omng_uenv *x)
 	x->lockfd = -1;
 }
 
-/*@ TASKS #732 (W1147): who holds the lock on the file fd is open on — /proc/locks (fs/locks.c lock_get_status: "N: FLOCK  ADVISORY
- * WRITE <pid> <major>:<minor>:<inode> 0 EOF", major / minor in hex; a WAITER's line "N: -> FLOCK ..." has one field more, so its
- * pid field reads "WRITE" and the pattern does not match it) matched by the file's device and inode, the name from
- * /proc/<pid>/comm: "pid 1234 (fw_printenv)", else "another process" (the holder gone, or not visible from here, or a
- * filesystem whose stat() device is not the superblock's that /proc/locks prints — btrfs subvolumes, W1248; the unit's
- * /var/lock is tmpfs). Read in pieces, so a long /proc/locks is never cut. */
 static void lock_holder(int fd, char *out, u32 cap)
 {
 	struct stat st;
@@ -172,7 +166,7 @@ int omng_uenv_open(struct omng_uenv *x, const char *cfg, const char *lock, u32 u
 	omng_uenv_unlock(x);
 	if (x->mem && x->len < len) omng_uenv_release(x);
 	if (!x->mem) {                                /* a mapping still held is REUSED: its address stays (config_onu's
-						       * co_env_peek pointers keep their pre-r626 lifetime) */
+						       * co_env_peek pointers keep their earlier lifetime) */
 		void *m = mmap(NULL, len, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
 		if (m == MAP_FAILED) return -errno;
 		x->mem = m;
@@ -245,8 +239,7 @@ int omng_uenv_safety(const struct omng_uenv *x, char *why, u32 cap)
 		return OMNG_ENVSAFE_UNREADABLE;
 	}
 	for (u32 i = 0; i < e->cfg.ndev && i < 2; i++) copy_geo(&e->cfg.dev[i], &geo[i]);
-	return omng_envsafe_check(e->img[0], e->redundant ? e->img[1] : NULL, e->envsize, e->current,
-				  e->redundant && e->scheme == UENV_FLAG_BOOLEAN, geo, why, cap);
+	return omng_envsafe_check(e->img[0], e->redundant ? e->img[1] : NULL, e->envsize, e->current, geo, why, cap);
 }
 
 /* 8. */
@@ -356,8 +349,6 @@ int omng_uenv_write(struct omng_uenv *x, const char *const *names, const char *c
 	u32 hdr = e->redundant ? 5 : 4, dlen = e->envsize - hdr;
 	const u8 *cur = e->img[e->current] + hdr;
 	u8 *sim = e->work + hdr;
-	/*@ the batch: the keys whose stored value is NOT equivalent (same() under this lock, on this read), and not a MAC kept
-	 * (keep_mac, W1368: decided on this read, so nothing can change it before the write) */
 	for (u32 i = 0; i < n; i++) {
 		bool keep = (w->keep_mac >> i) & 1u;
 		const char *st = w->same || keep ? uenv_get(cur, dlen, names[i]) : NULL, *val = values[i];
@@ -367,12 +358,9 @@ int omng_uenv_write(struct omng_uenv *x, const char *const *names, const char *c
 		}
 		if (st && w->same && w->same(i, st, w->ctx, &val)) continue;
 		w->idx[w->nb] = i;
-		w->val[w->nb] = val;                  /* the callback's value, when it built one from the stored */ /*@ W862 */
+		w->val[w->nb] = val;                  /* the callback's value, when it built one from the stored */
 		w->nb++;
 	}
-	/*@ W523 credential guard (omng_envguard.h): a batch that would DELETE a present nPassword / nSerial / goi_config / ethaddr
-	 * is refused whole — the tripwire below only sees variables OUTSIDE the batch (the -g mode-1 delete of nPassword passed
-	 * it because it was IN the batch). W1036: the guard's ONE exception (nPassword's delete) only when the caller arms it */
 	for (u32 k = 0; k < w->nb; k++) {
 		const char *pv = uenv_get(cur, dlen, names[w->idx[k]]), *v = w->val[k];
 		w->chg[k] = v[0] ? !pv || !str_eq(pv, v) : pv != NULL;   /* a delete of an absent variable is no change */
@@ -441,7 +429,12 @@ int omng_env_boot_check(const char *flag, const char *tag)
 		v = OMNG_ENVSAFE_UNREADABLE;
 		snprintf(why, sizeof why, "the U-Boot environment cannot be read through /etc/fw_env.config (%d)", r);
 	} else {
+		const struct uenv *e = &x.e;
 		v = omng_uenv_safety(&x, why, sizeof why);
+		if (e->redundant && e->scheme == UENV_FLAG_BOOLEAN && memcmp(e->img[0] + 5, e->img[1] + 5, e->envsize - 5) &&
+		    uenv_select(e->img[0], e->img[1], e->envsize, e->scheme, NULL) != e->current)
+			slog(LOG_NOTICE, "%s%sboth copies of the U-Boot environment are marked as current and they differ (a write was cut short): "
+			     "the one U-Boot starts from is used, copy %d", tag ? tag : "", tag ? ": " : "", e->current);
 	}
 	if (omng_env_doc_hook) omng_env_doc_hook(r ? NULL : &x, r, false);
 	omng_uenv_release(&x);
@@ -466,14 +459,6 @@ int omng_env_boot_check(const char *flag, const char *tag)
 	return v;
 }
 
-/*@ W950: the env config of a program running in PREINIT (unit_env's reset, flash_map's layout change): /etc/fw_env.config does not
- * exist yet there (uci-defaults 30_uboot-envtools writes it into the overlay), so the one that file would write
- * (package/boot/uboot-tools/uboot-envtools/files/lantiq) on the ONE mtd /proc/mtd names "uboot_env", into `tmpcfg`: its copies
- * decided by the partition's size (omng_envsafe_copies — the same rule): the pair at +0 / +0x40000, or one copy at +0 (a 64 KiB
- * uboot_env: the T&W board's, W1434 part ZB). NULL when /etc/fw_env.config exists (use it); `tmpcfg` otherwise — removed, so the
- * open fails, when /proc/mtd names no single uboot_env or one too small for a copy. The env-safety verdict (omng_envsafe.h)
- * still checks it against U-Boot's own env_offs / env_offs_redund before any write. Until W950 this was unit_env.c's
- * reset_cfg(). */
 const char *omng_uenv_preinit_cfg(const char *tmpcfg)
 {
 	if (access("/etc/fw_env.config", F_OK) == 0) return NULL;

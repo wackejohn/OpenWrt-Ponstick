@@ -113,7 +113,7 @@ function the compiler reads:
                    build's read of the template's "2 0" line); ONU-G 256 #0 — every GEM port network CTP's Create and Set is
                    answered a processing error without it, so the line gets no service (omcid_me_datapath.c
                    omcid_gemctp_validate: its traffic management option), and the module's own traffic management option reads
-                   0 (omcid_api_qos.c omcid_traffic_management_opt). A lookup with a fallback is no member (ONU2-G 257 #0 in
+                   0 (omcid_core.c omcid_traffic_management_opt). A lookup with a fallback is no member (ONU2-G 257 #0 in
                    omcid_api_qos.c omci_api_priority_scale_get: the GEM block length without it).
   cell_instances() THE CELLS' — the instance of every coordinate of ident_cells.CORE (CLASS.ATTRIBUTE: the class's one instance,
                    0; CLASS.INSTANCE.ATTRIBUTE: that instance), COMPUTED from that tuple and listed nowhere else: every model
@@ -178,7 +178,7 @@ PLUGIN_TYPES = (22, 23, 24, 47, 48, 243, 244, 245, 246, 247, 248, 249, 32, 35, 3
 PLUGIN_ATTRS = {(5, 1): True, (5, 2): True, (6, 1): False}   # (class, attribute): 0 taken too (an empty slot)
 # THE ENGINE'S, each with its site (the docstring's paragraph): ONU data — omcid_mib.c, the upload / upload-next / MIB reset /
 # get-all-alarms' addressee and mib_data_sync_set; ONU-G — omcid_me_datapath.c omcid_gemctp_validate (a GEM port CTP refused
-# without it), omcid_api_qos.c omcid_traffic_management_opt
+# without it), omcid_core.c omcid_traffic_management_opt
 MANDATORY = ((2, 0, "ONU data"), (256, 0, "ONU-G"))
 OLD_TOKENS = {
     'per_id': 'values_by_id', 'runtime': 'per_unit', 'run_time': 'per_unit', 'uploaded': 'not_uploaded (its complement)',

@@ -1,19 +1,4 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/*@ co_cred.h — TASKS #572 (W747): did a GPON credential CHANGE since the previous boot? — PURE tier (host-testable).
- *
- * Four credentials, each as the boot's consumers read it (co_cred_sys.c cred_inputs, W747 §2; W922, TASKS #657 D2 step 1:
- * the boot's own rule, co_pure.h co_sn_config / co_pw_config):
- *   CC_SERIAL  the configured gpon.onu.nSerial the driver can take, else env nSerial (the boot's onu step `onu gtcsns`)
- *   CC_PLOAM   the configured gpon.onu.ploam_password, else env nPassword, else the vendor default (`onu gtccs`;
- *              co_pure.h CO_PW_VENDOR_DEFAULT_WORDS — gpon.ploam.nPassword until W922 step 4)
- *   CC_LOID    gpon.onu.omci_loid, else env omci_loid (omcid's rule, src/common/omng_loid.h — D37, W876)
- *   CC_LPWD    gpon.onu.omci_lpwd, else env omci_lpwd
- * Each value present is reduced to a keyed digest, HMAC-SHA256(salt, domain || canonical bytes), and compared with the
- * previous boot's digest. The salt is 32 random bytes made once per unit (getrandom) and kept, with the digests, in the
- * record file (/etc/omci-ng/cred_change.state, 0600) — neither ever leaves the unit, is logged or printed. Only BOOLEANS
- * leave: one syslog line and the `cred_change` status document (STATUS_SCHEMA.md §19), both rendered here from the
- * comparison alone (struct co_cred_cmp holds no value and no digest).
- */
 #ifndef CO_CRED_H
 #define CO_CRED_H
 
@@ -47,9 +32,6 @@ struct co_cred_in {
 	s8 ploam_src;                      /* CC_SRC_*: where the PLOAM password came from */
 	s8 vendor_default;                 /* 1 the decoded PLOAM password is the vendor default "0000000000", 0 not, -1 unknown */
 };
-/*@ where the PLOAM password came from: none · env nPassword · the vendor default (neither the settings nor the env hold one; W922
- * step 4 — until then /etc/config/gpon's gpon.ploam.nPassword, "config") · gpon.onu.ploam_password (W922: the configured one,
- * the boot's first source) */
 enum { CC_SRC_NONE = 0, CC_SRC_ENV = 1, CC_SRC_DEFAULT = 2, CC_SRC_SETTINGS = 3 };
 
 /* the outcome: booleans only (this struct is all that the log line and the document are rendered from) */
@@ -64,7 +46,6 @@ struct co_cred_cmp {
 	s8 vendor_default;                 /* -1 unknown */
 };
 
-/*@ HMAC-SHA256(salt, "omng-cred-change 1" 0 <key> 0 <form> 0 <bytes>) */
 void co_cred_digest(const u8 salt[CO_CRED_SALT], int which, u8 form, const u8 *v, u32 n, u8 out[SHA256_LEN]);
 /* fill r->set / r->dig from in, with r->salt already set */
 void co_cred_fill(struct co_cred_rec *r, const struct co_cred_in *in);
@@ -77,7 +58,7 @@ void co_cred_compare(const struct co_cred_rec *prev, const struct co_cred_rec *c
 		     struct co_cred_cmp *out);
 /* the outcome when nothing could be compared (state ENV_UNREADABLE / NO_SALT): every field unknown */
 void co_cred_unknown(struct co_cred_cmp *out, u8 state);
-/* the ONE syslog line (no value, no digest) and the document's section object {…} */ /*@ STATUS_SCHEMA.md §19 */
+/* the ONE syslog line (no value, no digest) and the document's section object {…} */
 void co_cred_line(const struct co_cred_cmp *c, strbuf *sb);
 void co_cred_section(const struct co_cred_cmp *c, strbuf *sb);
 
@@ -85,11 +66,11 @@ void co_cred_section(const struct co_cred_cmp *c, strbuf *sb);
  * registers) or 16 hex digits (gpon.onu.nSerial's other notation) -> the 8 bytes on the wire (form WIRE, returns 8); anything
  * else is digested as its text (returns -1, the caller uses the text with form TEXT). */
 int co_cred_serial_wire(const char *s, u8 out[8]);
-/* the PLOAM password vendor default: the 10 DECODED bytes are ASCII "0000000000" (CLAUDE.md: decode, never a byte-is-zero
- * test; ten 0x00 bytes are NOT the default) */
+/* the PLOAM password vendor default: the 10 DECODED bytes are ASCII "0000000000" (decode it, never a byte-is-zero
+ * test: ten 0x00 bytes are NOT the default) */
 bool co_cred_ploam_is_default(const u8 b[10]);
 
-#if defined(__mips__)
+#if defined(NG_SYS)
 /* co_cred_sys.c: the check itself, once per boot (marker /var/run/omci-ng/cred_change.boot). 0 = compared (or already this
  * boot); 1 = nothing compared (env unreadable, no salt) or this boot's record not saved. Logs one line, writes
  * /var/run/omci-ng/cred_change.json and, when it changed, /etc/omci-ng/cred_change.state (0600). */

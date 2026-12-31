@@ -529,7 +529,7 @@ int sfp_br_host_link(bool to_stderr)
 	if (g == 0) co_trim(v);
 	int hl = g == 0 ? omng_host_link_parse(v) : g == -ENOBUFS ? -1 : OMNG_HL_AUTO;
 	if (hl < 0) {
-		const char *m = "gpon.onu.host_link not applied: not auto, 1g or 2g5; the EEPROM bit rate follows the automatic lane";
+		const char *m = "gpon.onu.host_link not applied: not auto, 1g, 2g5 or 2g5_aneg_off; the EEPROM bit rate follows the automatic lane";
 		slog(LOG_WARNING, "%s", m);
 		if (to_stderr) ERR("sfp_i2c: %s\n", m);
 		hl = OMNG_HL_AUTO;

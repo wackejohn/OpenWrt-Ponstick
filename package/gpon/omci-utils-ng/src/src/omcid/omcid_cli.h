@@ -9,6 +9,9 @@ void omcid_cli_request(struct omci_ctx *ctx, struct mib *mib, char *req, u32 len
 
 typedef int (*omcid_cli_rx_fn)(struct omci_ctx *ctx, struct mib *mib, const u8 *frame, u32 len);
 void omcid_cli_set_rx(omcid_cli_rx_fn fn);
+/* rms: the message as typed goes to the OLT. The daemon installs omci_tx_wire; NULL = the chip gets it, nothing is recorded (a unit test) */
+typedef int (*omcid_cli_tx_fn)(struct omci_ctx *ctx, const u8 *wire, u32 n);
+void omcid_cli_set_tx(omcid_cli_tx_fn fn);
 
 typedef void (*omcid_cli_stdout_fn)(const char *text, u32 len);
 void omcid_cli_set_stdout(omcid_cli_stdout_fn fn);

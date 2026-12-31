@@ -1,178 +1,4 @@
-/*@
- * pon_watch — fibre-day PON diagnostics logger for the MA5671A port (TASKS #371, #400, #416).
- *
- * A C replacement for pon_watch.sh (r542 and earlier) that writes THE SAME FILES IN THE SAME FORMAT — so
- * fibre_diff.py, `pon_probe.sh diff`, boot_verdict.sh and the tester's "copy /tmp/pon_report.tgz" workflow are
- * unchanged — at a fraction of the cost. The shell version kept the CPU ~51 % busy at a 5 s interval (1.2 %
- * without it, measured on r539): every verb forked the vendor CLI plus sed/awk/tr, and one snapshot took ~17 s.
- * This program starts NO child per sample (and the children it does start are spawned, never forked: pw_spawn = omci-utils-ng's
- * proc_spawn, W1012 / W1021):
- *   · every `onu`/`optic` verb and register read is ONE ioctl on /dev/onu0 or /dev/optic0 — FIO_ONU_CLI
- *     (_IO(1,255)) / FIO_OPTIC_CLI (_IO(200,100)), the same text-command ioctl the vendor tools issue, so the
- *     reply bytes are the driver's own (checked against `onu ploamsg`, `onu onurg 32 0xBDC00108` and
- *     `optic goiesg` on the bench: identical);
- *   · the kernel log is followed through /dev/kmsg and the syslog through logd's own stream (one ubus `log read` call, its
- *     pipe kept — W891), so a tick reads only what is new;
- *   · the omci-ng status documents are stripped in process (omci-utils-ng's stripper, libomng_strip.a, linked in; the schema
- *     compiled once per start — W891);
- *   · the change tier's ubus documents are asked of ubusd in process (ub_call: `ubus call`'s own text, under W1038's bound — W1436);
- *   · the report archive is written in-process (ustar + zlib), and top is replaced by a /proc walk.
- *
- * ⛔⛔ IT NEVER COLLECTS PASSWORDS OR KEYS (user, 2026-09-23: "not save sensitive information that we don't need like
- *     passwords and keys" — reversing the 2026-09-09 capture_secrets instruction). There is no secret tier and no
- *     secret file: every verb whose reply carries a password (`gtcpg`, `gtccg`, `wolcg` — NEVER_VERBS) and the aes_dekey
- *     registers (GTC 0x040-0x04C) are REFUSED in every tier of any plan, like the clear-on-read latches; kernel-log and
- *     syslog lines are passed through sb_redacted() on the way in. This holds in both personal-data modes (below).
- *     ⛔ THE LOGGER'S EXPORT IS THE ONE PLACE WHERE DATA IS STRIPPED (DECISIONS D38, user 2026-10-18: "it should be
- *     completely open and visible inside the unit … That data should only be stripped from the log that leaves the unit").
- *     Every source on the unit keeps every value in clear (the OMCI recorder, omcid's ubus API, the status documents, LuCI,
- *     the system log), so this logger blanks every credential ITSELF, IN BOTH MODES, and relies on no source having done it.
- *     The CREDENTIALS — stripped even with consent (D38: the values that let someone clone the subscription) — are the GPON
- *     serial number (its 4-letter vendor code kept, the 8 hex digits masked: cred_mask()), the PLOAM password, the LOID and
- *     the LOID password, plus every other password / key the OLT provisions. The section "credentials, in BOTH consent
- *     modes" below is the rule: the OMCI recorder's ME/attribute list (omci-utils-ng omio.h omio_secret_attr: ONU-G serial /
- *     logical ONU ID / logical password, the circuit pack's serial; all of ME 65530, 148, 250, 65296, 65317, 65323, 65349), the
- *     ` [secret]` / "secret": true markers, the status schema's credential NAMES and >= 32-hex values. It is applied to
- *     the OMCI recording (emit_omci_trace(), read with `omci_trace --mask` so no marked byte even enters this process; without
- *     consent the service structure is kept and identity / address values are masked by the ME_STRUCT table — D12 amended
- *     "keep structure"), to every omci-ng document as the stripper printed it (json_blank()), to the MIB's mib.json (emit_mib(), json_blank_x()), to the ubus documents, and to the UCI configs and the U-Boot
- *     environment in BUILD.txt (cred_kv_filter()). Anything it cannot parse is left out (fail closed). pd_mask() still runs
- *     over all of it, and its credential passes (cred_mask(): the serial shape, this unit's own serial digits, `loid=` values,
- *     this unit's own LOID / LOID password / PLOAM password, every value held during the run — cred_refresh; one that is an
- *     ordinary word or number only where it is printed as a credential, W1285) run in BOTH modes. Every report says so in one
- *     sentence (CRED_NOTICE: BUILD.txt, INDEX.txt, PLAN.txt, the reader's guide). A plan can only name
- *     /proc/driver/{onu,optic}/<file>, and BUILD.txt runs a fixed command list.
- * ⛔⛔ PERSONAL DATA ONLY WITH THE USER'S EXPLICIT CONSENT (D12, TASKS #453, 2026-09-25) — --collect-personal, from UCI
- *     pon_watch.main.collect_personal, the LuCI "Include personal data" checkbox; OFF by default. What the logger reads
- *     that is personal (measured 2026-09-25 against every verb of the built-in plan, the /proc files it names, BUILD.txt's
- *     commands and the r565 tester capture): the GPON serial (`gtcsng`, and config_onu's / the driver's log lines — since
- *     D38 a credential: masked in both modes), MACs
- *     (ifconfig, uci network, the kernel's ethaddr=), IPv4/IPv6 addresses (ifconfig, uci network, the kernel's ip=, the
- *     dnsmasq/dropbear log lines, IPv6 link-local addresses that embed the MAC), the DHCP DUID and the ULA prefix (uci
- *     network), the node name (`uname -a`), and potentially a LOID, a user name or a DHCP client name in a log line.
- *     Without consent pd_mask() rewrites every file before it is written (its header lists each rule and its limits);
- *     BUILD.txt and the status JSON (`personal`) say which mode a run was recorded in, every run directory carries a CONSENT file, and
- *     a run recorded with consent is deleted at the next consent-off start and left out of the report. Kept in both
- *     modes, having debug value and being about the OLT's protocol rather than the user: onu_id, GEM port IDs, olt_type,
- *     ranging delay. Of the plan's verb entries `gtcsng` returns an identity field (key scan of our CLI replies, 2026-09-25;
- *     the serial shape is masked), and of the verbs added 2026-10-01 (output-parameter scan of our CLI usage blocks) `gtcpig`
- *     (pon_id) and `lanpmcg` (mac_addr, decimal bytes) — both <withheld> without consent (PERSONAL_FIELD, withhold_fields());
- *     no planned GTC register holds the serial (stock_gtc_fiberless.txt).
- *     The omci-utils-ng status documents (/var/run/omci-ng/<name>.json, collected every slow tick; W509, 2026-09-25) carry
- *     personal fields by design (serials, OLT identity, the PLOAM `ident`s — STATUS_SCHEMA.md classes each field): ONLY
- *     the output of the schema-driven stripper is stored (omng_strip: omci-utils-ng's C stripper, linked in — the rule of
- *     status_check.py --strip-personal): without consent every field not classed
- *     diagnostic removed, unknown keys too; with consent `--keep-personal` (personal kept); `secret` fields (the schema's
- *     credential tier, D38) removed in both. Any stripper failure stores a one-line note — never the raw file (emit_omng() below). A document the
- *     schema does not know (no tool — none today: mib.json is tool `mib` since TASKS #523) is collected
- *     raw WITH consent only (json_blank on it, fail closed) and left out without; the header / note says which. mib.json is not
- *     collected here: emit_mib() collects it into mib.log when it changes (the MIB's ONE source, #523).
- * ⛔ READ-ONLY ON THE UNIT, and the rules are enforced on WHATEVER plan is loaded (built-in or --plan-file) —
- *     an unsafe plan is refused at start (rc 3), not merely documented:
- *   · GTC 0x078 dscntrstat, 0x10C usstat, 0x110 usestat are CLEAR-ON-READ: in no register tier, ever — nor any register
- *     whose READ changes state (READ_EFFECT_RANGE, 2026-10-01: GTC MRX3 0x068 pops the PLOAM FIFO, BWMB_RD 0x2F0 advances
- *     the BW-map trace, SXGMII RXERR 0xBD808820 clears, FSQM IMQ/OMQ reads ALLOCATE a segment, RCNT inc/dec reads decrement;
- *     2026-10-06 #562: the DATA0/DATA1 windows of LINK0-2, OCTRLC, ICTRLC0/1 and the merger's LINK and TMU-LINK — a complete
- *     DATA0+DATA1 read POPS a receive-FIFO entry, drv_onu_reg_link.h LEN); and
- *     /proc/driver/onu/gtc (whose dump reads all three and prints aes_dekey) in no proc list (#416); nor
- *     /proc/driver/onu/gtc_clear (r556: READING IT CLEARS the GTC alarm latches — a read is a write); nor
- *     /proc/driver/onu/merge (#562: 7.5.1's merge_dump reads the merger's LINK and TMU-LINK DATA0+DATA1 — two FIFO pops a read).
- *   · the aes_dekey registers (0x040-0x04C) and every verb whose reply carries a password — `gtcpg` (the PLOAM password),
- *     `gtccg` (gtc_cfg_get prints it too, as decimal bytes) and `wolcg` (the wake-on-LAN password) — in NO tier.
- *   · `gtcag` (gtc_alarm_get) CLEARS DSISTAT/USISTAT/BWMSTAT latches and steals alarms from omcid: LATCH tier
- *     only, and the LATCH tier runs only with --latch.
- *   · every verb must be getter-shaped (last letter `g`): setters end in s, *_find in f — and a find verb can
- *     reach optic_ll_mpd_*, which busy-waits ~4.5 minutes.
- *   · reset_mask arguments must be 0, asserted BY POSITION (`gpegcg <gem> <reset_mask> <curr>`): the hazard
- *     arrives through an argument, so a name list cannot see it.
- *
- * TIERS: core (every tick; with it mod_optic's receive-path event counters, /proc/driver/optic/rx_events — emit_rx_events(), W954 —
- *   whole when a count moved, else one line) · slow (every --slow-every ticks — pulled forward onto an O5 reading while a slow snapshot IN
- *   O5 is owed, W1174, slow_due_at() —: the slow verbs, the GTC registers, the /proc/driver dumps, the
- *   kernel's counter files and every interface's statistics — emit_sysfiles()/emit_netstat() —, /proc/gpon_island and
- *   /proc/driver/sfp_i2c/stats — emit_ourfiles() —, the process table with per-CPU figures — emit_proc_table() —, the omci-ng documents, the
- *   OMCI recording, the MIB key) · CHANGE (static configuration — the config getters, the hardware and packet-engine tables,
- *   the ubus network/system documents —, run on the slow tick where the MIB key SETTLES on a new value; change_due()) ·
- *   latch (gtcag; only with --latch). What each source is, its class, tier and cost, and what is deliberately NOT collected:
- *   port_scoping/LOGGER_COVERAGE_2026-10-01.md.
- *
- * OUTPUT (unchanged from pon_watch.sh, plus CONSENT, the omci-ng section, mib.log and the archive's README.md / INDEX.txt)
- *   <dir>/<boot-tag>/NNNN.txt · BUILD.txt (once, DEFER_START_S after start — W531 R4) · PLAN.txt (once, at start) · CONSENT (one line: the personal-data mode; not .txt,
- *           so rotation keeps it)   (no NNNN.secret.txt since 2026-09-23) · steptrace_NNNN.txt (st_dump: on a PLOAM state change
- *           or SIGUSR2). The names a run's files may have are ONE rule, run_file(): the purge, the ageing and the pack read it.
- *           A slow-tier NNNN.txt ends with `===== omci-ng status documents …` and one `===== omci-ng <file> (…) =====`
- *           block per /var/run/omci-ng/<name>.json (or a `== omci-ng <file> NOT COLLECTED: <why>` line) — emit_omng() —
- *           then `===== omci-trace: … =====` and the OMCI messages recorded since the previous slow tick (or one
- *           `== omci-trace NOT COLLECTED: <why>` line) — emit_omci_trace().
- *   <dir>/<boot-tag>/omci_trace.log · kernel.log · syslog.log — every section of the three DELTA streams that carried data
- *           (the omci-trace messages, the dmesg and the logread lines), as the snapshot got it (`# pon_watch tick=N uptime=S`
- *           before each): each is printed in ONE snapshot only, so these keep them when rotation evicts that snapshot. Not
- *           .txt, so rotation keeps them; each bounded (delta_log_max(), one closing line when full); deleted with their run
- *           by consent_purge — delta_log().
- *   <dir>/<boot-tag>/mib.log — OUR omcid's MIB as omci-utils-ng's mib.json (TASKS #523, the ONE MIB source; emit_mib()):
- *           `omci_mib --build` when the MIB key settles on a new value, and the document collected each time it CHANGED —
- *           `# omci-mib: collection N at tick T (…)` + `===== omci-ng mib.json (tool mib; …) =====` + one JSON line, the
- *           stripper's output (tool `mib`): without consent only the values classed diagnostic (the service structure; the
- *           per-value class is mib.uc's DIAG = ME_STRUCT), with consent --keep-personal; secret values removed in both, then
- *           json_blank_x() and pd_mask(). Same bound, same never-evicted rule, same purge as the three delta logs, but a
- *           collection that does not fit makes room by dropping the OLDEST whole collections (mib_log_put(), TASKS #706): mib.log
- *           always ENDS with the newest collection, which is what every reader takes; the snapshot of that tick carries one
- *           `== omci-mib: mib.json collection N (…): … -> mib.log` line (or the section itself when one collection is larger
- *           than the bound).
- *   <dir>/<boot-tag>/change.log — every CHANGE-tier pass (W712 P2, r626: in the snapshot the pass was the first thing rotation
- *           evicted), each under `# pon_watch tick=N uptime=S` and its `# --- change tier, pass N: <why>` line, masked like a
- *           snapshot; bounded at change_log_max() (min(1 MiB, cap/4)), never evicted, purged with its run. The snapshot keeps
- *           the pass's header line and `== change tier, pass N: <bytes> bytes -> change.log` (or the pass itself when
- *           change.log is full; with --once, no run directory, the pass is in once.txt).
- *   <dir>/<boot-tag>/omci_first.log · omci_latest.log · omci_refused.log — TASKS #737 (W1157): the logs omcid KEEPS for the
- *           whole boot (omci-utils-ng src/common/omci_keep.h), copied on a slow tick when one changed — the first provisioning
- *           (from 60 s before the OLT's first MIB reset to 60 s without an OLT message), the latest re-provisioning, and every
- *           distinct OLT request omcid refused or did not answer with its answer, each message followed by its bytes
- *           (`      [hex: …]`). `# pon_watch tick=N uptime=S` + `===== omci-kept: … =====` + omci_trace's text through
- *           ot_filter_line() (hex lines by ot_hex_ok()) and pd_mask(); REPLACED on each copy (states, not deltas); bounded by
- *           delta_log_max(); never evicted, purged with the run; the snapshot carries one `== omci-kept: …` line — emit_kept().
- *   Every file and command output is read as text: a NUL byte in it is written as the two characters `\0` (sb_add_text).
- *   <pack>  (default /tmp/pon_report.tgz) — the whole tree, rewritten every --pack-every slow ticks (5 ⇒ 5 min with the slow
- *           tier on at 12 x 5 s, the shipped default; with it off — --slow-every 0 — never on a schedule after the first), at SIGUSR1 (rpcd's
- *           LuCI download and `omng agent report` send it first) and at a clean stop; renamed into place. Compressing the tree is the logger's largest cost (1.7 s
- *           for a 1.7 MB tree on this MIPS), hence not every minute; since r626 a pack copies the segments that did not change from
- *           the previous archive and is checked whole before it replaces it (pack(), W712 P6). The FIRST pack waits DEFER_START_S
- *           (60 s; W531 R4), a SIGUSR1 / stop before it does not. On the SMP kernel a pack runs OFF the GPON island: the CPU0 pin
- *           of the daemon's first driver ioctl (kernel patches 909/910) is handed back for its length and re-taken by the next
- *           ioctl (island_release(), TASKS #570, W724; status `pack_island_released`). Its first two members, at the archive ROOT, are README.md
- *           (the reader's guide, --guide) and INDEX.txt (built at pack time) — W693, see "the archive's root" below; the third,
- *           when the Connection assistant answered, assist.json (W948: its document, stripped); then service_map.json (TASKS
- *           #672), profile.json and library.json (TASKS #734: the identity's export and library), agent.json (W1002: the agent API's experiments) and drops.json (TASKS #701, W1097: omci_ngd's frozen drop
- *           records — every exit from O5 and every host-link drop, 60 s before to 120 s after), flash_health.json (TASKS #711) and
- *           model.json (TASKS #871: the model section), each when the unit has one.
- *   Line format: `HEALTH …` first, then `RAW <tag> <reply>` + one `<tag> key=value` row per token, or
- *   `MISSING <tag>` when a verb produced no key=value token (usage text is non-empty, so "non-empty" is not
- *   the test).
- *
- *   /var/run/pon_watch.json (--status) — ADDED 2026-09-24 (W427, the LuCI "PON Logger" page): one JSON object,
- *           rewritten atomically every tick, OUTSIDE the tree so it is neither packed nor counted against the cap:
- *           run state, the fibre-attempt timeline (first light, first O5, time in O5), rotation and pack state, and
- *           the READINESS verdict (readiness() below — the fibre-day runbook's timings, not a guess).
- *
- * ROTATION (changed 2026-09-24, W427; the files and their format are not):
- *   · age order is NUMERIC within a run directory. It was lexical, and `%04ld` grows a fifth digit at tick 10000
- *     (13.9 h at 5 s), which sorts BEFORE 9999: from then on every new snapshot was the "oldest" and was deleted the
- *     moment it was written, while the 9xxx set stayed frozen.
- *   · one walk and one sort per tick since r626 (W712 P4): the same victims in the same order as re-walking after each deletion.
- *   · a step trace (steptrace_NNNN.txt) ages with its tick, just before that tick's snapshot (W1174; it sorted after every
- *     snapshot, so on a line whose PLOAM state moves every tick the traces pushed out every unpinned snapshot).
- *   · PINNED snapshots of the current run survive rotation: 0000 (the boot baseline + the logread backlog), and per
- *     fibre attempt the last DARK slow-tier snapshot, the last dark tick, the first PIN_LIT_TICKS ticks from first
- *     light, the first O5 tick — the dark→lit transition that fibre_diff.py needs — and the first O5_SLOW_PINS slow-tier
- *     snapshots whose own reading is O5 (W1174: the grant record and the GTC counters IN O5). Pins are honoured only while
- *     they take at most half of --cap-kb, so the cap stays a hard memory bound.
- *
- * Build: $(TARGET_CC) … pon_watch.c -lomng_strip -lomng_proc -lomng_keys -lubus -lblobmsg_json -ljson-c -lubox -lz  (package/gpon/gpon-pon-watch/Makefile; no selftest in it)
- * Host:  port_scoping/scripts/pw_hostbuild.py --src pon_watch.c --out pon_watch && ./pon_watch --selftest — THE host build
- *        (-DPW_SELFTEST, omci-utils-ng's stripper library from its source, a fake libubus: pw_host/); the ioctls fail off-target
- * EXIT: 0 ok · 1 snapshot incomplete (--once) · 2 BROKEN PROBE (no device node, cannot write) · 3 refused
- *       (unsafe plan or bad argument)
- */
+/* SPDX-License-Identifier: GPL-2.0-only */
 #define _GNU_SOURCE
 #include <arpa/inet.h>
 #include <ctype.h>
@@ -205,42 +31,29 @@
 #include <time.h>
 #include <unistd.h>
 #include <zlib.h>
-#include "proc/proc.h"                            /*@ omci-utils-ng lib/proc: proc_spawn (libomng_proc.a, W1021) */
-#include <libubus.h>                                /* the syslog stream straight from logd (logd_open); the ubus documents (ub_call) */ /*@ W891 */
+#include "proc/proc.h"
+#include <libubus.h>                                /* the syslog stream straight from logd (logd_open); the ubus documents (ub_call) */
 #include <libubox/blobmsg.h>
 #include <libubox/blobmsg_json.h>                   /* the ubus documents' text: `ubus call`'s own formatter (ub_call) */
-#include <omng_strip.h>                             /* the omci-ng documents stripped in process (libomng_strip.a) */ /*@ W891 */
-#include <omng_paths.h>                             /*@ TASKS #657 D1: where the GPON programs are (omci-utils-ng's registry) */
+#include <omng_strip.h>                             /* the omci-ng documents stripped in process (libomng_strip.a) */
+#include <omng_paths.h>
 #include <profile_fields.h>                         /* the identity fields and their classes — profile.json's
-                                                       allow-list without consent (omci-utils-ng's Build/InstallDev) */ /*@ TASKS #734 (W1197) */
+                                                       allow-list without consent (omci-utils-ng's Build/InstallDev) */
 #include <gpon_keys.h>                              /* THE option validator gk_check /
                                                        gk_check_items and the registry's rows (gk_row: a custom profile option's
-                                                       report class) — omci-utils-ng's libomng_keys.a (Build/InstallDev) */ /*@ W1334 part G1b (the second reader's F3) */
+                                                       report class) — omci-utils-ng's libomng_keys.a (Build/InstallDev) */
 #include <omng_ident.h>                             /* the identity text grammar's ONE decoder (omng_ident_next:
-                                                       \xHH, \0) — a credential typed in that grammar is known by its bytes */ /*@ W1334 part G1b (F1) */
-#include <omng_report.h>                            /* r684 part RV1 (review C F1): the report's personal-data line, ONE spelling with
-                                                       gh_issue's, and THE judge of an archive's own bytes (report_purge) */
+                                                       \xHH, \0) — a credential typed in that grammar is known by its bytes */
+#include <omng_report.h>
 
 /* ------------------------------------------------------------------ driver ABI (our driver headers) */
 /* struct fio_exchange (drv_onu_common_interface.h) == struct optic_exchange (drv_optic_interface.h). */
 struct pw_exchange { int error; uint32_t length; void *p_data; };
-#define PW_FIO_ONU_CLI   _IO(1, 255)      /*@ ONU_MAGIC 1, nr 255   — 7.5.1: 0x200001ff on MIPS */
+#define PW_FIO_ONU_CLI   _IO(1, 255)
 #define PW_FIO_OPTIC_CLI _IO(200, 100)    /* OPTIC_MAGIC 200, nr 100 */
-#define PW_ONU_BUF   10600                /* ONU_IO_BUF_SIZE (999zzzzv8): the CLI reply fits in BUF-1 */
-#define PW_OPTIC_BUF 5120                 /* OPTIC_IO_BUF_SIZE (999zzzzzzzzzzg2) */
+#define PW_ONU_BUF   10600                /* ONU_IO_BUF_SIZE: the CLI reply fits in BUF-1 */
+#define PW_OPTIC_BUF 5120                 /* OPTIC_IO_BUF_SIZE */
 
-/*@ ------------------------------------------------------------------ the verb plan
- * THE BUILT-IN PLAN, in the SAME syntax --plan-file reads and --plan-dump writes, so there is one parser and
- * one set of validators for both. One entry per line: <tier> <kind> <text>
- *   tier: core (every tick) · slow (every --slow-every ticks, 12 by default, pulled forward onto an O5 reading while an in-O5 one
- *         is owed — W1174; 0 = off — then ONE per dark stretch after BASELINE_S of dark, the dark baseline, never while lit:
- *         slow_due(), W1006) · latch (only with --latch)
- *   kind: onu | optic (a CLI verb + args) · reg (a 32-bit `onurg` read) · proc-onu | proc-optic (a
- *         /proc/driver/<drv>/<name> dump, slow tier)
- * Every verb was checked 2026-09-09 (W281 §2) to be REGISTERED in our CLI, to have the declared ARITY, and to
- * EXIST in the 7.5.1 oracle; port_scoping/scripts/pon_plan_check.py re-checks this block on the build host.
- * ⚠ ZERO-PAD register offsets to 3 digits (0xBDC00 + 6c is a different address). GTC base 0xBDC00000, FSQM 0xBD500000.
- */
 /* PLAN-BEGIN */
 static const char BUILTIN_PLAN[] =
 	"core onu ploamsg\n" "core onu gtcrg\n" "core onu gtcsg\n" "core onu gtcbsg\n" "core onu gtcsng\n"
@@ -256,7 +69,7 @@ static const char BUILTIN_PLAN[] =
 	"slow onu psmcg\n" "slow onu psmfcg\n" "slow onu psmfemg\n" "slow onu psmfeg\n" "slow onu gpetsg\n"
 	"slow onu gpetncg\n" "slow onu gpetpcg\n" "slow onu onuccg\n" "slow onu gpesg\n" "slow onu gpeigsg\n"
 	"slow onu gpetgsg\n" "slow onu gpeiqsg 0\n" "slow onu gpeeqsg 0\n" "slow onu gpeepsg 0\n"
-	"slow onu gpessg 0\n" "slow onu gpemsg 0\n" "slow onu gpetcg 0 0\n" "slow onu scesg\n"
+	"slow onu gpessg 0\n" "slow onu gpemsg 0\n" "slow onu scesg\n"   /* every queue's discards: emit_qos_hw (omng qos_hw) */
 	"slow optic goisg\n" "slow optic goircg\n" "slow optic goirg\n" "slow optic bosatpg\n"
 	"slow optic bosarcg\n" "slow optic bosatcg\n" "slow optic dcdcasg\n" "slow optic calabcg\n"
 	"slow optic calamcg\n" "slow optic callag\n" "slow optic calcog\n" "slow optic calrog\n"
@@ -264,9 +77,6 @@ static const char BUILTIN_PLAN[] =
 	"slow optic mm1550evg\n" "slow optic mmdevg\n" "slow optic mmdtg\n" "slow optic mmltg\n"
 	"slow optic mmcg\n" "slow optic mpdcg\n" "slow optic ldosg\n" "slow optic opticvg\n"
 	"slow optic opticpcg\n"
-	/*@ The rest of what /proc/driver/onu/gtc used to show (#416), one register at a time: gtc_dump's own
-	   onu_register_read offsets (oracle @0x57828) MINUS aes_dekey 0x040-0x04C (never collected), the three
-	   clear-on-read latches 0x078/0x10C/0x110, the core registers, and the indexed 0x2E8-0x2F0 block. */
 	"slow reg 0xBDC00004\n" "slow reg 0xBDC00008\n" "slow reg 0xBDC0000C\n" "slow reg 0xBDC00010\n"
 	"slow reg 0xBDC00014\n" "slow reg 0xBDC00018\n" "slow reg 0xBDC0001C\n" "slow reg 0xBDC00020\n"
 	"slow reg 0xBDC00024\n" "slow reg 0xBDC00028\n" "slow reg 0xBDC0002C\n" "slow reg 0xBDC00030\n"
@@ -277,69 +87,25 @@ static const char BUILTIN_PLAN[] =
 	"slow reg 0xBDC00100\n" "slow reg 0xBDC00104\n" "slow reg 0xBDC00114\n" "slow reg 0xBDC00118\n"
 	"slow reg 0xBDC00138\n" "slow reg 0xBDC0013C\n" "slow reg 0xBDC00144\n" "slow reg 0xBDC00148\n"
 	"slow reg 0xBDC0014C\n" "slow reg 0xBDC002D8\n" "slow reg 0xBDC002F4\n" "slow reg 0xBDC002F8\n"
-	/*@ TASKS #626 (2026-10-17, anime4000's OLT stick): BWMT_CTRL (a running BW-map trace switches 7.5.1's scheme detector off)
-	 * and BWMMASK — neither has a read effect (not in the clear-on-read set, gate 2in) */
 	"slow reg 0xBDC002DC\n" "slow reg 0xBDC002E4\n"
 	"slow proc-onu gpe_gem_port\n" "slow proc-onu octrlg\n" "slow proc-onu ictrlg\n" "slow proc-onu octrll\n"
 	"slow proc-onu ictrll\n" "slow proc-onu fsqm\n" "slow proc-onu iqm\n" "slow proc-onu ssb\n"
 	"slow proc-onu tmu\n" "slow proc-onu status\n" "slow proc-onu version\n"
 	"slow proc-optic status\n" "slow proc-optic monitor\n" "slow proc-optic gainset\n"
 	"slow proc-optic temperatures\n"
-	/*@ LOGGER_COVERAGE_2026-10-01 (user: "we should be logging all possible data"): the getters the plan did not run. Each was
-	   classified from its 7.5.1 handler tree (reg_effect --root + the call closure, port_scoping/LOGGER_COVERAGE_2026-10-01.md
-	   §2): no clear-on-read register, no write but an indirect-access select (IND) or a PE-mailbox request (MBX), no password. */
 	"slow onu gtclctg\n" "slow onu gtcpig\n" "slow onu gpetbssg 0\n" "slow onu gpebtcg 0\n" "slow onu gpebptcg 0\n"
 	"slow onu gpebpcg 0 0 0\n"
 	"slow optic bertsg\n" "slow optic goivsg\n" "slow optic caldsg\n" "slow optic mpdtg\n" "slow optic calmpg\n"
 	"slow optic caldavg\n"
 	"slow proc-onu pe_live\n"
-	/* the ordered COP/PE table-write history for tester reports — OFF by
-	   default (module param cop_trace=0), so /proc/driver/onu/cop_trace is empty and the snapshot skips it at no cost; a tester
-	   enabling it (echo 1 > /sys/module/mod_onu/parameters/cop_trace) gets the ring in every slow snapshot. */ /*@ #599 (W773 §4.6, DEVIATIONS §B `cop pe trace ring`) */
 	"slow proc-onu cop_trace\n"
-	/*@ W659 (TASKS #546): the gtcag alarm set WITHOUT its acknowledge (DEVIATIONS B39, W653 §2.1: four status loads — no clear-on-read
-	   register, no write): the levels now, each latch, and since-load acknowledge counts. Slow, not core: the counts are cumulative
-	   (two slow snapshots bound every acknowledge between them) and the level word DSSTAT_1 is already a core register. */
 	"slow proc-onu gtc_alarm\n"
-	/*@ W659 §6 (TASKS #546): the upstream grant per Alloc-ID (DEVIATIONS B41, W653 §6.1: GTC_TCONT + BWMAPRH/RL reads, no write,
-	   no trace FIFO). ⚠ ONE READ SLEEPS ~64-130 ms (63 usleep_range): affordable here — once per slow tick (60 s), inside a
-	   snapshot that already takes 0.4-0.85 s; the logger has no deadline that short (kmsg and logread wait in kernel/pipe
-	   buffers), and the sleep costs no CPU. Never core. */
 	"slow proc-onu tcont_grant\n"
-	/*@ TASKS #784 (W1338, DEVIATIONS B56; B62 / B63, W1437 part SG): the host lane's poll state and since-load counters — the
-	   AN enable bit as the driver last wrote it, the last sync reading, the AN decision (page / fallback), the committed link
-	   and the loss being confirmed (look), sync losses by how long they lasted (absorbed: loss_gone_*; took the link down:
-	   loss_down_*), the 8b/10b receive errors the polls summed, re-kicks, rate switches, pages, fallbacks. Memory only: the
-	   dump reads no register (the TBISTAT sync bit is LIVE, not latched — measured on the bench spare, W1437 part SG; the
-	   8b/10b error counter, which a read clears, has the driver's poll as its one reader), so every slow tick may read it;
-	   two snapshots bound every event between them. Why: a router that loses the module's link until a reseat (W1309 §4.1). */
 	"slow proc-onu host_lane\n"
-	/*@ W1437 part LG (DEVIATIONS B59-B61): the shared-fibre load view — the upstream short windows, this module's own downstream
-	   and the shared multicast, and the owner's downstream sweep: its mode, its latch and the trip's evidence (the clauses that
-	   fired, the numbers they judged), its hold-offs and per-clause verdict counts. Totals only by construction: the dump
-	   prints nothing per Port-ID or per slice. A read clears nothing and no longer closes an open slice (W1437 part PL2: while
-	   rows are open the compensated counters answer the slice's start value); the dump reads two GTC status words, the two
-	   GEM counters in wrap mode only, and ICTRLG's software byte table. Slow, beside host_lane: every number is cumulative, and
-	   a sweep that latched itself off leaves its evidence here and nowhere else (omci_ngd publishes only the state). */
 	"slow proc-onu pon_load\n"
-	/*@ The FORWARDING-plane tables, promoted from the change tier to SLOW (anime4000 2026-10-13, ISSUE_ANIME4000_VEIP_MULTIVLAN §7):
-	   to pin a per-service forwarding "fight" (one GEM carries everything, another sends upstream but never receives downstream,
-	   then stalls) these must be sampled REPEATEDLY — the change tier dumps them only once the provider's set-up has settled,
-	   which never catches a MAC flip-flop or a mid-fight state. Each is tiny (< 1 KB, a few ms through the PE mailbox): the
-	   per-bridge FLOOD MAP (gpe_bridge, ONU_GPE_BRIDGE_TABLE), the FID assignment (gpe_fidass + gpe_fidassmasked), the VID→FID
-	   table (gpe_vlan), the GEM→FID mapping (gpe_dsgem / gpe_usgem), and the learned short-forward MAC table (gpe_shortfwdmac —
-	   ADDRESSES: PROC_CONSENT, so a NOT COLLECTED line without the user's consent, the raw table with it). vlan_hw (above) gives
-	   the DECODED wiring; these give the raw hardware state and let a flip-flop show across consecutive slow ticks. */
 	"slow proc-onu gpe_bridge\n" "slow proc-onu gpe_fidass\n" "slow proc-onu gpe_fidassmasked\n" "slow proc-onu gpe_vlan\n"
 	"slow proc-onu gpe_dsgem\n" "slow proc-onu gpe_usgem\n" "slow proc-onu gpe_shortfwdmac\n"
-	/*@ W1451 TV: the IPv4 multicast forwarding rows (gpe_shortfwdipv4mc), promoted from the change tier — a router's join makes
-	   or removes one at any time, never only when the set-up settles; its group address withheld without consent
-	   (PROC_MASK_COL), the bridge / FID / port map kept: the row a TV channel needs, and the FID it went under (TASKS #843) */
 	"slow proc-onu gpe_shortfwdipv4mc\n"
-	/*@ #604 (2026-10-15, ISSUE_604_WACKE_MGMT_VLAN §9), promoted from the change tier: the per-port egress gates of the
-	   management-VLAN IP-host path, sampled REPEATEDLY beside emit_bp_traffic's counters — gpe_bridgeport (per bridge port: the
-	   ME 79 egress_filter_mask, the DA filter mode, the tagging-filter enables), gpe_lanport_vlan (LAN port 4's ext VLAN
-	   enables: run2 showed them OFF), gpe_tagg (the tagging filters ME 84 programs). Each < 1 KB, a few ms (PE mailbox). */
 	"slow proc-onu gpe_bridgeport\n" "slow proc-onu gpe_lanport_vlan\n" "slow proc-onu gpe_tagg\n"
 	/* the CHANGE tier: static configuration, read when the provider's set-up has settled (the MIB key — ME 2 MIB data sync +
 	   omci_ngd's MIB-reset count — stable over one slow interval after it changed), never at a fixed rate (change_due()) */
@@ -354,7 +120,7 @@ static const char BUILTIN_PLAN[] =
 	"change onu gpealcg 0\n" "change onu gpeafcg 0\n" "change onu gpelecg 0\n" "change onu gpevtcg 0\n" "change onu gpeefcg 0\n"
 	"change onu gpebctg 0\n" "change onu gpebtg 0\n" "change onu gpebpctg 0\n" "change onu gpebptg 0\n" "change onu gpegctg 0\n"
 	"change onu gpeiqcg 0\n" "change onu gpeaecg 0\n" "change onu gpeglcg 0\n" "change onu gpeeeg 0\n" "change onu gpevsmg 0\n"
-	"change onu gpesvg 0\n" "change onu gpepig 0 1\n" "change onu gpevmg 0 0\n" /* scebg left out (r603 boot): sce_break_get needs an SCE debug session; without one it is -1 + an ERR line, no data */
+	"change onu gpesvg 0\n" "change onu gpepig 0 1\n" "change onu gpevmg 0 0\n"
 	"change optic bosaicg\n" "change optic opticdg\n" "change optic goicg\n" "change optic goivcg\n" "change optic fcsicg\n"
 	"change optic dcdcacg\n" "change optic bertmg\n" "change optic bosalg\n" "change optic calibcg\n" "change optic calimcg\n"
 	"change optic calmdgg\n" "change optic calmdccg\n" "change optic calmdrcg\n" "change optic calmdog\n" "change optic caldcg\n"
@@ -376,7 +142,7 @@ static const char BUILTIN_PLAN[] =
 	"change proc-onu gpe_gem_port_cnt\n" "change proc-onu ssb_statistics\n" "change proc-onu ssb_checked\n"
 	"change proc-onu ssb_errors\n" "change proc-onu ssb_rar\n"
 	/* gpe_bridge, gpe_fidass, gpe_fidassmasked, gpe_vlan, gpe_dsgem, gpe_usgem and gpe_shortfwdmac moved to the SLOW tier above;
-	   gpe_bridgeport, gpe_lanport_vlan and gpe_tagg too */ /*@ #604 */
+	   gpe_bridgeport, gpe_lanport_vlan and gpe_tagg too */
 	"change proc-onu gpe_table\n" "change proc-onu gpe_fidhash\n"
 	"change proc-onu gpe_extvlan\n" "change proc-onu gpe_vlanrule\n" "change proc-onu gpe_vlantreatment\n"
 	"change proc-onu gpe_shortfwdhash\n" "change proc-onu gpe_l4filter\n"
@@ -397,8 +163,6 @@ static const char BUILTIN_PLAN[] =
 
 /* The safety tables the validators enforce (see the header). Adding a hazard here is how a new rule is made. */
 static const uint32_t CLEAR_ON_READ[] = { 0xBDC00078, 0xBDC0010C, 0xBDC00110 };
-/*@ every other register whose READ changes state (LOGGER_COVERAGE_2026-10-01 §5; the register headers, as
-   port_scoping/scripts/cor_readers.py READ_EFFECT): refused in every tier, with its reason. [lo, hi) */
 static const struct { uint32_t lo, hi; const char *why; } READ_EFFECT_RANGE[] = {
 	{ 0xBDC00068, 0xBDC0006C, "GTC MRX3: a read POPS the downstream PLOAM receive FIFO" },
 	{ 0xBDC002F0, 0xBDC002F4, "GTC BWMB_RD: a read ADVANCES the BW-map trace address" },
@@ -407,7 +171,7 @@ static const struct { uint32_t lo, hi; const char *why; } READ_EFFECT_RANGE[] = 
 	{ 0xBD560000, 0xBD580000, "FSQM OMQ: a read is an ALLOC command (drv_onu_reg_fsqm.h omq)" },
 	{ 0xBD5A0000, 0xBD5C0000, "FSQM RCNT inc/dec: a read DECREMENTS the repeat counter (drv_onu_reg_fsqm.h rcnt_incdec)" },
 	/* a LINK-type interface's DATA0+DATA1 read takes a complete 64-bit word out of its receive FIFO
-	   (drv_onu_reg_link.h LEN: "decremented whenever a complete 64bit word is read from DATA (Data0+Data1)") */ /*@ #562 (2026-10-06) */
+	   (drv_onu_reg_link.h LEN: "decremented whenever a complete 64bit word is read from DATA (Data0+Data1)") */
 	{ 0xBD600224, 0xBD60022C, "LINK0 DATA0/DATA1: a read POPS the LINK receive FIFO" },
 	{ 0xBD600324, 0xBD60032C, "LINK1 DATA0/DATA1: a read POPS the LINK receive FIFO" },
 	{ 0xBD600424, 0xBD60042C, "LINK2 DATA0/DATA1: a read POPS the LINK receive FIFO" },
@@ -418,23 +182,18 @@ static const struct { uint32_t lo, hi; const char *why; } READ_EFFECT_RANGE[] = 
 	{ 0xBD461124, 0xBD46112C, "ICTRLC1 DATA0/DATA1: the CPU ingress FIFO data window" } };
 static const uint32_t NEVER_REGS[]    = { 0xBDC00040, 0xBDC00044, 0xBDC00048, 0xBDC0004C };  /* aes_dekey[0..3] */
 static const char *const LATCH_ONLY[]  = { "gtcag" };
-/*@ every getter whose reply carries a password: gtcpg (the PLOAM password), gtccg (gtc_cfg_get: password="…" — the PLOAM
-   password again, as decimal bytes; in the 7.5.1 oracle too), wolcg (wol_cfg_get: the LAN wake-on-LAN password). #453. */
 static const char *const NEVER_VERBS[] = { "gtcpg", "gtc_password_get", "gtccg", "gtc_cfg_get", "wolcg", "wol_cfg_get" };
 /* /proc/driver/onu files refused in every tier, each with its reason (plan_validate prints it) */
 static const char *const PROC_NEVER[][2] = {
 	{ "gtc", "its dump reads the clear-on-read latches and prints aes_dekey" },
-	{ "gtc_clear", "READING it clears the GTC alarm latches" },             /* r556 */
-	{ "merge", "its dump reads the merger's LINK and TMU-LINK DATA0+DATA1: each read POPS a receive-FIFO entry" },   /*@ #562 */
+	{ "gtc_clear", "READING it clears the GTC alarm latches" },
+	{ "merge", "its dump reads the merger's LINK and TMU-LINK DATA0+DATA1: each read POPS a receive-FIFO entry" },
 	{ "gpe_omci_dl_data", "it is the OLT-pushed software image itself (up to MBs of binary), not a diagnostic" } };
 /* /proc/driver/onu tables that hold learned or forwarded ADDRESSES (MACs, IPv4/IPv6, multicast groups) as raw hex words no
-   pd_mask() pass can recognise: read only with the user's consent, otherwise one NOT COLLECTED line. */ /*@ D12 */
+   pd_mask() pass can recognise: read only with the user's consent, otherwise one NOT COLLECTED line. */
 static const char *const PROC_CONSENT[] = { "gpe_shortfwdmac", "gpe_shortfwdmacalt", "gpe_shortfwdmacmc", "gpe_shortfwdipv4",
                                             "gpe_shortfwdipv4mc", "gpe_ipv6reduct", "gpe_ipv6reducthash", "gpe_dsmcipv4",
                                             "gpe_macfilter" };
-/*@ reply fields that are personal (D12) though no mask has their shape: without consent the value becomes <withheld>.
-   gtcpig pon_id: the PON-ID identifies the OLT's PON port (LIVE_SOURCES_498 §3.3); lanpmcg mac_addr: the LAN port's MAC as
-   six DECIMAL bytes (no MAC shape for pass_mac to see). */
 static const char *const PERSONAL_FIELD[][2] = { { "gtcpig", "pon_id" }, { "lanpmcg", "mac_addr" } };
 static const struct { const char *verb; int argpos; } RESET_MASK[] = { { "gpegcg", 2 }, { "gpebpcg", 2 } };
 
@@ -447,61 +206,15 @@ struct entry { enum tier tier; enum kind kind; char text[96]; };
 struct plan { struct entry *e; int n, cap; };
 
 /* ------------------------------------------------------------------ options */
-/*@ DEFER_START_S (W531 R4, port_scoping/BOOT_AND_LUCI_COLD_W531.md §4/§9; user-approved 2026-10-04): the daemon writes BUILD.txt
-   (~24 commands, md5sum over the GPON programs) and its FIRST report pack this long after it
-   starts, not at start: that is ~2-5 s of CPU (DATA there) which otherwise lands in the boot tail and the user's first LuCI
-   load (S98 runs ~5 s after the LAN comes up). Tick 0's snapshot is taken at start as before. A SIGUSR1 or a clean stop
-   before the delay still packs EVERYTHING — BUILD.txt is written first (pack_report()). 0 = the old behaviour (at start). */
 #define DEFER_START_S 60
 #define GUIDE_PATH "/usr/share/pon_watch/README.md"   /* installed by the package Makefile (files/usr/share/pon_watch/) */
-/*@ THE MEMORY THE LOGGER GIVES BACK (TASKS #636 W831, TASKS #643 W857). Its tree is RAM (tmpfs), and the stick has a cliff: when
-   MemAvailable falls to ~8 MB during a burst of on-demand work (the MIB page's producer, the Connection assistant, a firewall
-   reload, LuCI's pages, at once) the page cache thrashes, procd misses the watchdog and the unit resets (port_scoping/a4_specs/
-   W822, W824, W831). Until W857 the logger kept the unit's REST level at a 21,344 kB reserve (floor + the worst burst's whole
-   draw), so a unit resting under it (the bench spare does, with no page open — W854) kept no history at all. Since W857 the
-   logger keeps its history AT REST and gives it back on demand (the measurements: port_scoping/a4_specs/W857_reactive_yield.md):
-     · REACTIVELY: MemAvailable is read once a second (MEM_POLL_MS) at every point the logger waits — its tick's sleep and every
-       child it waits for — and while a reading is under MEM_YIELD_KB the history goes (rotate_mem(), rotation's order) until
-       the reading is back at it. A burst arrives as a STEP (DATA, W857 §2: each on-demand job alone draws 68-110 % of its
-       memory within one second), so the yield level is the floor + the largest step measured within one reaction time:
-       a step that size from MEM_YIELD_KB ends at the floor, and every later second the logger has given back what the
-       burst took since.
-     · ON REQUEST: a program about to take a lot of /tmp at once (OUR omcid's capture of an OLT-pushed image) asks first,
-       through YIELD_DIR (yield_serve(); the requester's side is omci-utils-ng's src/common/omng_yield.c), and is answered
-       when the memory is free — the request is served at the same wait points, within milliseconds of the request.
-   Under MEM_FLOOR_KB the floor's shortfall goes at once, pins too, last (W854). The report re-pack (a second archive while it is
-   written) waits while a reading is under MEM_YIELD_KB or memory is falling, and gives way if a burst starts while it runs.
-   --mem-yield-kb 0 = no yielding. */
-/*@ The numbers, each from a measurement on the bench spare (16 KiB pages, 58,464 kB managed; W831 §3, W857 §2, mem_burst.py).
-   ⚠ MEM_FLOOR_KB, MEM_STEP_KB, MEM_BACK_KB and MEM_RESERVE_KB are a DOCUMENTED DUPLICATE (TASKS #636 W832, TASKS #643 W857) of
-   omci-utils-ng's src/common/omng_mem.h (OMNG_MEM_*), the levels OUR omcid's OLT-image capture obeys too; YIELD_DIR / YIELD_MAGIC
-   of its src/common/omng_yield.h; CAPTURE_PART / CAPTURE_FILE of its src/omcid/omcid_oltreq.h: this package builds alone from
-   its src/ and includes nothing of omci-utils-ng.
-   omci-utils-ng/tools/mem_budget_check.py (run by its `make test-omcid`) fails when they differ — change both or neither:
-     MEM_FLOOR_KB 9104 = 8400, the HIGHEST MemAvailable minimum of a burst round that ended in a watchdog pre-warning or reset
-                   (W822 / W824 / W831: 17 failing rounds, minima 6,736-8,400), + MEM_BACK_KB;
-     MEM_STEP_KB 7312 = the LARGEST fall of MemAvailable within 3.3 s over the 76 burst rounds of mem_burst.py on the spare (W857
-                   §2, §5: rest levels 13.6-26.0 MB, draws 2.6-9.4 MB; r659's tools): 3.3 s because the longest time measured
-                   between two of the logger's own readings during a burst on the unit was 3,282 ms (with a reading at every wait
-                   point: what remains is the kernel stalling the logger itself — a BUILD.txt command's start under reclaim, a fork() then),
-                   so that is the fall that can happen unseen; a burst is a STEP — each job alone draws 68-110 % of its memory
-                   within one second — so this is what must already be free when it lands; the rest the logger follows;
-     MEM_YIELD_KB 16416 = MEM_FLOOR_KB + MEM_STEP_KB: the reading under which the history goes (the logger keeps the unit at
-                   it, not at W831's 21,344 kB reserve — floor + a burst's WHOLE draw over 2 minutes);
-     MEM_BACK_KB 704 = MemAvailable's dip below its median on the idle spare (p95 of 90 readings at 1 s): the hysteresis of an
-                   episode;
-     MEM_POLL_MS 1000 = the reading's period (one /proc/meminfo read); the step is measured over the longest gap between two
-                   readings seen on the unit, not over this period (MEM_STEP_KB above). */
 #define MEM_FLOOR_KB 9104
 #define MEM_STEP_KB  7312
 #ifndef MEM_YIELD_KB
-#define MEM_YIELD_KB (MEM_FLOOR_KB + MEM_STEP_KB)
+#define MEM_YIELD_KB 16416                             /* (a number: --help prints it) */
+_Static_assert(MEM_YIELD_KB == MEM_FLOOR_KB + MEM_STEP_KB, "MEM_YIELD_KB is the floor and one step");
 #endif
 #define MEM_BACK_KB 704
-/*@ MEM_RESERVE_KB 21344 (W831: the floor + a burst's WHOLE draw) is the level OUR omcid admits an OLT-image capture at (image +
-   the reserve, after asking the logger): a capture cannot give memory back in steps, only be dropped whole under the floor. While
-   a capture FILE exists (CAPTURE_PART / CAPTURE_FILE: omcid_oltreq.h's OMCID_SWDL_CAPTURE_*), the logger keeps the promise that
-   admission made — the unit rests at the reserve with the capture held — by yielding at the reserve instead of MEM_YIELD_KB. */
 #define MEM_RESERVE_KB 21344
 #define CAPTURE_PART "/tmp/olt_fw/olt_image.part"
 #define CAPTURE_FILE "/tmp/olt_fw/olt_image.bin"
@@ -516,17 +229,13 @@ struct plan { struct entry *e; int n, cap; };
 /* Every child's environment: a fixed PATH, never the caller's (run_capture), and the BACKGROUND mark: every
    program the logger starts runs for the logger, never for a person, so the heavy tools (omci_mib --build, omci_assist --json)
    do not run on a unit short of memory — omci-utils-ng's src/assist/mem_admit.uc (4): after at most 10 s still under its
-   admission level they exit TOOL_MEM_SHORT having done nothing; the logger says so in one line and tries again later. */ /*@ W1436 part MEM */
+   admission level they exit TOOL_MEM_SHORT having done nothing; the logger says so in one line and tries again later. */
 #define PW_CHILD_PATH "PATH=" PROC_PATH                /* lib/proc's fixed list: /usr/sbin:/usr/bin:/sbin:/bin */
 #define PW_CHILD_BG "OMNG_MEM_BACKGROUND=1"
+#define PW_CHILD_LOCK "OMNG_LOCK_WAIT_S=10"            /* they take turns: the wait for another one, inside our shortest deadline
+                                                          for them (as_ms) — without it they would wait 120 s and be killed */
 #define TOOL_MEM_SHORT 6                               /* = mem_admit.uc BG_EXIT — change both or neither */
-/*@ THE TEST SEAM (W819): compiled in ONLY with -DPW_TEST_SEAM, which the package Makefile never passes, so the shipped binary
-   holds neither the getenv() calls nor their names. A test build lets an end-to-end harness run the real program against
-   fakes: PW_TEST_PATH replaces the children's PATH (fake fw_printenv / uci / logread), PW_TEST_ROOT prefixes the paths the
-   credential watch follows (etc/config, tmp/.uci, etc/fw_env.config) and PW_TEST_SYSROOT the /proc and /sys files read through
-   sys_root (W854: a fake /proc/meminfo for pon_watch_lifecycle_test.py), and --lock FILE replaces the daemon's lock file (pw_lock:
-   the harnesses' daemons run beside each other). Shipped: pw_child_path() is PW_CHILD_PATH, pw_test_root() is "" and the lock
-   is /var/run/pon_watch.lock — the same constants as before the seam existed. */
+#define TOOL_BUSY 7                                    /* = its LOCK_BUSY: not run, another heavy tool ran all of those 10 s */
 #ifdef PW_TEST_SEAM
 static const char *pw_child_path(void) { const char *p = getenv("PW_TEST_PATH"); return p && *p ? p : PW_CHILD_PATH; }
 static const char *pw_test_root(void) { const char *r = getenv("PW_TEST_ROOT"); return r ? r : ""; }
@@ -537,31 +246,23 @@ static const char *pw_test_root(void) { const char *r = getenv("PW_TEST_ROOT"); 
 static struct {
 	int interval, slow_every, cap_kb, latch, dmesg, logread, proc, pack_level, pack_every;
 	const char *dir, *pack, *plan_file, *onu_dev, *optic_dev, *status;
-	int personal;               /* --collect-personal: the user's consent; 0 = mask personal data (the default) */ /*@ D12 */
-	int defer_s;                /*@ --defer-start: BUILD.txt and the first pack wait this long after start (W531 R4) */
-	const char *guide;          /* --guide: the reader's guide packed at the archive root as README.md */ /*@ W693 */
+	int personal;               /* --collect-personal: the user's consent; 0 = mask personal data (the default) */
+	int defer_s;
+	const char *guide;          /* --guide: the reader's guide packed at the archive root as README.md */
 	int mem_yield_kb;           /* --mem-yield-kb: under this MemAvailable reading the history goes (MEM_YIELD_KB; 0 = off) */
 	const char *yield_dir;      /* --yield-dir: where a program asks the logger for memory (YIELD_DIR; '' = no requests) */
 } O = { 5, 12, 4096, 0, 1, 1, 1, 6, 5, "/tmp/pon_watch", "/tmp/pon_report.tgz", NULL,
         "/dev/onu0", "/dev/optic0", "/var/run/pon_watch.json", 0, DEFER_START_S, GUIDE_PATH, MEM_YIELD_KB, YIELD_DIR };
 
-/* forward declarations — the memory service runs at every wait point (run_capture, logread_delta, the tick's sleep) */ /*@ W857 */
+/* forward declarations — the memory service runs at every wait point (run_capture, logread_delta, the tick's sleep) */
 static int pw_daemon;                                          /* (defined below; mem_service() reads it) */
-static int yield_ifd;                                          /*@ (W857, below: the memory-request door's inotify) */
-static void mem_service(int ifd_ready);                        /*@ (W857, below: a request now, a reading once a second) */
-static int mem_due_ms(int left);                               /*@ (W857, below: the poll timeout until the next reading is due) */
-static int mem_held;                                           /*@ (W857: the last reading's mem_capture_held(); mem_level reads it) */
+static int yield_ifd;
+static void mem_service(int ifd_ready);
+static int mem_due_ms(int left);
+static int mem_held;
 static long mem_avail_read(void);                              /* (below: MemAvailable in kB, -1 unreadable; TOOL_MEM_SHORT's line) */
-static const char *pw_doing = "start";                         /*@ (W857: what the logger is doing — the longest gap between two memory
-                                                                  looks is reported with where it began and ended: mem_gap_from/to) */
+static const char *pw_doing = "start";
 static const char *mem_look_doing = "start";                   /* (what it was doing at the last look) */
-/*@ ---- the step trace (TASKS #662): what the logger did, in a RAM ring stamped in CLOCK_MONOTONIC ms — the clock of omci_ngd's
-   events.json timeline — written to <run>/steptrace_NNNN.txt when the PLOAM state changed since the previous tick (ploamsg
-   elapsed_msec moved: a drop undone within 5 s included) and on SIGUSR2, so a report tells what the logger itself was doing
-   around a drop; each holds the steps after the previous trace's (W1174), at most the last ST_KEEP_MS. Events: S step · I/i driver call begin/end · F/X program started/reaped (X with the child's exit, user /
-   system CPU ms and major faults) · m MemAvailable reading · M memory trim. 2048 entries (96 KB): ~2.5 min of a busy logger.
-   The file ends with mod_optic's rx_events (DEVIATIONS B52) and mod_onu's lof_events (the gtc_ds interrupt's own stamps,
-   DEVIATIONS B53) as they read at the dump. One writer: the logger has one thread. */
 #define ST_N 2048
 #define ST_KEEP_MS 150000u
 struct st_ent { uint32_t ms; uint8_t cpu; char ev; char txt[42]; };
@@ -579,19 +280,11 @@ static void st_add(char ev, const char *a, const char *b)
 }
 #define PW_DOING(s) do { pw_doing = (s); st_add('S', pw_doing, NULL); } while (0)
 static void st_check(long n);                                 /* (below: after each snapshot) */
-static void st_dump(long tick, const char *why);               /*@ (below: the step trace's file; W954's selftest calls it) */
+static void st_dump(long tick, const char *why);
 static char st_prev[64];                                      /* the previous tick's ploamsg elapsed_msec (st_check) */
-static unsigned long st_dumped_n;                              /* st_n at the last step trace written (st_dump) */ /*@ W1174 */
-static long st_dumped_tick = -1;                               /* its tick; -1 = none yet */ /*@ W1174 */
+static unsigned long st_dumped_n;                              /* st_n at the last step trace written (st_dump) */
+static long st_dumped_tick = -1;                               /* its tick; -1 = none yet */
 
-/*@ ------------------------------------------------------------------ memory: ONE way to end on a failed allocation (W1433 AU2)
-   The logger cannot do its work without the memory it asks for, so every allocation it would otherwise use unchecked goes through
-   these: they end it as its out-of-memory paths always did (one line, exit 2; procd starts it again). Until W1433 eleven sites took
-   strdup / realloc unchecked and went on with NULL — a sort comparing NULL names, a table indexed through a NULL realloc (and the old
-   block leaked), a reply parsed as empty. The callers that can do without the memory test the result themselves and go on: a plan
-   line (plan_add: a parse error), a JSON member list (jb_val: j->err), the stall capture (a NOT COLLECTED line), the previous
-   archive's index (pk_keep: the next pack is a whole one). --selftest fails the logger's allocations one at a time and holds
-   every path it drives to "ends with rc 2 or goes on", never a signal (st_oom_paths()). */
 #ifdef PW_SELFTEST
 static unsigned long st_alloc_n, st_alloc_fail;               /* the allocations counted, and the one to fail (0 = none) */
 static int st_alloc_hit(void) { return st_alloc_fail && ++st_alloc_n == st_alloc_fail; }
@@ -620,8 +313,6 @@ static char *xstrndup(const char *s, size_t n) { char *q = strndup(s, n); if (!q
 
 /* ------------------------------------------------------------------ a growable buffer */
 struct sb { char *s; size_t n, cap; };
-/*@ W1220 P7: the masking passes' output buffer is sized at its FIRST write (a pass that finds nothing writes nothing): the size the
-   pass used to reserve up front, for that one buffer (sb_hint_for), so a pass with a hit grows exactly as before */
 static struct sb *sb_hint_for; static size_t sb_hint_n;
 static void sb_grow(struct sb *b, size_t add)
 {
@@ -641,12 +332,6 @@ static void sb_printf(struct sb *b, const char *fmt, ...)
 	if (n > 0) { sb_grow(b, (size_t)n); vsnprintf(b->s + b->n, (size_t)n + 1, fmt, aq); b->n += (size_t)n; }
 	va_end(aq);
 }
-/*@ Bytes read as TEXT — a file, a /proc dump, a command's output — enter a buffer through here (W712 P2, r626): a NUL byte
-   becomes the two characters `\0`. Every later step treats the buffer as a C string (the masks, the redaction, the HEALTH
-   scan, write_file's length), so a raw NUL CUT THE REST OF THE SNAPSHOT: our driver's packet-engine COP tables print the
-   microcode version character by character, its NUL separators included (drv_onu_gpe_tables.c gpe_cop_table_display), and
-   from the first such table on a change-tier snapshot lost every later table, the ubus documents, /proc/interrupts, the
-   interface lines and that tick's log sections (W712 F3). The reader's guide shows the escape. */
 static void sb_add_text(struct sb *b, const char *s, size_t n)
 {
 	const char *z;
@@ -661,9 +346,6 @@ static void sb_file(struct sb *b, const char *path)          /* append a whole f
 	while ((r = read(fd, buf, sizeof buf)) > 0) sb_add_text(b, buf, (size_t)r);
 	close(fd);
 }
-/*@ append at most `max` bytes of a file; 1 when it was cut there (the rest is not read: the kernel stops generating it).
-   PROC_MAX_BYTES bounds ONE change-tier /proc dump (fsqm_llt is ~230 KB whole: 18432 segments, 16 words a line — INFERENCE
-   from its format), CHANGE_PASS_MAX the /proc dumps of one change pass together: the tree cap is RAM (LOGGER_COVERAGE §8) */
 #define PROC_MAX_BYTES (64 * 1024)
 #define CHANGE_PASS_MAX (768 * 1024)
 static size_t change_pass_bytes;
@@ -679,7 +361,7 @@ static int sb_file_max(struct sb *b, const char *path, size_t max)
 	close(fd);
 	return cut;
 }
-static void sb_cmd(struct sb *b, const char *cmd);         /* ONE-TIME shell commands only (BUILD.txt, pd_learn): below run_capture */
+static void sb_cmd(struct sb *b, const char *cmd);
 
 static long ms_since(const struct timespec *t0);
 /* ------------------------------------------------------------------ plan parsing and validation */
@@ -800,7 +482,7 @@ static int plan_count(const struct plan *p, enum tier t, int kind /* -1 = any */
 static int fd_onu = -1, fd_optic = -1;
 /* Every descriptor the logger opens is close-on-exec: that alone keeps them out of a child it starts — posix_spawn
    closes nothing else (pw_spawn) — O_CLOEXEC, IN_CLOEXEC, pipe2, fopen "e", gzopen "e", FD_CLOEXEC on logd's stream; the
-   driver handles too. */ /*@ W1012 */
+   driver handles too. */
 static int pw_dev_open(const char *path) { return open(path, O_RDWR | O_CLOEXEC); }
 static char *cli_buf;
 static const char *(*cli_hook)(enum kind, const char *);   /* --selftest only: a fake driver */
@@ -829,9 +511,6 @@ static const char *cli(enum kind k, const char *cmd)
 /* ------------------------------------------------------------------ key=value rows (and the HEALTH lookup) */
 struct kv { char tag[112]; char key[48]; char val[64]; };
 static struct kv *kvs; static int nkv, capkv;
-/*@ the only verbs whose rows are ever looked up (kv_get: the HEALTH line, track()) — W712 P5, r626:
-   every row of every verb was kept, 224 bytes each, ~650 a slow tick and more with the change tier, and the array never shrank
-   (229-458 KB of the logger's heap). The rows are WRITTEN as before; only this lookup table is smaller. */
 static const char *const KV_TAGS[] = { "ploamsg", "gtcsg", "gtcrg", "bosarsg", "bosatsg", "goiesg", "psmfsg", "lanssg" };
 static void kv_remember(const char *tag, const char *tok)
 {
@@ -848,7 +527,7 @@ static const char *kv_get(const char *tag, const char *key)   /* tag: one of KV_
 	for (int i = 0; i < nkv; i++) if (!strcmp(kvs[i].tag, tag) && !strcmp(kvs[i].key, key)) return kvs[i].val;
 	return "";
 }
-/* A token is a row when it matches ^[a-z_0-9]+= (pon_watch.sh: tr ' ' '\n' | grep -E '^[a-z_0-9]+='). */
+/* A token (a reply split at blanks) is a row when it matches ^[a-z_0-9]+= */
 static int is_row(const char *t)
 {
 	const char *p = t;
@@ -867,7 +546,27 @@ static int emit_rows(struct sb *b, const char *rawtag, const char *rowtag, const
 	return rows;
 }
 static int got, miss;
-/* a copy of `r` with the value of every PERSONAL_FIELD of `verb` replaced by <withheld> (NULL when the verb has none) */
+static const char *pm_name(const char *key, const char *pre, const char *word, const char *post, int *ctr);
+static const char *pd_ph(const char *key, int v6);
+static const char *pd_mac(const char *h12);
+static int n_phpon;
+/* a PERSONAL_FIELD's value [v, v + n) as the report names it: six decimal bytes are a MAC (as every MAC, its first half stays),
+   a PON ID is <pon-id-N>: another number = another port of the OLT */
+static void field_name(struct sb *o, const char *v, size_t n)
+{
+	char t[64], key[72]; unsigned m[6]; char x;
+	snprintf(t, sizeof t, "%.*s", (int)(n < sizeof t - 1 ? n : sizeof t - 1), v);
+	if (sscanf(t, "\"%u %u %u %u %u %u%c", m, m + 1, m + 2, m + 3, m + 4, m + 5, &x) == 7 && x == '"') {
+		int ok = 1; char h[13];
+		for (int i = 0; i < 6; i++) { if (m[i] > 255) ok = 0; snprintf(h + 2 * i, 3, "%02x", m[i] & 255); }
+		if (ok && !strcmp(h, "000000000000")) { sb_puts(o, "00:00:00:00:00:00"); return; }
+		if (ok) { sb_printf(o, "%.2s:%.2s:%.2s:xx:xx:xx%s", h, h + 2, h + 4, pd_mac(h)); return; }
+	}
+	snprintf(key, sizeof key, "p%s", t);
+	for (char *c = key; *c; c++) if (iscntrl((unsigned char)*c)) *c = ' ';
+	sb_puts(o, pm_name(key, "<", "pon-id-", ">", &n_phpon));
+}
+/* a copy of `r` with the value of every PERSONAL_FIELD of `verb` replaced by its name (NULL when the verb has none) */
 static char *withhold_fields(const char *verb, const char *r)
 {
 	struct sb o = { 0 }; int any = 0;
@@ -885,7 +584,7 @@ static char *withhold_fields(const char *verb, const char *r)
 		int hit = 0;
 		for (size_t i = 0; eq && i < NELEM(PERSONAL_FIELD); i++)
 			if (!strcmp(verb, PERSONAL_FIELD[i][0]) && strlen(PERSONAL_FIELD[i][1]) == (size_t)(eq - p) && !strncmp(p, PERSONAL_FIELD[i][1], (size_t)(eq - p))) hit = 1;
-		if (hit) { sb_add(&o, p, (size_t)(eq - p + 1)); sb_puts(&o, "<withheld>"); }
+		if (hit) { sb_add(&o, p, (size_t)(eq - p + 1)); field_name(&o, eq + 1, (size_t)(e - eq - 1)); }
 		else sb_add(&o, p, (size_t)(e - p));
 		p = e;
 	}
@@ -899,10 +598,11 @@ static void emit_verb(struct sb *b, enum kind k, const char *cmd)
 	const char *r = cli(k, cmd);
 	if (!r || !*r) { sb_printf(b, "MISSING %s  (no key=value rows — usage text, or the subsystem is absent)\n", tag); miss++; return; }
 	/* ⛔ a verb is MISSING if it produced no key=value token — usage text is non-empty and looks like data. */
+	/* the tokens emit_rows' strtok_r gives, read in place: is_row stops at a separator (neither ' ' nor '\n' is a row byte) */
 	int has = 0;
-	{ char *c = xstrdup(r), *s2 = NULL; for (char *t = strtok_r(c, " \n", &s2); t; t = strtok_r(NULL, " \n", &s2)) if (is_row(t)) { has = 1; break; } free(c); }
+	for (const char *t = r + strspn(r, " \n"); *t && !has; t += strspn(t, " \n")) { has = is_row(t); t += strcspn(t, " \n"); }
 	if (!has) { sb_printf(b, "MISSING %s  (no key=value rows — usage text, or the subsystem is absent)\n", tag); miss++; return; }
-	if (!O.personal) {                       /* a personal field no mask has the shape of -> <withheld> (PERSONAL_FIELD) */ /*@ D12 */
+	if (!O.personal) {                       /* a personal field no mask has the shape of -> its name (PERSONAL_FIELD) */
 		char *w = withhold_fields(tag, r);
 		if (w) { emit_rows(b, tag, tag, w); free(w); got++; return; }
 	}
@@ -918,11 +618,6 @@ static void emit_reg(struct sb *b, const char *addr)
 	const char *r = cli(K_ONU, cmd);
 	emit_rows(b, rawtag, rowtag, r ? r : "");
 }
-/*@ D12: /proc/driver/onu/ssb's "lsa table" is packet-buffer MEMORY — the first 32-bit word of each of the 128 segments
- * (drv_onu_ll_ssb.c ssb_dump), i.e. up to 4 bytes of a frame: a destination MAC's OUI and one more byte, an IPv4 address, payload
- * (measured in a tester's r582 report, 2026-09-29: words of his devices' MACs and IPv6 multicast). Without consent every hex run
- * on a table line ("bf210000:  w0 w1 …") that is not all zeros becomes as many '*': the free/used pattern of the segments, the
- * dump's debug value, stays; the register lines above the table (ctrl, irnen, len) are kept as they are. */
 static void sb_ssb_blank(struct sb *b, const char *s)
 {
 	static const char HEX[] = "0123456789abcdefABCDEF";
@@ -946,17 +641,28 @@ static void sb_ssb_blank(struct sb *b, const char *s)
 		s += len;
 	}
 }
-/*@ W1451 TV: a consent-only table whose ADDRESS is one column and whose other columns are configuration — collected without
-   consent with that column's value `<withheld>`. gpe_shortfwdipv4mc (the IPv4 multicast forwarding rows the router's joins make:
-   bridge, FID, port map, include / source filter; its group address withheld) answers "did the join make a row, and under which
-   FID" — TASKS #843, #759. A pure read (the COP table through the PE mailbox, 4 ms / about 1 KB measured on consented reports).
-   The IPv6 rows have no /proc view in 7.5.1 (the long-forward table; drv_onu_gpe_tables.c): tv.json igmp.failed_last is theirs. */
-static const char *const PROC_MASK_COL[][2] = { { "gpe_shortfwdipv4mc", "ip_address" } };
+static const char *const PROC_MASK_COL[][2] = { { "gpe_shortfwdipv4mc", "ip_address" }, { "gpe_shortfwdmac", "mac_address" } };
 static const char *proc_mask_col(const char *name)
 {
 	for (size_t i = 0; i < NELEM(PROC_MASK_COL); i++)
 		if (!strcmp(PROC_MASK_COL[i][0], name)) return PROC_MASK_COL[i][1];
 	return NULL;
+}
+/* a withheld column's value [v, v + w) by the name it has in this report: 12 hex digits are a MAC, up to 8 an IPv4 address */
+static const char *col_name(const char *v, size_t w)
+{
+	static char t[48];
+	const char *d = w > 2 && v[0] == '0' && (v[1] == 'x' || v[1] == 'X') ? v + 2 : v;
+	const size_t n = w - (size_t)(d - v);
+	if (!n || strspn(d, "0123456789abcdefABCDEF") < n) return "<withheld>";      /* (no number: nothing to call it by) */
+	if (n == 12) {
+		char h[13]; snprintf(h, sizeof h, "%.12s", d);
+		snprintf(t, sizeof t, "%.2s:%.2s:%.2s:xx:xx:xx%s", h, h + 2, h + 4, pd_mac(h));
+		return t;
+	}
+	if (n > 8) return "<withheld>";
+	snprintf(t, sizeof t, "4%08lx", strtoul(d, NULL, 16) & 0xffffffffUL);
+	return pd_ph(t, 0);
 }
 /* the table `s` with column `col` of every row after the `no;…` header withheld (a row = a line opening with a digit) */
 static void sb_col_withheld(struct sb *b, const char *s, const char *col)
@@ -988,7 +694,7 @@ static void sb_col_withheld(struct sb *b, const char *s, const char *col)
 			} else {
 				size_t w = strcspn(p, ";\n");
 				sb_add(b, s, (size_t)(p - s));
-				sb_puts(b, "<withheld>");
+				sb_puts(b, col_name(p, w));
 				sb_add(b, p + w, len - (size_t)(p + w - s));
 			}
 		} else {
@@ -1023,14 +729,14 @@ static void emit_tier(struct sb *b, const struct plan *p, enum tier t, int kind)
 		else {
 			char path[160];
 			snprintf(path, sizeof path, "%s/%s/%s", proc_root, kind == K_PROC_ONU ? "onu" : "optic", e->text);
-			if (access(path, R_OK)) {                /*@ W1440 TI: said, as the guide promises (it was skipped in silence) */
+			if (access(path, R_OK)) {
 				sb_printf(b, "== %s not present: %s\n", path, errno == ENOENT ? "the driver on this image has no such table" : strerror(errno));
 				continue;
 			}
 			const char *mcol = !O.personal && kind == K_PROC_ONU ? proc_mask_col(e->text) : NULL;
-			if (mcol) {                              /*@ W1451 TV: its address column withheld, the rest collected */
+			if (mcol) {
 				struct sb t = { 0 };
-				sb_printf(b, "===== %s =====\n# column %s withheld (an address; no consent)\n", path, mcol);
+				sb_printf(b, "===== %s =====\n# column %s masked (an address, by its name in this report; no consent)\n", path, mcol);
 				sb_file(&t, path);
 				if (t.s) sb_col_withheld(b, t.s, mcol);
 				free(t.s);
@@ -1066,23 +772,26 @@ static void emit_tier(struct sb *b, const struct plan *p, enum tier t, int kind)
 	}
 }
 
-/*@ ------------------------------------------------------------------ redaction of log lines
- * Defence in depth for "never save passwords or keys": no log line measured on this image carries one (2026-09-23:
- * dropbear's "Auth succeeded with blank password" only), but a vendor script or a raised debug level could. Every
- * kernel-log and syslog line passes through here: the value after password=/passwd=/pwd=/passphrase=/dekey/key=
- * (any case, '=' or ':') is replaced by <redacted> up to the next space. ⚠ A secret in a free-form or hex dump
- * cannot be recognised by a pattern — which is why the logger reads no raw OMCI hex log, and reads the OMCI recording
- * only as `omci_trace --mask`'s text: omcid's log keeps every message IN FULL (TASKS #521; omcid's own log since #632 N2.6), and omci_trace
- * blanks every byte the recorder's rule marks BY STRUCTURE before printing (see the header, emit_omci_trace). */
-/*@ ---- the scanning helpers (W712 P1, r626): the mask and the redaction tried a library compare (strncasecmp, strcasestr — itself
-   one strncasecmp per position) at EVERY byte, ~1,000 instructions per byte (W712 §1.6, qemu icount). A compare can match only
-   where its FIRST character matches, so each scan now tests that character inline first and calls the library only there: the
-   same matches at the same positions, the output byte for byte the same (port_scoping/scripts/pon_watch_equiv.py, the old
-   source against this one over the tester corpus and a fuzz set). pw_lc / pw_ishex / pw_isalnum are what tolower() /
-   isxdigit() / isalnum() return in the C locale this program runs in (it never calls setlocale), written inline. */
 static inline int pw_lc(int c) { return c >= 'A' && c <= 'Z' ? c | 0x20 : c; }
 static inline int pw_ishex(int c) { return (c >= '0' && c <= '9') || ((c | 0x20) >= 'a' && (c | 0x20) <= 'f'); }
 static inline int pw_isalnum(int c) { return (c >= '0' && c <= '9') || ((c | 0x20) >= 'a' && (c | 0x20) <= 'z'); }
+/* WHICH credential a name belongs to, as the report writes it (without consent); NULL = none of these. The name says the kind, never
+   anything about the value */
+static int name_has(const char *n, size_t len, const char *const *pat, size_t np);
+static const char *cred_id(const char *n, size_t len)
+{
+	static const struct { const char *pat; const char *id; } T[] = {
+		{ "olt_image_sink", "<firmware-url>" }, { "sfp_a0_low_128", "<eeprom-image>" }, { "sfp_a2_info", "<eeprom-image>" },
+		{ "sfp_snapshot", "<eeprom-image>" }, { "goi", "<calibration>" }, { "lpwd", "<loid-password>" }, { "loid", "<loid>" },
+		{ "ploam", "<ploam-password>" }, { "npassw", "<ploam-password>" }, { "psk", "<key>" }, { "private_key", "<key>" },
+		{ "preshared", "<key>" }, { "dekey", "<key>" }, { "passw", "<password>" }, { "pwd", "<password>" }, { "passphrase", "<password>" } };
+	static const char *const pw[] = { "passw", "pwd" };
+	for (size_t i = 0; i < NELEM(T); i++)
+		if (name_has(n, len, &T[i].pat, 1)) return !strcmp(T[i].id, "<loid>") && name_has(n, len, pw, 2) ? "<loid-password>" : T[i].id;
+	return NULL;
+}
+/* the word a masked credential reads: with consent the general one, `old` (the report as it always was), else which one it is */
+static const char *cred_word_of(const char *old, const char *id) { return O.personal || !id ? old : id; }
 /* Append `line` to `out` with every recognised secret value replaced (never in place: <redacted> can be LONGER than
    the value it replaces, and the input sits in a buffer that holds the next line). */
 static void sb_redacted(struct sb *out, const char *line)
@@ -1090,9 +799,6 @@ static void sb_redacted(struct sb *out, const char *line)
 	static const char *const marks[] = { "password", "passwd", "passphrase", "pwd", "dekey", "key" };
 	const char *p = line;
 	while (*p) {
-		/*@ the FIRST position where a marker is followed by a value; at one position the marker listed first wins. One scan
-		   (W712 P1): until r625 a strcasestr per marker over the rest of the line, then the earliest — the same hit, because
-		   no marker can begin inside another occurrence of itself (none has a border), so both find the same occurrences. */
 		const char *hit = NULL, *vstart = NULL;
 		for (const char *q = p; *q && !hit; q++) {
 			int c = pw_lc((unsigned char)*q);
@@ -1113,21 +819,19 @@ static void sb_redacted(struct sb *out, const char *line)
 		}
 		if (!hit) { sb_puts(out, p); return; }
 		const char *e = vstart; while (*e && *e != ' ' && *e != '"' && *e != '\'' && *e != ',' && *e != '\n') e++;
-		sb_add(out, p, (size_t)(vstart - p)); sb_puts(out, "<redacted>");
+		/* the name: the marker's own word, and the one before it ("LOID Password: …") */
+		const char *n0 = hit;
+		for (int w = 0; w < 2; w++) {
+			while (n0 > p && (pw_isalnum((unsigned char)n0[-1]) || n0[-1] == '_')) n0--;
+			if (!w && n0 > p + 1 && n0[-1] == ' ' && pw_isalnum((unsigned char)n0[-2])) n0--;
+		}
+		sb_add(out, p, (size_t)(vstart - p)); sb_puts(out, cred_word_of("<redacted>", cred_id(n0, (size_t)(vstart - n0))));
 		p = e;
 	}
 }
 
-/*@ W819 (D38): a command that WRITES a credential carries it with no marker word — config_onu's debug lines
-     [config_onu cmd] executing: '/usr/sbin/sfp_i2c -i9 -s "<LOID>"'        (-i10 the LOID password, -i11 the PLOAM password;
-     [config_onu fail] ret=1 cmd='/usr/sbin/sfp_i2c -i11 -X "<hex>"'           -s text, -X hex; any directory: matched by name)
-     [config_onu cmd] executing: '/usr/sbin/fw_setenv omci_loid '<LOID>''           (any credential-named variable)
-     [config_onu cmd] executing: '/sbin/uci -q set gpon.onu.omci_loid=<LOID>'       (any credential-named option)
-   — and is logged BEFORE the command runs, so no learning (cred_learn) can know the value when the line is read. The value is
-   found by the command's SHAPE: from its first character to the end of the line, less the closing quotes of the value and of
-   the line's own wrapper ('…' after "executing: " / "cmd="). Returns the value's start (NULL: no such command) and its end. */
 static int cred_name(const char *n, size_t len);
-static const char *cred_cmd_value(const char *line, const char **vend)
+static const char *cred_cmd_value(const char *line, const char **vend, const char **id)
 {
 	const char *v = NULL, *q;
 	if ((q = strstr(line, "sfp_i2c "))) {
@@ -1136,18 +840,21 @@ static const char *cred_cmd_value(const char *line, const char **vend)
 			q += 2; while (*q == ' ') q++;
 			int idx = 0, nd = 0; while (isdigit((unsigned char)*q) && nd < 3) { idx = idx * 10 + (*q++ - '0'); nd++; }
 			while (*q == ' ') q++;
-			if (nd && idx >= 9 && idx <= 11 && q[0] == '-' && (q[1] == 's' || q[1] == 'X') && q[2] == ' ') v = q + 3;
+			if (nd && idx >= 9 && idx <= 11 && q[0] == '-' && (q[1] == 's' || q[1] == 'X') && q[2] == ' ') {
+				v = q + 3;
+				*id = idx == 9 ? "<loid>" : idx == 10 ? "<loid-password>" : "<ploam-password>";
+			}
 		}
 	}
 	if (!v && (q = strstr(line, "fw_setenv "))) {
 		q += 10; while (*q == ' ') q++;
 		const char *n = q; while (*q && *q != ' ' && *q != '\'' && *q != '"') q++;
-		if (*q == ' ' && cred_name(n, (size_t)(q - n))) { while (*q == ' ') q++; v = q; }
+		if (*q == ' ' && cred_name(n, (size_t)(q - n))) { *id = cred_id(n, (size_t)(q - n)); while (*q == ' ') q++; v = q; }
 	}
 	if (!v && (q = strstr(line, " set ")) && strstr(line, "uci")) {
 		q += 5; while (*q == ' ') q++;
 		const char *eq = q, *nm = q; while (*eq && *eq != '=' && *eq != ' ') { if (*eq == '.') nm = eq + 1; eq++; }
-		if (*eq == '=' && cred_name(nm, (size_t)(eq - nm))) v = eq + 1;
+		if (*eq == '=' && cred_name(nm, (size_t)(eq - nm))) { *id = cred_id(nm, (size_t)(eq - nm)); v = eq + 1; }
 	}
 	if (!v) return NULL;
 	const char *e = v + strlen(v);
@@ -1162,125 +869,151 @@ static const char *cred_cmd_value(const char *line, const char **vend)
    redaction (sb_redacted) runs over the line. Both personal-data modes. */
 static void sb_logline(struct sb *out, const char *line)
 {
-	const char *ve = NULL, *vs = cred_cmd_value(line, &ve);
+	const char *ve = NULL, *id = NULL, *vs = cred_cmd_value(line, &ve, &id);
 	if (!vs) { sb_redacted(out, line); return; }
 	struct sb t = { 0 };
-	sb_add(&t, line, (size_t)(vs - line)); sb_puts(&t, "<credential>"); sb_puts(&t, ve);
+	sb_add(&t, line, (size_t)(vs - line)); sb_puts(&t, cred_word_of("<credential>", id)); sb_puts(&t, ve);
 	sb_redacted(out, t.s);
 	free(t.s);
 }
 
 static void read_str(const char *path, char *out, size_t n);
 
-/*@ ------------------------------------------------------------------ personal data (D12, TASKS #453)
- * The user's rule (port_scoping/omci_utils/DECISIONS.md D12): the logger collects personal data ONLY with explicit consent
- * (--collect-personal, UCI pon_watch.main.collect_personal, the LuCI "PON Logger" checkbox; default OFF), and only fields
- * with debug value. With consent OFF, pd_mask() rewrites the WHOLE text of every file before it is written — each snapshot
- * (CLI replies, /proc dumps, kernel-log and syslog lines alike) and BUILD.txt — so no input path can bypass it:
- *   · GPON serial     4 letters + 8 hex (`gtcsng`, config_onu's "Setting GPON SN", the driver's "serial number:")
- *                     -> the vendor code stays, the 8 hex digits become ********; the unit's own 8 hex digits (read once
- *                     from `gtcsng` at start) are also masked wherever they appear, in any case, e.g. inside the 16-hex form;
- *   · MAC             6 two-hex groups, ':' or '-' -> the OUI stays, the rest becomes xx (00:…:00 and ff:…:ff are kept);
- *                     the unit's own MACs (/sys/class/net/<if>/address) are also masked in the unseparated 12-hex form;
- *   · IPv4 / IPv6     -> a placeholder that is STABLE for the run: a ROLE learned at start (`uci show network`: <lct-ip>,
- *                     <lct-gw>, <globals-ula>; the kernel's ip= argument: <cmdline-ip>, <cmdline-server>; the interfaces:
- *                     <lct0-ll6>, <host-ip>) or else <ip-N> / <ip6-N> numbered in order of first appearance, so two mentions
- *                     of one address stay recognisably the same. Kept, being nobody's: 0.0.0.0, 127/8, 255.255.255.255,
- *                     netmasks, ::, ::1, and dotted version numbers ("version 7.5.1.0", "v9.90.6.1");
- *   · LOID, DUID, host names, user names (a `loid=` / `duid:` / `hostname=` / `username=` value, the host-name field of
- *                     the kernel's ip= argument, the node name in `uname -a`, a dnsmasq-dhcp client name) -> <loid>, <duid>,
- *                     <hostname>, <username>, <client-name>.
- *   · IDENTITY        (TASKS #791, W1335 — D40) the values the logger LEARNS, like the credentials below, and masks wherever
- *                     they occur in any text, as a ROLE placeholder so a reader still sees which value a line carried: the
- *                     owner's identity — every PROFILE_FIELDS row whose `report` class is personal (omci-utils-ng profile_fields.h:
- *                     equipment_id, ont_version, sw_version_0/1), from its UCI home
- *                     (`uci show gpon`, read with the credentials) -> <equipment_id> …; (the personal row hardware.iphost_mac —
- *                     the IP host's MAC address, r684 part IM1 — has its home in network, which this read does not hold: the
- *                     MAC rule above masks that address, its OUI kept, and the unit's own also unseparated); and the OLT's
- *                     identity — every member of
- *                     omcid.json's `olt` object the status schema classes personal (equipment_id, version), read again
- *                     whenever omcid.json changed -> <olt.equipment_id> …. Each in clear and as the hex of its bytes; a value of
- *                     ordinary text's shape (letters only, digits only) only where it is printed AS a value (value_slot: after
- *                     NAME= / NAME: or in quotes), never as a word of a sentence. The 4-letter MAKER CODES — the serial's first
- *                     four, the vendor id the module sends, the OLT's — are diagnostic (D40): the tables class them so, the
- *                     logger never learns one, and every report keeps them (INDEX.txt's serial_vendor= line: the serial's).
- *                     (W1334) A CUSTOM PROFILE's personal values the same way, from `uci show gpon`: its label, its section's
- *                     name (and gpon.onu.persona's value when it is a u_NAME: a whole token anywhere, any length), a cell item
- *                     of a personal row — and an option or a coordinate no table classes (the registry's report column, gk_row;
- *                     profile_line); a credential typed into any of them, in any spelling of its bytes, is a credential's (both
- *                     modes). (W1446 ED1) THE UNIT'S OWN CARD VALUES (gpon.onu.unit_cell: the card identity of the operator's
- *                     ONT) the same way -> <unit_cell>, but a circuit pack's vendor id (a maker code, D40).
- * The PLOAM password, aes_dekey and the log-line credential redaction (sb_redacted) are independent of this and apply in
- * BOTH modes. ⛔ So do the CREDENTIAL passes of cred_mask() (DECISIONS D38, user 2026-10-18: the values that let someone
- * clone the subscription are stripped even with consent, and every report says so — CRED_NOTICE): the GPON serial shape
- * (vendor code kept) and this unit's own 8 serial hex digits, a `loid=` value, and this unit's own LOID, LOID password and
- * PLOAM password as configured (cred_learn(): the U-Boot env and /etc/config/gpon, read at start and again after either is
- * written — cred_refresh() — every value of the run kept, in memory only)
- * in clear, decoded and hex form — the clear / decoded form of an ordinary word or number ("user", "Default", "1234": cred_word)
- * only where it is printed AS a credential (cred_slot: after a credential's name and '=' / ':' or a quote), never as ordinary
- * text, which it would both damage and name (W1285, TASKS #719). Consent ON records everything else as read.
- *   · packet memory   /proc/driver/onu/ssb's segment table (up to 4 frame bytes per segment) -> every non-zero word
- *                     becomes ******** (sb_ssb_blank, applied where the file is read: a hex word has no shape to match).
- * ⚠ LIMITS: a pattern can only find what has a recognisable SHAPE, and a learned value only what the logger has learned: a
- *   serial printed as decimal bytes, an address in another hex dump, free text such as a subscriber name in a vendor syslog
- *   line, an identity word-value printed as a bare word of a sentence or the OLT's identity printed before omcid.json carries
- *   it pass unmasked (none is in any capture measured so far; the one hex dump that carried frame bytes, ssb, is
- *   blanked by structure above). Eight colon-separated
- *   2-hex groups parse as an IPv6 address and are masked as one. Placeholders are numbered per logger RUN: <ip-1> in two run directories may be
- *   two addresses; roles (<lct-ip>) are the same in every run. */
 #define PD_MASKED   OMNG_REPORT_PD_MASKED            /* omng_report.h: the spelling gh_issue's judge reads (one home) */
 #define PD_INCLUDED OMNG_REPORT_PD_INCLUDED
 static const char *pd_header(void) { return O.personal ? PD_INCLUDED : PD_MASKED; }
-/* the one sentence every report carries (BUILD.txt, INDEX.txt, PLAN.txt; the reader's guide says the same) */ /*@ D38 */
 #define CRED_NOTICE "Never included, even with consent: the GPON serial number (only its 4-letter vendor code is kept), the PLOAM password, the LOID and the LOID password."
 
-struct pmap { char key[40]; char ph[48]; };          /* canonical address -> placeholder */
-static struct pmap *pm; static int npm, cappm, n_ph4, n_ph6, n_phssh;
+/* a value's canonical form -> its name in the report. The key's first letter is the kind: 4 / 6 an IP address, m a MAC, s a
+   serial's 8 digits, p a PON ID, k an SSH key */
+struct pmap { char key[72]; char ph[48]; };
+static struct pmap *pm; static int npm, cappm, n_ph4[4], n_ph6, n_phgrp, n_phmac, n_phser, n_phssh;
+/* THE NAMES OF ONE REPORT: a report holds the files of several runs and processes (the logger started again, --pack-only), and
+   one value has one name in all of them. So every name given is a line `key TAB name` in this file (root only, in RAM, outside
+   the tree: never packed), read before the next name is given. names_new() starts it again with an empty tree. NULL = this
+   process only (--scrub-omci, an export of its own). */
+#define NAMES_MAX 4096                               /* (RAM: a flood of addresses) from there on a new value reads its kind, `N` for its number */
+static const char *names_path;
+static off_t names_off;                              /* what this process has read of it */
 static char (*cred_ser)[9]; static int ncred_ser, capcred_ser;     /* the unit's serial, vendor-specific part (8 hex, upper case) */
-/*@ this unit's LOID / LOID password / PLOAM password, each in clear, decoded and hex form — longest first (cred_add). `bytes`: the
-   value is a BYTE encoding the logger derived (the hex of a credential's bytes) — masked wherever it occurs, inside a hex dump too;
-   a value as written or decoded is masked everywhere only when its shape is not ordinary text's (cred_word, W1285) */
 /* the same set holds the learned IDENTITY values (ph[0] != 0: their role placeholder) — masked only without
-   consent (pd_mask), each by the same passes as a credential; a value learned as both is a credential (the wider mask) */ /*@ TASKS #791 (W1335) */
-static struct credv { char v[104]; int bytes; char ph[44]; } *cred_val; static int ncred_val, capcred_val;
+   consent (pd_mask), each by the same passes as a credential; a value learned as both is a credential (the wider mask) */
+static struct credv { char v[104]; int bytes, label; char ph[44]; const char *id; } *cred_val; static int ncred_val, capcred_val;
 /* the OLT's identity learning (olt_learn, with the JSON walk below): the schema's personal members of tools.omcid.olt
-   (-1 = not read yet; -2 = no schema says which: every string member — fail closed) and the omcid.json last read */ /*@ TASKS #791 */
+   (-1 = not read yet; -2 = no schema says which: every string member — fail closed) and the omcid.json last read */
 static char olt_pers[8][32]; static int nolt_pers = -1;
 static struct stat olt_st; static int olt_have;
 static void olt_learn(void);
 /* the 4-letter maker code of the serial learned last — diagnostic, so INDEX.txt names it in every report
-   (`serial_vendor=`); "" until a serial was learned */ /*@ D40 (user 2026-11-17) */
+   (`serial_vendor=`); "" until a serial was learned */
 static char sn_vendor[5];
+/* the LOIDs and LOID passwords this unit was given (the newest OWN_LID_N of each), whatever their shape: what the OLT was answered
+   is compared with them (ot_cred_value) */
+#define OWN_LID_N 8
+static char own_lid[2][OWN_LID_N][40];
 static char pd_macs[16][13]; static int npd_macs;    /* the unit's MACs, 12 hex, lower case */
 static char pd_host[65];                             /* uname nodename */
 
 static int pm_key(const char *key) { for (int i = 0; i < npm; i++) if (!strcmp(pm[i].key, key)) return i; return -1; }
-static int pm_used(const char *ph) { for (int i = 0; i < npm; i++) if (!strcmp(pm[i].ph, ph)) return 1; return 0; }
+/* is `ph` the name of another value of this kind? */
+static int pm_used(const char *ph, char kind)
+{
+	for (int i = 0; i < npm; i++) if ((pm[i].key[0] == '6' ? '4' : pm[i].key[0]) == (kind == '6' ? '4' : kind) && !strcmp(pm[i].ph, ph)) return 1;
+	return 0;
+}
 static void pm_add(const char *key, const char *ph)
 {
 	if (npm == cappm) { cappm = cappm ? cappm * 2 : 32; pm = xrealloc(pm, sizeof *pm * (size_t)cappm); }
 	snprintf(pm[npm].key, sizeof pm[0].key, "%s", key); snprintf(pm[npm].ph, sizeof pm[0].ph, "%s", ph); npm++;
 }
-/* give an address a ROLE unless it already has a placeholder; a role taken by another address gets -2, -3 … */
-static void pd_role(const char *key, const char *role)
+/* the names file, locked, with every line another process added read into the map; -1 = none (the names are this process's) */
+static int names_open(void)
 {
-	if (pm_key(key) >= 0) return;
-	char ph[48]; snprintf(ph, sizeof ph, "<%.40s>", role);
-	for (int k = 2; pm_used(ph) && k < 1000; k++) snprintf(ph, sizeof ph, "<%.36s-%d>", role, k);
-	pm_add(key, ph);
+	if (!names_path) return -1;
+	int fd = open(names_path, O_RDWR | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0600);
+	if (fd < 0) return -1;
+	struct stat st;
+	if (flock(fd, LOCK_EX) || fstat(fd, &st) || st.st_size < names_off) { close(fd); return -1; }
+	size_t n = (size_t)(st.st_size - names_off);
+	char *t = xmalloc(n + 1);
+	ssize_t r = n ? pread(fd, t, n, names_off) : 0;
+	t[r > 0 ? r : 0] = 0;
+	for (char *l = t, *nl; (nl = strchr(l, '\n')); l = nl + 1) {
+		*nl = 0;
+		char *tab = strchr(l, '\t');
+		if (tab) { *tab = 0; if (pm_key(l) < 0) pm_add(l, tab + 1); }
+		names_off += nl + 1 - l;
+	}
+	free(t);
+	return fd;
 }
+/* the name of the value `key`, given now if it has none: `pre` + word + `post`, a second value of one word -2, -3 …; with a
+   counter `pre` + word + number + `post`, in order of appearance */
+static const char *pm_name(const char *key, const char *pre, const char *word, const char *post, int *ctr)
+{
+	int i = pm_key(key);
+	if (i >= 0) return pm[i].ph;
+	if (npm >= NAMES_MAX) {
+		static char full[48];
+		snprintf(full, sizeof full, "%s%.36s%s%s", pre, word, ctr ? "N" : "", post);
+		return full;
+	}
+	int fd = names_open();
+	if ((i = pm_key(key)) < 0) {
+		char ph[48]; int k = 1;
+		do {
+			if (ctr) snprintf(ph, sizeof ph, "%s%s%d%s", pre, word, ++*ctr, post);
+			else if (k == 1) snprintf(ph, sizeof ph, "%s%.36s%s", pre, word, post);
+			else snprintf(ph, sizeof ph, "%s%.32s-%d%s", pre, word, k, post);
+			k++;
+		} while (pm_used(ph, key[0]));
+		pm_add(key, ph); i = npm - 1;
+		if (fd >= 0) {
+			char l[sizeof pm[0].key + sizeof pm[0].ph + 2];
+			int n = snprintf(l, sizeof l, "%s\t%s\n", pm[i].key, pm[i].ph);
+			if (pwrite(fd, l, (size_t)n, names_off) == n) names_off += n;
+		}
+	}
+	if (fd >= 0) close(fd);                              /* (and with it the lock) */
+	return pm[i].ph;
+}
+/* give an address a ROLE unless it already has a name; a role taken by another address gets -2, -3 … */
+static void pd_role(const char *key, const char *role) { pm_name(key, "<", role, ">", NULL); }
+/* an address: its role, or its number behind the kind of address it is (a private one, one behind the operator's NAT, a
+   multicast group …: the kind says how a line is connected, never which address it is) */
 static const char *pd_ph(const char *key, int v6)
 {
-	int i = pm_key(key); if (i >= 0) return pm[i].ph;
-	char ph[48];
-	do snprintf(ph, sizeof ph, v6 ? "<ip6-%d>" : "<ip-%d>", v6 ? ++n_ph6 : ++n_ph4); while (pm_used(ph));
-	pm_add(key, ph);
-	return pm[npm - 1].ph;
+	if (v6) return pm_name(key, "<", "ip6-", ">", &n_ph6);
+	uint32_t v = (uint32_t)strtoul(key + 1, NULL, 16);
+	if (v >> 28 == 14) return pm_name(key, "<", "group-", ">", &n_phgrp);
+	static const char *const K[] = { "private-ip-", "cgnat-ip-", "linklocal-ip-", "public-ip-" };
+	int k = v >> 24 == 10 || v >> 20 == 0xac1 || v >> 16 == 0xc0a8 ? 0 : v >> 22 == 0x191 ? 1 : v >> 16 == 0xa9fe ? 2 : 3;
+	return pm_name(key, "<", K[k], ">", &n_ph4[k]);
+}
+/* a MAC (12 hex digits, any case): what stands behind its masked half, #host / #lct0 (the module's own, by interface) or #N */
+static const char *pd_mac(const char *h12)
+{
+	char key[14] = "m";
+	for (int i = 0; i < 12; i++) key[1 + i] = (char)tolower((unsigned char)h12[i]);
+	key[13] = 0;
+	return pm_name(key, "#", "", "", &n_phmac);
+}
+/* a serial's 8 hex digits: ******** and, without consent, #own (a second one configured: #own-2) or #N */
+static const char *pd_serial(const char *h8)
+{
+	static char out[60];
+	char key[10] = "s"; int own = 0;
+	if (O.personal) return "********";
+	for (int i = 0; i < 8; i++) key[1 + i] = (char)toupper((unsigned char)h8[i]);
+	key[9] = 0;
+	for (int i = 0; i < ncred_ser; i++) own |= !strcmp(cred_ser[i], key + 1);
+	snprintf(out, sizeof out, "********%s", own ? pm_name(key, "#", "own", "", NULL) : pm_name(key, "#", "", "", &n_phser));
+	return out;
 }
 #ifdef PW_SELFTEST                                          /* (the selftest's only) */
 static void pd_reset(void)
 {
-	free(pm); pm = NULL; npm = cappm = n_ph4 = n_ph6 = n_phssh = 0; pd_host[0] = 0; npd_macs = 0;
+	free(pm); pm = NULL; npm = cappm = n_ph6 = n_phgrp = n_phmac = n_phser = n_phpon = n_phssh = 0; memset(n_ph4, 0, sizeof n_ph4); names_off = 0; pd_host[0] = 0; memset(own_lid, 0, sizeof own_lid); npd_macs = 0;
 	if (cred_val) memset(cred_val, 0, sizeof cred_val[0] * (size_t)capcred_val);
 	free(cred_val); cred_val = NULL; ncred_val = capcred_val = 0;
 	free(cred_ser); cred_ser = NULL; ncred_ser = capcred_ser = 0; sn_vendor[0] = 0;
@@ -1401,7 +1134,6 @@ static void pd_learn_serial(const char *reply)
 	for (int i = 4; i < 12; i++) if (!isxdigit((unsigned char)p[i])) return;
 	cred_add_serial(p);
 }
-/*@ a GPON serial as text (env / uci nSerial): 4 letters + 8 hex -> the learned serials (W819: every one, not the first only) */
 static void cred_learn_serial(const char *v)
 {
 	while (*v == ' ' || *v == '\'' || *v == '"') v++;
@@ -1414,13 +1146,13 @@ static void cred_learn_serial(const char *v)
    value's placeholder). Kept LONGEST FIRST: cred_mask() / pd_mask() run one pass per value in this order, so an old value that
    is a prefix of a new one (or the reverse) cannot leave the longer one's tail behind. A value learned as text and again as
    bytes keeps `bytes` (the wider mask); one learned as an identity value and as a credential is a credential. */
-static void lv_add(const char *s, int bytes, const char *ph)
+static void lv_add_min(const char *s, int bytes, const char *ph, const char *id, size_t min)
 {
 	size_t n = strlen(s); int same = 1;
 	for (size_t i = 1; i < n; i++) if (s[i] != s[0]) same = 0;
-	if (n < 4 || n >= sizeof cred_val[0].v || same) return;                   /* too short / one repeated character */
+	if (n < min || n >= sizeof cred_val[0].v || same) return;                 /* too short / one repeated character */
 	for (int i = 0; i < ncred_val; i++)
-		if (!strcasecmp(cred_val[i].v, s)) { cred_val[i].bytes |= bytes; if (!ph) cred_val[i].ph[0] = 0; return; }
+		if (!strcasecmp(cred_val[i].v, s)) { cred_val[i].bytes |= bytes; if (!ph) { cred_val[i].ph[0] = 0; if (!cred_val[i].id) cred_val[i].id = id; } return; }
 	if (ncred_val == capcred_val) {
 		int nc = capcred_val ? capcred_val * 2 : 16; cred_val = xrealloc(cred_val, sizeof cred_val[0] * (size_t)nc); capcred_val = nc;
 	}
@@ -1428,14 +1160,16 @@ static void lv_add(const char *s, int bytes, const char *ph)
 	while (at > 0 && strlen(cred_val[at - 1].v) < n) at--;
 	memmove(cred_val + at + 1, cred_val + at, sizeof cred_val[0] * (size_t)(ncred_val - at));
 	memcpy(cred_val[at].v, s, n + 1);
-	cred_val[at].bytes = bytes;
+	cred_val[at].bytes = bytes; cred_val[at].label = 0;
 	snprintf(cred_val[at].ph, sizeof cred_val[at].ph, "%s", ph ? ph : "");
+	cred_val[at].id = id;
 	ncred_val++;
 }
+static void lv_add(const char *s, int bytes, const char *ph, const char *id) { lv_add_min(s, bytes, ph, id, 4); }
 /* one configured credential value: as written, as the text it decodes to (hex bytes, `30 30 …` / `0x30 …` / `3030…`
    — the PLOAM password's notations), and as contiguous hex of those bytes. A value whose bytes are all one byte (the vendor
-   default "0000000000", zeros) teaches nothing: masking it would rewrite every run of zeros. */ /*@ D38 */
-static void lv_learn_val(const char *raw, const char *ph)
+   default "0000000000", zeros) teaches nothing: masking it would rewrite every run of zeros. */
+static void lv_learn_id(const char *raw, const char *ph, const char *id)
 {
 	char v[104], t[52], h[104]; unsigned char by[50]; size_t nb = 0, n;
 	while (*raw == ' ' || *raw == '\'' || *raw == '"') raw++;
@@ -1453,39 +1187,46 @@ static void lv_learn_val(const char *raw, const char *ph)
 	if (!hexok || nb < 2) {                              /* plain text: its bytes */
 		nb = n < sizeof by ? n : sizeof by; memcpy(by, v, nb);
 	} else {                                             /* hex: the text it decodes to, when printable */
-		/*@ W819: a PLOAM password shorter than its 10 bytes is stored padded with 0x00 — the text is what comes before the
-		   padding (until W819 the padding failed the printable test and the text was never learned), and the unpadded hex is
-		   learned beside the full one below */
 		size_t m = nb;
 		while (m && !by[m - 1]) m--;
 		size_t k = 0, pr = m > 0;
 		for (size_t i = 0; i < m && k + 1 < sizeof t; i++) { if (by[i] < 0x20 || by[i] > 0x7e) pr = 0; t[k++] = (char)by[i]; }
 		t[k] = 0; while (k && t[k - 1] == ' ') t[--k] = 0;
-		if (pr) lv_add(t, 0, ph);
+		if (pr) lv_add(t, 0, ph, id);
 		if (m >= 3 && m < nb) {
 			for (size_t i = 0; i < m && 2 * i + 2 < sizeof h; i++) snprintf(h + 2 * i, 3, "%02x", by[i]);
-			lv_add(h, 1, ph);
+			lv_add(h, 1, ph, id);
 		}
 	}
 	int same = 1; for (size_t i = 1; i < nb; i++) if (by[i] != by[0]) same = 0;
 	if (same) return;
-	lv_add(v, 0, ph);                                      /* as written: its own shape decides (cred_word) */
+	lv_add(v, 0, ph, id);                                  /* as written: its own shape decides (cred_word) */
 	for (size_t i = 0; i < nb && 2 * i + 2 < sizeof h; i++) snprintf(h + 2 * i, 3, "%02x", by[i]);
-	if (nb >= 3) lv_add(h, strcasecmp(h, v) != 0, ph);     /* a byte encoding, unless it IS the value as written */
+	if (nb >= 3) lv_add(h, strcasecmp(h, v) != 0, ph, id); /* a byte encoding, unless it IS the value as written */
 }
-static void cred_learn_val(const char *raw) { lv_learn_val(raw, NULL); }
-/*@ The U-Boot variables and UCI options that HOLD this unit's credentials (the name's last dotted component, exact): what
-   cred_learn_kv() learns, and (CK_VALUE) what cred_kv_filter() and cred_slot() treat as a credential's name beside cred_name().
-   W1285: FS.com's firmware keeps the PLOAM password in `onu_ploam` (text — its onu.sh hexes it for `gtccs`), the LOID in
-   `onu_loid` / `onu_loid_password` and the serial in `onu_serial` (fscom_ver5-1 etc/init.d/onu.sh); a unit flashed from it keeps
-   them (kytech's r674-r679 reports: onu_ploam was masked only because its value equalled a learned one — cred_name, the status
-   schema's credential rule, does not match it). */
+static void lv_learn_val(const char *raw, const char *ph) { lv_learn_id(raw, ph, NULL); }
+static int host_is_product_word(const char *h);
+/* a label (a custom profile's, an installed model's): the owner's own text, the operator's name or a town as likely as not, and our
+   programs print it bare in a log line. So it is masked wherever it stands as a whole word, a plain word or a number too
+   (pass_learned), from three characters on; a maker's or the product's own word names nobody and keeps the rule of the others */
+static void lv_learn_label(const char *raw, const char *ph)
+{
+	char v[104]; size_t n;
+	lv_learn_val(raw, ph);
+	while (*raw == ' ' || *raw == '\'' || *raw == '"') raw++;
+	snprintf(v, sizeof v, "%s", raw);
+	n = strlen(v); while (n && strchr(" '\"\n\r", v[n - 1])) v[--n] = 0;
+	if (n < 3 || host_is_product_word(v)) return;
+	if (n == 3) lv_add_min(v, 0, ph, NULL, 3);
+	for (int i = 0; i < ncred_val; i++) if (!strcasecmp(cred_val[i].v, v)) cred_val[i].label = 1;
+}
+static void cred_learn_val(const char *raw) { lv_learn_id(raw, NULL, NULL); }
 enum { CK_NONE, CK_SERIAL, CK_VALUE };
 static const struct { const char *name; int kind; } CRED_KEYS[] = {
 	{ "nSerial", CK_SERIAL }, { "onu_serial", CK_SERIAL },
 	{ "nPassword", CK_VALUE }, { "ploam_password", CK_VALUE }, { "onu_ploam", CK_VALUE },
 	{ "omci_loid", CK_VALUE }, { "omci_lpwd", CK_VALUE }, { "onu_loid", CK_VALUE }, { "onu_loid_password", CK_VALUE },
-	{ "olt_image_sink", CK_VALUE },   /*@ W1451 FWC: where pushed firmware goes — an ftp:// URL may carry a password */
+	{ "olt_image_sink", CK_VALUE },
 };
 static int cred_key(const char *n, size_t len)
 {
@@ -1493,8 +1234,6 @@ static int cred_key(const char *n, size_t len)
 		if (strlen(CRED_KEYS[i].name) == len && !strncmp(CRED_KEYS[i].name, n, len)) return CRED_KEYS[i].kind;
 	return CK_NONE;
 }
-/*@ TASKS #791 (W1335): a UCI option that is the HOME of a personal identity value — a PROFILE_FIELDS row whose REPORT class
-   (`report`: what a report lets out without consent, D40) is personal — gives its placeholder "<id>"; 0 = not one */
 static int personal_home(const char *key, size_t len, char *ph, size_t phn)
 {
 	for (size_t i = 0; i < PROFILE_FIELDS_N; i++)
@@ -1505,20 +1244,6 @@ static int personal_home(const char *key, size_t len, char *ph, size_t phn)
 		}
 	return 0;
 }
-/*@ W1334 §5.6, §5.4.1's D12 table (TASKS #734, step 6): THE CUSTOM PROFILE — a section `config profile 'u_NAME'` of
-   /etc/config/gpon (the prefix u_ is reserved for it: omci-utils-ng gpon_keys_table.c gk_profile_section), each option a row of
-   the option registry under the TYPE key gpon.@profile.OPTION (gpon_keys.h). `uci show gpon` is in every report (BUILD.txt), so
-   every option has ONE class, the REGISTRY'S: the `report` member of its row (W1334 part G1b: gk_row(), the registry linked in
-   with THE validator — libomng_keys.a; no list of the logger's own): "personal" (the label: the owner's text), "diagnostic" (a
-   model's name, row grammars of numbers and words) or "cell" — by ITEM, COORD=VALUE, the VALUE's class the `report` column of
-   the PROFILE_FIELDS row whose `cell` is COORD (profile_fields.h, the one column of a value's class in a report:
-   profile_cell_report()). Fail closed: an option the registry does not name, a cell item whose COORD is no row's (or that has
-   no '='), a row with no report class — personal. The section's NAME is made from the label (the pages make it), so it is the
-   owner's text too: personal wherever it stands — masked BY POSITION in `uci show` (cred_kv_filter: the section's keys,
-   gpon.onu.persona's value) and as a whole TOKEN anywhere else (pass_pnames: persona.json's `base.option.value`, owner.json's
-   `uci` keys, a log line), whatever its length; gpon.onu.persona's u_NAME is one whether or not its section exists. Personal
-   values are masked without consent; a credential inside any of them is the credential's, in any spelling of its bytes
-   (cred_in_any: both modes). The registry's gate: gpon_keys_check.py K12 (every profile row classed). */
 enum { PC_DIAG, PC_PERS, PC_CELL };
 /* the class word of a registry row's `report` (NULL row or member: personal, fail closed) */
 static int profile_report(const struct gpon_key *f)
@@ -1557,9 +1282,10 @@ static int profile_cell_report(const char *c, size_t cl, const struct profile_fi
    words around it — the ordinary-word rule (cred_word) is for text the module writes, not for a value the owner typed */
 static void report_learn_need(void);
 static int cred_word(const char *v);
+static const char *cred_hit;                            /* which credential cred_in / cred_in_tok found last (NULL: not known) */
 static int cred_in(const char *s, size_t n)
 {
-	report_learn_need();                                  /*@ (W1334 part G1b, P1: nothing is judged before the credentials are read) */
+	report_learn_need();
 	for (int i = 0; i < ncred_val + ncred_ser; i++) {
 		const char *v = i < ncred_val ? cred_val[i].v : cred_ser[i - ncred_val];
 		if (i < ncred_val && cred_val[i].ph[0]) continue;               /* an identity value, not a credential */
@@ -1567,16 +1293,10 @@ static int cred_in(const char *s, size_t n)
 		if (!vl || vl > n) continue;
 		int c0 = pw_lc((unsigned char)v[0]);
 		for (size_t k = 0; k + vl <= n; k++)
-			if (pw_lc((unsigned char)s[k]) == c0 && !strncasecmp(s + k, v, vl)) return 1;
+			if (pw_lc((unsigned char)s[k]) == c0 && !strncasecmp(s + k, v, vl)) { cred_hit = i < ncred_val ? cred_val[i].id : "<serial>"; return 1; }
 	}
 	return 0;
 }
-/*@ W1334 part G1b, the re-attack (P2): the same test for a text that may also be the MODULE's — every string of every JSON
-   document: a credential with ordinary text's shape (cred_word: letters only, digits only — W1285) counts there as a whole TOKEN
-   of its exact BYTES (no letter, digit or '_' on either side, the case as learned: `pw 1234567890`, `"to":"1234567890"` — a
-   learned `Default` is not the word "default" of a module's text), any other shape anywhere, in any case (as cred_in). The
-   owner-typed homes (a custom profile's values, a `label` / `value` member, the configuration's values) keep cred_in: there a
-   credential inside a longer word is the credential's too */
 static int cred_in_tok(const char *s, size_t n)
 {
 	report_learn_need();
@@ -1589,16 +1309,12 @@ static int cred_in_tok(const char *s, size_t n)
 		for (size_t k = 0; k + vl <= n; k++)
 			if (pw_lc((unsigned char)s[k]) == c0 && (tok ? !strncmp(s + k, v, vl) : !strncasecmp(s + k, v, vl)) &&
 			    (!tok || ((!k || !(pw_isalnum((unsigned char)s[k - 1]) || s[k - 1] == '_')) &&
-			              (k + vl == n || !(pw_isalnum((unsigned char)s[k + vl]) || s[k + vl] == '_'))))) return 1;
+			              (k + vl == n || !(pw_isalnum((unsigned char)s[k + vl]) || s[k + vl] == '_'))))) {
+				cred_hit = i < ncred_val ? cred_val[i].id : "<serial>"; return 1;
+			}
 	}
 	return 0;
 }
-/*@ ---- W1334 part G1b (the second reader's F1): A CREDENTIAL IS KNOWN BY ITS BYTES. A text the owner typed may spell them in
-   either grammar a carrier uses — JSON's escapes (a document's member, the export reply: \" \\ \/ \uXXXX …) and the identity
-   text's (a custom profile's value, every identity option, what omcid logs of one: \xHH, \0) — or both at once (a document's
-   member holding an identity text). ONE decoder each: jx_esc (the logger's JSON string decoder, jx_unstr's own escape) and
-   omng_ident_next (omci-utils-ng's identity decoder). dview() decodes a span with a map back to the source, so a hit is masked
-   where it stands. */
 /* one JSON escape at s[*ip] ('\\'): its bytes appended to o (\uXXXX and a surrogate pair as UTF-8), *ip left on the escape's
    last character; 0, or -1 (no valid escape, nothing appended: the caller reads the backslash as itself) */
 static int jx_esc(const char *s, size_t n, size_t *ip, struct sb *o)
@@ -1690,7 +1406,7 @@ static int cred_in_any_x(const char *s, size_t n, int (*test)(const char *, size
 }
 static int cred_in_any(const char *s, size_t n) { return cred_in_any_x(s, n, cred_in); }
 static int cred_in_any_tok(const char *s, size_t n) { return cred_in_any_x(s, n, cred_in_tok); }
-/* 1 = a run of hex digits in [s, s + n) spells, as bytes, a learned credential (F2: the hex of the serial's text, of a password):
+/* 1 = a run of hex digits in [s, s + n) spells, as bytes, a learned credential (the hex of the serial's text, of a password):
    every maximal run of 8+ digits, read from its first and from its second digit — what an exemption from the >= 32-hex rule must
    still pass (jb_val), and what a custom profile's item must (cred_kv_filter) */
 static int hexv(int c) { return c <= '9' ? c - '0' : (c | 0x20) - 'a' + 10; }
@@ -1704,10 +1420,6 @@ static int hex_pair_at(const char *s, size_t n, size_t *k)
 	*k = p + 2;
 	return hexv((unsigned char)s[p]) * 16 + hexv((unsigned char)s[p + 1]);
 }
-/*@ the next HEX SPELLING in [*i, n) whose bytes hold a learned credential: [*a, *e), *i past the spelling looked at; 0 = none.
-   (W1334 part G1b, F2 and the re-attack's (c)) A spelling is a maximal run of 8+ hex digits (read from its first and from its
-   second digit), or 4+ pairs, each maybe 0x-prefixed, apart by ONE ' ', ':' or '-' — the boot loader's stored form of the PLOAM
-   password is spaced hex, as config_onu writes it. The whole run is decoded (a credential deep in a long MIB row too) */
 static char *hx_b; static size_t hx_cap;
 static int hex_next(const char *s, size_t n, size_t *i, size_t *a, size_t *e)
 {
@@ -1745,16 +1457,14 @@ static int hex_runs_cred(const char *s, size_t n)
 }
 /* ... in the text as it is and in its decoded views (a JSON string's `\n` before spaced hex is a newline, not a letter) */
 static int hex_runs_cred_any(const char *s, size_t n) { return cred_in_any_x(s, n, hex_runs_cred); }
-/*@ one value of a custom profile (an item, the label): a credential inside it, in any spelling, makes the whole value a credential
-   (both modes, D38); otherwise a personal one is learned with its placeholder, a diagnostic one not at all */
 static void profile_learn(const char *v, int personal, const char *ph)
 {
 	if (cred_in_any(v, strlen(v)) || hex_runs_cred(v, strlen(v))) cred_learn_val(v);
-	else if (personal) lv_learn_val(v, ph);
+	else if (personal) (strcmp(ph, "<profile.label>") ? lv_learn_val : lv_learn_label)(v, ph);
 }
 /* the custom profiles' NAMES the configuration holds (a section's, gpon.onu.persona's u_NAME) — masked by
    position in `uci show` (cred_kv_filter) and as a whole TOKEN in any other text (pass_pnames), never inside a longer word
-   (u_id leaves onu_id alone), whatever their length; a name holding a credential is the credential's instead */ /*@ W1334 part G1b */
+   (u_id leaves onu_id alone), whatever their length; a name holding a credential is the credential's instead */
 static char (*pname)[64]; static int npname, cappname;
 static void pname_learn(const char *n)
 {
@@ -1823,6 +1533,9 @@ static void profile_line(const char *key, size_t kl, const char *val)
 	c.cls = profile_report(gk_row(kb));                     /* the registry's class (gpon.u_NAME.OPTION -> gpon.@profile.OPTION) */
 	uci_items(val, profile_item, &c);
 }
+/* an installed model's name: x_ + its file author's words. It is learned and masked as a custom profile's u_NAME is, as
+   <model.name>; a shipped model's name (no x_) stays */
+static int name_x(const char *p) { return p[0] == 'x' && p[1] == '_'; }
 /* gpon.onu.persona's value (the `uci show` text: quoted) when it is a custom profile's name, u_ + [A-Za-z0-9_] as profile_key
    takes a section's: learned personal like the section's own name — whether or not the section exists (a name the resolver
    cannot find is still the owner's text); a library model's name, auto and generic are not learned (diagnostic) */
@@ -1832,17 +1545,11 @@ static void profile_persona_value(const char *key, size_t kl, const char *val)
 	while (*val == '\'' || *val == '"' || *val == ' ') val++;
 	size_t n = 0;
 	while (pw_isalnum((unsigned char)val[n]) || val[n] == '_') n++;
-	if (n < 3 || strncmp(val, "u_", 2) || (val[n] && val[n] != '\'' && val[n] != '"' && val[n] != ' ' && val[n] != '\n')) return;
+	if (n < 3 || (strncmp(val, "u_", 2) && !name_x(val)) || (val[n] && val[n] != '\'' && val[n] != '"' && val[n] != ' ' && val[n] != '\n')) return;
 	char name[64];
 	snprintf(name, sizeof name, "%.*s", (int)(n < 63 ? n : 63), val);
 	pname_learn(name);
 }
-/*@ W1446 ED1 (4), TASKS #871: THE UNIT'S OWN CARD VALUES — gpon.onu.unit_cell (omci-utils-ng gpon_keys.h GKF_UCELL: items
-   CLASS.INSTANCE.ATTR=VALUE, VALUE in the identity grammar), the card identity of the operator's ONT this unit answers with: each
-   item's value is a personal value, learned like the owner's label values (personal_home) and masked without consent wherever it
-   stands as <unit_cell> — as written (the `uci show` line's own text), as its text and as the hex of its bytes (a card serial is
-   bytes: its hex alone). A circuit pack's vendor id (6.I.5) is a maker code: diagnostic, never learned (D40, as the owner's vendor
-   id and the serial's first four) */
 static void unit_cell_item(const char *it, void *ctx)
 {
 	unsigned cls, inst, attr;
@@ -1860,12 +1567,19 @@ static void unit_cell_item(const char *it, void *ctx)
 	int pr = 1;
 	for (uint32_t i = 0; i < n; i++) if (b[i] < 0x20 || b[i] > 0x7e) pr = 0;
 	if (pr) { memcpy(t, b, n); t[n] = 0; lv_learn_val(t, "<unit_cell>"); }   /* its text, and the hex of its bytes */
-	else if (n >= 3) { for (uint32_t i = 0; i < n; i++) snprintf(t + 2 * i, 3, "%02x", b[i]); lv_add(t, 1, "<unit_cell>"); }
+	else if (n >= 3) { for (uint32_t i = 0; i < n; i++) snprintf(t + 2 * i, 3, "%02x", b[i]); lv_add(t, 1, "<unit_cell>", NULL); }
 }
-/*@ NAME=VALUE lines (`fw_printenv`, `uci -q show gpon`): the credentials D38 never lets out, whatever the consent — and the
-   owner's personal identity values (personal_home) and a custom profile's personal values (profile_line), the unit's own card
-   values (unit_cell_item) — masked without consent. Two passes: the credentials first (a credential's option name counts in a
-   profile section too), so that a credential typed into a profile value is known whatever the order of the lines */
+static void own_lid_add(int pw, const char *raw)
+{
+	char v[sizeof own_lid[0][0]];
+	while (*raw == '\'' || *raw == '"') raw++;
+	snprintf(v, sizeof v, "%s", raw);
+	v[strcspn(v, "'\"\r\n")] = 0;
+	if (!*v) return;
+	for (int i = 0; i < OWN_LID_N; i++) if (!strcmp(own_lid[pw][i], v)) return;
+	memmove(own_lid[pw][1], own_lid[pw][0], sizeof own_lid[pw] - sizeof own_lid[pw][0]);
+	memcpy(own_lid[pw][0], v, sizeof v);
+}
 static void cred_learn_kv(const char *text)
 {
 	for (int pass = 0; pass < 2; pass++)
@@ -1879,21 +1593,23 @@ static void cred_learn_kv(const char *text)
 				char ph[44];
 				if (pass) { profile_line(line, strlen(line), eq + 1); profile_persona_value(line, strlen(line), eq + 1); }
 				else if (personal_home(line, strlen(line), ph, sizeof ph)) lv_learn_val(eq + 1, ph);
-				else if (!strcmp(line, "gpon.onu.unit_cell")) uci_items(eq + 1, unit_cell_item, NULL);   /*@ W1446 ED1 (4) */
+				else if (!strcmp(line, "gpon.onu.unit_cell")) uci_items(eq + 1, unit_cell_item, NULL);
 				else {
 					const char *nm = strrchr(line, '.'); nm = nm ? nm + 1 : line;
 					int k = cred_key(nm, strlen(nm));
 					if (k == CK_SERIAL) cred_learn_serial(eq + 1);
-					else if (k == CK_VALUE) cred_learn_val(eq + 1);
+					else if (k == CK_VALUE) {
+						const char *id = cred_id(nm, strlen(nm));
+						lv_learn_id(eq + 1, NULL, id);
+						if (id && !strcmp(id, "<loid>")) own_lid_add(0, eq + 1);
+						else if (id && !strcmp(id, "<loid-password>")) own_lid_add(1, eq + 1);
+					}
 				}
 			}
 			free(line);
 		}
 }
 static void persona_devices_learn(void);
-/*@ D38: what the credential passes need, in BOTH modes — kept in memory only (nothing here is written). W819: read at start AND
-   again whenever a credential can have changed (cred_refresh(): the U-Boot env or the gpon config written) and at every pack;
-   each read ADDS to what is known — the union, so the values the unit held earlier in the run stay masked. */
 static const char *cred_learn_cmd = "fw_printenv 2>/dev/null; uci -q show gpon 2>/dev/null";   /* the selftest points it at a file */
 static long cred_learns;                                     /* reads this run (start + every refresh) */
 /* driver = 1 also asks the driver for the serial (gtcsng) — only where no caller holds the CLI reply buffer: at start and at a
@@ -1904,20 +1620,10 @@ static void cred_learn(int driver)
 	struct sb t = { 0 };
 	sb_cmd(&t, cred_learn_cmd);
 	if (t.s) cred_learn_kv(t.s);
-	persona_devices_learn();                            /* the library's names; an installed model's label */ /*@ W1334 part G1b */
+	persona_devices_learn();                            /* the library's names; an installed model's label */
 	if (t.s) { memset(t.s, 0, t.cap); free(t.s); }
 	cred_learns++;
 }
-/*@ WHEN to read again (W819). A credential reaches the unit through the U-Boot env (fw_setenv, config_onu's own writer, the
-   EEPROM daemon) or /etc/config/gpon (uci commit, LuCI, config_onu) — so the logger WATCHES those with inotify and reads again
-   only after one of them was written: no child while nothing changes. Measured on the spare (6.18.55, W819): a write to a
-   character device delivers IN_MODIFY + IN_CLOSE_WRITE (the env's MTD device — mtdchar never updates the inode's mtime, so an
-   mtime check could not see it); `uci set` writes /tmp/.uci/<package> and `uci commit` renames over /etc/config/<package>
-   (IN_MOVED_TO); the reads the learning itself does (fw_printenv opens the device O_RDONLY, uci show) deliver nothing, so a
-   read never triggers the next. Where a watch cannot be set (no inotify, no fw_env.config, a device it names that cannot be
-   watched) the logger reads again at EVERY tick instead (cred_mode 2: correct, ~40 ms of CPU per tick on the unit). The pack
-   reads again in every mode (one read per pack: a backstop for a path nobody watched). The value logged BEFORE its write —
-   config_onu's debug "executing:" lines — is masked by its shape (sb_logline()), since nothing can have learned it yet. */
 static int cred_mode;                                  /* 0 not started (the selftest, --pack-only) · 1 inotify · 2 every tick */
 static int cred_ifd = -1, cred_wd_cfg = -1, cred_wd_uci = -1;
 static char cred_p_cfg[200], cred_p_uci[200];
@@ -1980,7 +1686,7 @@ static void cred_refresh(int tick)
 		}
 	if (hit) cred_learn(0);
 }
-static void pd_learn_mac(const char *s)
+static void pd_learn_mac(const char *s, const char *ifname)
 {
 	char h[13]; int n = 0, zero = 1, ff = 1;
 	for (const char *p = s; *p && n < 13; p++) if (isxdigit((unsigned char)*p)) { h[n] = (char)tolower((unsigned char)*p); if (h[n] != '0') zero = 0; if (h[n] != 'f') ff = 0; n++; }
@@ -1988,6 +1694,9 @@ static void pd_learn_mac(const char *s)
 	h[12] = 0;
 	for (int i = 0; i < npd_macs; i++) if (!strcmp(pd_macs[i], h)) return;
 	memcpy(pd_macs[npd_macs++], h, 13);
+	char key[14], role[48];
+	snprintf(key, sizeof key, "m%s", h); role_name(role, sizeof role, ifname, strlen(ifname), NULL);
+	pm_name(key, "#", role, "", NULL);
 }
 /* What the masks need to know about THIS unit, read once at start and kept in memory only (nothing here is written). */
 static void pd_learn(void)
@@ -2020,12 +1729,17 @@ static void pd_learn(void)
 		}
 		freeifaddrs(ifa);
 	}
+	static const char *const first[] = { "host", "lct0" };   /* (an address two interfaces share is named after these) */
+	for (size_t i = 0; i < NELEM(first); i++) {
+		char p[320], v[64]; snprintf(p, sizeof p, "/sys/class/net/%s/address", first[i]); read_str(p, v, sizeof v);
+		pd_learn_mac(v, first[i]);
+	}
 	DIR *d = opendir("/sys/class/net");
 	struct dirent *de;
 	while (d && (de = readdir(d))) {
 		if (de->d_name[0] == '.') continue;
 		char p[320], v[64]; snprintf(p, sizeof p, "/sys/class/net/%s/address", de->d_name); read_str(p, v, sizeof v);
-		pd_learn_mac(v);
+		pd_learn_mac(v, de->d_name);
 	}
 	if (d) closedir(d);
 	struct utsname u;
@@ -2040,6 +1754,7 @@ static int word(int c) { return pw_isalnum((unsigned char)c) || c == '_'; }
 /* the end of a masking pass: the rest of the input after the last replacement. A pass that replaced nothing wrote nothing — then
    it only says so (pass_nohit) and the caller keeps its input (pass_take): the copy of the whole text it used to make is skipped */
 static int pass_nohit;
+static int pass_len_known;   /* the text passed to the passes is known to hold no NUL inside its length (pass_take) */
 static void pass_end(struct sb *out, const char *in, const char *flush)
 {
 	if (flush == in && !out->n) { pass_nohit = 1; return; }
@@ -2047,8 +1762,6 @@ static void pass_end(struct sb *out, const char *in, const char *flush)
 }
 static void pass_marks_n(struct sb *out, const char *in, size_t nmarks)
 {
-	/*@ vendor_sn / default.serial_no (IO4, W680): the SFF-8472 A0h vendor serial a user may set — `uci show sfp_eeprom`'s
-	   a0_vendor_sn, and stock2's dead serial_no (a modded unit may carry a real one there, COMPAT_HARVEST Z7-57) */
 	static const char *const marks[] = { "loid", "duid", "hostname", "username", "vendor_sn", "default.serial_no" };
 	static const char *const ph[]    = { "<loid>", "<duid>", "<hostname>", "<username>", "<vendor-sn>", "<vendor-sn>" };
 	const char *p = in, *flush = in;
@@ -2063,11 +1776,11 @@ static void pass_marks_n(struct sb *out, const char *in, size_t nmarks)
 				if (e > f) { sb_add(out, flush, (size_t)(f - flush)); sb_puts(out, "<hostname>"); flush = p = e; continue; }
 			}
 		}
-		{ int c = pw_lc((unsigned char)*p);                        /*@ the marks' first letters (W712 P1) */
+		{ int c = pw_lc((unsigned char)*p);
 		  if (c != 'l' && (nmarks == 1 || (c != 'd' && c != 'h' && c != 'u' && c != 'v'))) { p++; continue; } }
 		int hit = -1; const char *v = NULL;
 		for (size_t m = 0; m < nmarks && hit < 0; m++) {            /* no word boundary: omci_loid=, dhcp_default_duid= */
-			if (pw_lc((unsigned char)p[0]) != marks[m][0] || pw_lc((unsigned char)p[1]) != marks[m][1]) continue;   /*@ W712 P1 */
+			if (pw_lc((unsigned char)p[0]) != marks[m][0] || pw_lc((unsigned char)p[1]) != marks[m][1]) continue;
 			size_t ml = strlen(marks[m]);
 			if (strncasecmp(p, marks[m], ml)) continue;
 			const char *q = p + ml;
@@ -2084,7 +1797,8 @@ static void pass_marks_n(struct sb *out, const char *in, size_t nmarks)
 		if (quote) while (*e && *e != quote && *e != '\n') e++;
 		else while (*e && *e != ' ' && *e != ',' && *e != '\n' && *e != '"' && *e != '\'') e++;
 		if (e == vs) { p = v; continue; }
-		sb_add(out, flush, (size_t)(vs - flush)); sb_puts(out, ph[hit]);
+		const char *id = hit ? NULL : cred_id(p, (size_t)(v - p));       /* (a `loid…password` is not the LOID) */
+		sb_add(out, flush, (size_t)(vs - flush)); sb_puts(out, cred_word_of(ph[hit], id));
 		flush = p = e;
 	}
 	pass_end(out, in, flush);
@@ -2098,10 +1812,6 @@ static int group_before(const char *in, const char *p)
 {
 	return p - in >= 3 && issep(p[-1]) && ishex(p[-2]) && ishex(p[-3]) && (p - in == 3 || !isalnum((unsigned char)p[-4]));
 }
-/*@ B2: the unit's own MACs as 12 hex (pd_macs), case-insensitive, as a whole hex run: OUI kept, the rest `xxxxxx`. ONE pass for all
-   of them (TASKS #792 O2: it was one pass per MAC, each scanning the whole text). A match is a hex run of exactly 12 equal to one
-   of them, so two MACs can never claim the same run and a replacement ('x' is not hex) never makes or breaks another's run: one
-   pass gives what the passes in turn gave, byte for byte (port_scoping/scripts/pon_watch_equiv.py `mask`). */
 static void pass_unit_macs(struct sb *out, const char *in)
 {
 	const char *p = in, *flush = in;
@@ -2110,7 +1820,7 @@ static void pass_unit_macs(struct sb *out, const char *in)
 		const char *e = p; while (ishex(*e)) e++;                 /* the whole hex run: p[-1] is not hex (or p == in) */
 		if (e - p == 12)
 			for (int i = 0; i < npd_macs; i++)
-				if (!strncasecmp(p, pd_macs[i], 12)) { sb_add(out, flush, (size_t)(p + 6 - flush)); sb_puts(out, "xxxxxx"); flush = e; break; }
+				if (!strncasecmp(p, pd_macs[i], 12)) { sb_add(out, flush, (size_t)(p + 6 - flush)); sb_puts(out, "xxxxxx"); sb_puts(out, pd_mac(p)); flush = e; break; }
 		p = e;
 	}
 	pass_end(out, in, flush);
@@ -2131,7 +1841,9 @@ static void pass_mac(struct sb *out, const char *in)
 			if (ok && (isalnum((unsigned char)*e) || (issep(*e) && ishex(e[1]) && ishex(e[2]) && !isalnum((unsigned char)e[3])))) ok = 0;
 			if (ok && !zero && !ff) {
 				sb_add(out, flush, (size_t)(p - flush)); sb_add(out, p, 9);
-				sb_printf(out, "xx%cxx%cxx", sep, sep);
+				char h[13]; for (int g = 0; g < 6; g++) { h[2 * g] = p[3 * g]; h[2 * g + 1] = p[3 * g + 1]; }
+				h[12] = 0;
+				sb_printf(out, "xx%cxx%cxx%s", sep, sep, pd_mac(h));
 				flush = p = e;
 				/* dnsmasq-dhcp: "DHCPACK(br-lan) <ip> <mac> <client name>" — the name is the last word of the line */
 				const char *ls = p; while (ls > in && ls[-1] != '\n') ls--;
@@ -2150,8 +1862,10 @@ static void pass_mac(struct sb *out, const char *in)
 	}
 	pass_end(out, in, flush);
 }
-/* replace every case-insensitive occurrence of `needle` (hex boundaries if `bounded`), keeping its first `keep` characters */
-static void pass_literal(struct sb *out, const char *in, const char *needle, size_t keep, const char *repl, int bounded)
+/* replace every case-insensitive occurrence of `needle` (hex boundaries if `bounded`), keeping its first `keep` characters; cred: a
+   credential, called after the name it stands behind (two credentials may be equal: the report never says so) */
+static const char *slot_id(const char *in, const char *p);
+static void pass_literal(struct sb *out, const char *in, const char *needle, size_t keep, const char *repl, int bounded, int cred)
 {
 	size_t nl = strlen(needle);
 	const char *p = in, *flush = in;
@@ -2159,7 +1873,7 @@ static void pass_literal(struct sb *out, const char *in, const char *needle, siz
 	int c0 = pw_lc((unsigned char)needle[0]);
 	while (*p) {
 		if (pw_lc((unsigned char)*p) == c0 && !strncasecmp(p, needle, nl) && (!bounded || ((p == in || !ishex(p[-1])) && !ishex(p[nl])))) {
-			sb_add(out, flush, (size_t)(p + keep - flush)); sb_puts(out, repl);
+			sb_add(out, flush, (size_t)(p + keep - flush)); sb_puts(out, cred ? cred_word_of(repl, slot_id(in, p)) : repl);
 			flush = p = p + nl; continue;
 		}
 		p++;
@@ -2171,12 +1885,12 @@ static void pass_serial(struct sb *out, const char *in)
 {
 	const char *p = in, *flush = in;
 	while (*p) {
-		if (!isupper((unsigned char)*p)) { p++; continue; }          /*@ the first of the 4 letters (W712 P1: test it first) */
+		if (!isupper((unsigned char)*p)) { p++; continue; }
 		int ok = (p == in || !isalnum((unsigned char)p[-1]));
 		for (int i = 0; ok && i < 4; i++) if (!isupper((unsigned char)p[i])) ok = 0;
 		for (int i = 4; ok && i < 12; i++) if (!ishex(p[i])) ok = 0;
 		if (ok && !isalnum((unsigned char)p[12])) {
-			sb_add(out, flush, (size_t)(p + 4 - flush)); sb_puts(out, "********");
+			sb_add(out, flush, (size_t)(p + 4 - flush)); sb_puts(out, pd_serial(p + 4));
 			flush = p = p + 12; continue;
 		}
 		p++;
@@ -2272,17 +1986,15 @@ static void pass_sshkey(struct sb *out, const char *in)
 		while (pw_isalnum((unsigned char)*e) || *e == '+' || *e == '/') e++;
 		size_t n = (size_t)(e - v);
 		if (n < 8 || n > 43) { p = e; continue; }
-		char key[40], ph[48]; snprintf(key, sizeof key, "k%.*s", (int)(n < 38 ? n : 38), v);
-		int i = pm_key(key);
-		if (i < 0) { snprintf(ph, sizeof ph, "<ssh-key-%d>", ++n_phssh); pm_add(key, ph); i = npm - 1; }
+		char key[48]; snprintf(key, sizeof key, "k%.*s", (int)n, v);
 		if (*e == '=') e++;
-		sb_add(out, flush, (size_t)(p - flush)); sb_puts(out, pm[i].ph);
+		sb_add(out, flush, (size_t)(p - flush)); sb_puts(out, pm_name(key, "<", "ssh-key-", ">", &n_phssh));
 		flush = p = e;
 	}
 	pass_end(out, in, flush);
 }
 /* the CREDENTIALS, in BOTH modes — a `loid=` value, the serial shape (vendor code kept), this unit's own serial digits
-   (any case, e.g. inside the 16-hex form) and this unit's own LOID / LOID password / PLOAM password (cred_learn) */ /*@ D38 */
+   (any case, e.g. inside the 16-hex form) and this unit's own LOID / LOID password / PLOAM password (cred_learn) */
 /* a pass's start (pass_begin) and its result (pass_take): its output replaces `b`; a pass that replaced nothing leaves `b` as
    it is — as its output would have been: the text up to its first NUL (every pass reads `in` as a C string) */
 static void pass_begin(struct sb *o, const struct sb *b)
@@ -2294,14 +2006,21 @@ static void pass_begin(struct sb *o, const struct sb *b)
 static void pass_take(struct sb *b, struct sb *o)
 {
 	sb_hint_for = NULL;
-	if (pass_nohit) { free(o->s); b->n = strlen(b->s); return; }
+	/* (b is NUL-terminated at b->n: the length up to its first NUL is the first NUL inside b->n bytes, else b->n). Once looked
+	   for, the answer holds until a pass replaces the text: the next pass that finds nothing does not look again */
+	if (pass_nohit) {
+		free(o->s);
+		if (!pass_len_known) { const char *z = memchr(b->s, 0, b->n); if (z) b->n = (size_t)(z - b->s); pass_len_known = 1; }
+		return;
+	}
 	if (!o->s) sb_grow(o, 0);                               /* (an empty text: "" as before) */
 	free(b->s); *b = *o;
+	pass_len_known = 0;
 }
 /* a GitHub token — the owner's login on ANOTHER service (gh_issue's device-flow token: write access to every
    public repository of the owner's account) — in any text: GitHub's token shape, a prefix gho_ / ghp_ / ghu_ / ghs_ / ghr_
    (OAuth, personal, user-to-server, server-to-server, refresh) then 30 or more of [A-Za-z0-9_], not inside a longer word. The
-   logger never reads gh_issue's token file; this pass is for a token that reaches a log line or a command's output anyway */ /*@ TASKS #764 (W1274) */
+   logger never reads gh_issue's token file; this pass is for a token that reaches a log line or a command's output anyway */
 static void pass_ghtoken(struct sb *out, const char *in)
 {
 	const char *p = in, *flush = in;
@@ -2310,7 +2029,7 @@ static void pass_ghtoken(struct sb *out, const char *in)
 			const char *e = p + 4;
 			while (isalnum((unsigned char)*e) || *e == '_') e++;
 			if (e - (p + 4) >= 30) {
-				sb_add(out, flush, (size_t)(p - flush)); sb_puts(out, "<credential>");
+				sb_add(out, flush, (size_t)(p - flush)); sb_puts(out, cred_word_of("<credential>", "<token>"));
 				flush = p = e; continue;
 			}
 		}
@@ -2318,13 +2037,6 @@ static void pass_ghtoken(struct sb *out, const char *in)
 	}
 	pass_end(out, in, flush);
 }
-/*@ W1285 (TASKS #719): a learned TEXT value with the shape of ordinary text — letters only (a word: kytech's r674-r679 reports
-   learned three, masked as "<credential>.notice", "Forwarding<credential>TTL", "the <credential>'s consent") or digits only (a
-   number: 100000, 10000000, 4294967295, 00000001 each occur hundreds to thousands of times in the filed reports) — cannot be told
-   from ordinary text by its bytes. Masked wherever it occurs it damages the text AND names itself: every masked "user.notice"
-   says the credential is "user". Such a value is masked only where it is printed AS a credential (cred_slot); any other value —
-   letters mixed with digits, punctuation, a space, and every byte encoding — still everywhere (random values of those shapes
-   occur nowhere in the corpus: port_scoping/a4_specs/W1285_credential_word_mask.md §2). */
 static int cred_word(const char *v)
 {
 	int al = 1, dg = 1;
@@ -2359,8 +2071,14 @@ static int cred_slot(const char *in, const char *p)
 	const char *q, *e;
 	return slot_at(in, p, &q, &e) && e > q && (cred_name(q, (size_t)(e - q)) || cred_key(q, (size_t)(e - q)) == CK_VALUE);
 }
+/* which credential the name in front of the value at `p` says it is; NULL = no such name there */
+static const char *slot_id(const char *in, const char *p)
+{
+	const char *q, *e;
+	return slot_at(in, p, &q, &e) && e > q ? cred_id(q, (size_t)(e - q)) : NULL;
+}
 /* an identity value (not a credential: it may be named anything — omcid's `vendor=`, UCI's `vendor_id=`, a JSON
-   member) is printed AS a value: any slot_at, a quoted one or one with a NAME */ /*@ TASKS #791 */
+   member) is printed AS a value: any slot_at, a quoted one or one with a NAME */
 static int value_slot(const char *in, const char *p)
 {
 	const char *q, *e;
@@ -2375,26 +2093,29 @@ static void pass_slot(struct sb *out, const char *in, const char *v, const char 
 	int c0 = pw_lc((unsigned char)v[0]);
 	while (*p) {
 		if (pw_lc((unsigned char)*p) == c0 && !strncasecmp(p, v, n) && (p == in || !word(p[-1])) && !word(p[n]) && slot(in, p)) {
-			sb_add(out, flush, (size_t)(p - flush)); sb_puts(out, repl);
+			sb_add(out, flush, (size_t)(p - flush)); sb_puts(out, slot == cred_slot ? cred_word_of(repl, slot_id(in, p)) : repl);
 			flush = p = p + n; continue;
 		}
 		p++;
 	}
 	pass_end(out, in, flush);
 }
-/* one learned value through its pass: everywhere (pass_literal), or in a slot only when it has ordinary text's shape */
+static int any_slot(const char *in, const char *p) { (void)in; (void)p; return 1; }
+/* one learned value through its pass: everywhere (pass_literal), or in a slot only when it has ordinary text's shape; a label as a
+   whole word anywhere (lv_learn_label) */
 static void pass_learned(struct sb *out, const char *in, const struct credv *c)
 {
-	const char *repl = c->ph[0] ? c->ph : "<credential>";
-	if (!c->bytes && cred_word(c->v)) pass_slot(out, in, c->v, repl, c->ph[0] ? value_slot : cred_slot);
-	else pass_literal(out, in, c->v, 0, repl, 0);
+	const char *repl = c->ph[0] ? c->ph : cred_word_of("<credential>", c->id);
+	int lb = c->label && c->ph[0];
+	if (!c->bytes && (cred_word(c->v) || (lb && !c->v[3]))) pass_slot(out, in, c->v, repl, lb ? any_slot : c->ph[0] ? value_slot : cred_slot);
+	else pass_literal(out, in, c->v, 0, repl, 0, !c->ph[0]);
 }
 /* a learned value SPELLED otherwise than its bytes — JSON's escapes, the identity grammar's \xHH / \0, or
    both — masked where it stands: each stretch of text around a backslash (SPELL_WIN each side: a credential of 103 bytes written
    \\xHH in a JSON string is 515) is decoded by dview() in the three ways, and a hit maps back to the source span it was decoded
    from; a span with no backslash is the plain passes' (their shape rules stay theirs). values = also the identity values (the
    placeholder theirs; pd_mask, no consent). A stretch is at most SPELL_MAXW bytes: a longer one (a text dense with backslashes)
-   is decoded in windows that overlap by SPELL_WIN, so every spelling lies whole in one window and the views stay small */ /*@ W1334 part G1b (F1) */
+   is decoded in windows that overlap by SPELL_WIN, so every spelling lies whole in one window and the views stay small */
 struct spell { size_t a, b; const char *repl; };
 static int spell_cmp(const void *x, const void *y)
 {
@@ -2417,7 +2138,8 @@ static void pass_spelled(struct sb *out, const char *in, int values)
 			dview(in + w0, we - w0, mode, &v, &pos);
 			for (int c = 0; v.s && c < ncred_val + ncred_ser; c++) {
 				const char *nd = c < ncred_val ? cred_val[c].v : cred_ser[c - ncred_val];
-				const char *repl = c < ncred_val && cred_val[c].ph[0] ? cred_val[c].ph : "<credential>";
+				const char *repl = c < ncred_val && cred_val[c].ph[0] ? cred_val[c].ph
+				                 : cred_word_of("<credential>", c < ncred_val ? cred_val[c].id : "<serial>");
 				if (c < ncred_val && cred_val[c].ph[0] && !values) continue;      /* an identity value: pd_mask's, no consent */
 				size_t l = strlen(nd);
 				for (size_t k = 0; l && k + l <= v.n; k++) {
@@ -2447,11 +2169,6 @@ static void pass_spelled(struct sb *out, const char *in, int values)
 	pass_end(out, in, in + flush);
 }
 /* the custom profiles' names (pname_learn) as whole tokens: u_… bounded by no letter, digit or '_' on either side */
-/*@ (W1334 part G1b, the re-attack's (a)) a u_NAME where our programs print a custom profile's name: a UCI path's section
-   (`gpon.u_NAME.`, `gpon.u_NAME=`), after `custom profile`, after `persona` (`gpon.onu.persona 'u_NAME'`, `"persona":"u_NAME"`,
-   `persona=u_NAME`), after `names` (omng_draft.c's two refusals) — omcid_reload.c:274 / omcid_profile.c:3226 ("there is no custom
-   profile %s"), omcid_config.c:1118 / :1121 / :1137, omng_draft.c:66 / :146, config_onu's Setting lines: masked whether or not the
-   configuration still has the section (an old name in today's log) */
 static int pname_pos(const char *in, const char *p)
 {
 	if (p - in >= 5 && !strncmp(p - 5, "gpon.", 5)) return 1;
@@ -2469,19 +2186,15 @@ static void pass_pnames(struct sb *out, const char *in)
 {
 	const char *p = in, *flush = in;
 	while (*p) {
-		if (p[0] == 'u' && p[1] == '_' && (p == in || !word(p[-1]))) {
+		if ((p[0] == 'u' || p[0] == 'x') && p[1] == '_' && (p == in || !word(p[-1]))) {
 			const char *q = p; while (word(*q)) q++;
-			if (q - p > 2 && (pname_known(p, (size_t)(q - p)) || pname_pos(in, p))) { sb_add(out, flush, (size_t)(p - flush)); sb_puts(out, "<profile.name>"); flush = p = q; continue; }
+			if (q - p > 2 && (pname_known(p, (size_t)(q - p)) || pname_pos(in, p))) { sb_add(out, flush, (size_t)(p - flush)); sb_puts(out, name_x(p) ? "<model.name>" : "<profile.name>"); flush = p = q; continue; }
 			p = q; continue;
 		}
 		p++;
 	}
 	pass_end(out, in, flush);
 }
-/*@ W1334 part G1b, the re-attack (P1): NO TEXT IS JUDGED BEFORE THE CREDENTIALS ARE READ. The logger's run reads them at its
-   start (main); any other way into a writer — `--pack-only` (LuCI's report with the logger stopped, pon_watch.init's consent
-   re-pack), a future one — reads them here, at the first test that needs them (cred_in, cred_in_tok, cred_mask), once per process:
-   the env and the configuration (cred_learn), and without consent the personal data's roles (pd_learn) */
 static int report_learned;
 static void report_learn_need(void)
 {
@@ -2490,16 +2203,15 @@ static void report_learn_need(void)
 	cred_learn(0);
 	if (!O.personal) pd_learn();
 }
-/*@ a hex spelling of a learned credential's bytes (hex_next), in ANY text: <credential> (W1334 part G1b: the one pass every
-   written text goes through knows a credential by its bytes in its hex spellings too) */
 static void pass_hexcred(struct sb *out, const char *in)
 {
 	size_t n = strlen(in), i = 0, a, e, flush = 0;
-	while (hex_next(in, n, &i, &a, &e)) { sb_add(out, in + flush, a - flush); sb_puts(out, "<credential>"); flush = e; }
+	while (hex_next(in, n, &i, &a, &e)) { sb_add(out, in + flush, a - flush); sb_puts(out, cred_word_of("<credential>", cred_hit)); flush = e; }
 	pass_end(out, in, in + flush);
 }
 static void cred_mask(struct sb *b)
 {
+	pass_len_known = 0;                                     /* a new text (pd_mask's passes go on with this one) */
 	report_learn_need();
 	for (int i = 0; i < 3 + ncred_ser + ncred_val; i++) {
 		if (i >= 3 + ncred_ser && cred_val[i - 3 - ncred_ser].ph[0]) continue;   /* an identity value: pd_mask's, no consent */
@@ -2508,11 +2220,11 @@ static void cred_mask(struct sb *b)
 		if (i == 0) pass_loid(&o, b->s);
 		else if (i == 1) pass_serial(&o, b->s);
 		else if (i == 2) pass_ghtoken(&o, b->s);
-		else if (i < 3 + ncred_ser) pass_literal(&o, b->s, cred_ser[i - 3], 0, "********", 0);
+		else if (i < 3 + ncred_ser) pass_literal(&o, b->s, cred_ser[i - 3], 0, pd_serial(cred_ser[i - 3]), 0, 0);
 		else pass_learned(&o, b->s, &cred_val[i - 3 - ncred_ser]);
 		pass_take(b, &o);
 	}
-	struct sb o;                                            /* the credentials in another spelling */ /*@ W1334 part G1b (F1) */
+	struct sb o;                                            /* the credentials in another spelling */
 	pass_begin(&o, b);
 	pass_spelled(&o, b->s, 0);
 	pass_take(b, &o);
@@ -2524,19 +2236,19 @@ static void cred_mask(struct sb *b)
 static void pd_mask(struct sb *b)
 {
 	if (!b->s) return;
-	cred_refresh(0);                                    /* a credential written since the last file: learn it first */ /*@ W819 */
+	cred_refresh(0);                                    /* a credential written since the last file: learn it first */
 	cred_mask(b);
-	mem_service(0);                                     /* the masks of a big text (a change pass) take seconds on the unit */ /*@ W857 */
+	mem_service(0);                                     /* the masks of a big text (a change pass) take seconds on the unit */
 	if (O.personal) return;
-	olt_learn();                                        /* the OLT's identity as omcid.json has it now */ /*@ TASKS #791 */
-	for (int i = 0; i < ncred_val; i++) {               /* the identity values (struct credv), longest first */ /*@ TASKS #791 */
+	olt_learn();                                        /* the OLT's identity as omcid.json has it now */
+	for (int i = 0; i < ncred_val; i++) {               /* the identity values (struct credv), longest first */
 		if (!cred_val[i].ph[0]) continue;
 		struct sb o;
 		pass_begin(&o, b);
 		pass_learned(&o, b->s, &cred_val[i]);
 		pass_take(b, &o);
 	}
-	{   /* the identity values in another spelling of their bytes; the custom profiles' names as whole tokens */ /*@ W1334 part G1b */
+	{   /* the identity values in another spelling of their bytes; the custom profiles' names as whole tokens */
 		struct sb o;
 		pass_begin(&o, b); pass_spelled(&o, b->s, 1); pass_take(b, &o);
 		pass_begin(&o, b); pass_pnames(&o, b->s); pass_take(b, &o);
@@ -2546,11 +2258,11 @@ static void pd_mask(struct sb *b)
 		struct sb o;
 		pass_begin(&o, b);
 		if (i == NELEM(pass)) {                           /* the unit's node name anywhere (a ubus/JSON document has no `Linux `) */
-			if (pd_host[0] && !host_is_product_word(pd_host) && strlen(pd_host) >= 3) pass_literal(&o, b->s, pd_host, 0, "<hostname>", 1);
+			if (pd_host[0] && !host_is_product_word(pd_host) && strlen(pd_host) >= 3) pass_literal(&o, b->s, pd_host, 0, "<hostname>", 1, 0);
 			else pass_end(&o, b->s, b->s);
 		} else pass[i](&o, b->s);
 		pass_take(b, &o);
-		mem_service(0);                                 /*@ W857 (DATA, W857 §5: 2.6 s without a look across a change pass's mask) */
+		mem_service(0);
 	}
 }
 
@@ -2583,19 +2295,6 @@ static void dmesg_delta(struct sb *b)
 	if (body.n) sb_add(b, body.s, body.n);
 	free(body.s);
 }
-/*@ ---- STARTING A CHILD (W1012, W1021): omci-utils-ng's proc_spawn (lib/proc, linked in as libomng_proc.a) — musl's posix_spawn,
-   the way every program of ours starts one. No fork(): nothing of the logger is copied or write-protected. On the live unit the
-   PON line lost downstream frame sync right after the logger's fork(), at the parent's first copy-on-write copy, and never after
-   a spawn (port_scoping/ISSUE_LIVE_PON_DROPS_R660.md steps 10-19; why that copy disturbs the line is still open). The child
-   starts with no signal blocked and every signal at its default (SIGPIPE too: a child whose reader is gone ends at its next
-   write); stdin and stderr on /dev/null, stdout the capture pipe; it leads a session of its own, so its process group is its pid
-   and run_capture's deadline — and a stop — kills its children with it; its PATH is the fixed one (PW_CHILD_PATH). It holds no
-   other descriptor of the logger's because every descriptor the logger opens is close-on-exec, the one layer: posix_spawn
-   closes nothing else, gate 2hs (e) fails an open without it, and the selftest audits every start (st_fd_audit).
-   Not carried over from the fork() child: the death signal (PR_SET_PDEATHSIG). It was there for the `logread -f` follower, a
-   child that lived as long as the logger (gone with W891). Every child now is a bounded command; the logger's stop kills the
-   running one's group itself (run_capture's `cut`), and after an uncatchable SIGKILL of the logger a child ends its command or
-   dies at its next write. The `no orphan start` check (its parent already gone) went with it. */
 static int run_spawn_err;                                   /* errno of the last start that failed, 0 when it started (run_capture) */
 #ifdef PW_SELFTEST
 static void st_fd_audit(char *const argv[]);                  /* (the selftest: every descriptor close-on-exec at each start) */
@@ -2606,27 +2305,13 @@ static pid_t pw_spawn(char *const argv[], int out)
 #ifdef PW_SELFTEST
 	st_fd_audit(argv);
 #endif
-	const char *const envp[] = { pw_child_path(), PW_CHILD_BG, NULL };
+	const char *const envp[] = { pw_child_path(), PW_CHILD_BG, PW_CHILD_LOCK, NULL };
 	const struct proc_io io = { PROC_NULL, out, PROC_NULL };
 	const struct proc_opt opt = { .setsid = true };
 	int r = proc_spawn((const char *const *)argv, envp, &io, &opt);
 	if (r < 0) { errno = -r; return -1; }
 	return (pid_t)r;
 }
-/*@ ---- THE SYSLOG STREAM (W891, TASKS #657; W885 §7.4). The logger follows logd ITSELF, the way logread does (ubox log/logread.c): one ubus `log read {stream:true, oneshot:false, lines:100000}` call whose reply carries the
-   read end of a pipe logd then writes every message into — the backlog first, then each new one — as a blob (the message table
-   logd's log_fill_msg builds: msg, id, priority, source, time). The ubus connection is closed as soon as the descriptor is in
-   hand (logd keeps its client by the pipe alone, so a ubusd restart no longer touches the stream). Each blob becomes EXACTLY the
-   line logread prints for it (logd_line, its log_notify's stdout branch: ctime + facility.priority + " kernel:" for the kernel's
-   lines + the message), so syslog.log and the snapshots' `== logread` sections keep their bytes — proved against logread.c's
-   own log_notify by port_scoping/scripts/pon_watch_equiv.py --only logd, and against the image's logd + logread under qemu by
-   port_scoping/scripts/pon_watch_logd_box.py.
-   WHEN logd's stream ends (logd restarted): the logger asks logd again at once and then at every tick for LR_RETRY_MS (10 s —
-   logread's own window, 10 lookups 1 s apart): the new logd's backlog follows as logread's reconnect gave it, with no line (as
-   before); only when the window passes is it `== logread follower ended …` (as when the child gave up), and each later tick
-   where logd cannot be reached says `== logread UNAVAILABLE` (logd or ubusd not running). ONE source (W911): the host test builds
-   link a fake libubus (port_scoping/scripts/pw_host/libubus.h — a `log read` that turns a command's lines into logd's blobs), so
-   every build reads the blob path; the selftest feeds it through lr_fd. */
 static long lr_total; static struct sb lr_partial;
 static int lr_fd = -1; static struct sb lr_raw;            /* logd's stream (blobs) and the bytes of an incomplete one */
 #define LR_RETRY_MS 10000                                    /* logd gone: asked again for this long before `follower ended` */
@@ -2716,15 +2401,6 @@ static int logd_drain(void)
 	return 0;
 }
 static void logd_got_fd(struct ubus_request *req, int fd) { *(int *)req->priv = fd; }
-/*@ W1038 (R4 #5): THE BOUND — of EVERY ubus conversation the logger has (logd's stream here; since W1436 PW the ubus documents
-   of the change tier too, ub_call). libubus's ubus_connect reads ubusd's HELLO with a blocking read() and ubus_lookup_id waits
-   with no timeout (ubus_complete_request(…, 0)); only the invoke had its own. A ubusd that accepts and never answers held this
-   single-threaded logger there for ever, at its start and at every tick while logd's stream was down: no snapshot, no
-   mem_service / yield_serve (its tree and pack kept in tmpfs through exactly that kind of trouble), and SIGTERM (SA_RESTART)
-   resumed the wait until procd's SIGKILL. Now the whole conversation is bounded by SIGALRM, as omci_ngd bounds the same calls
-   (ngd_ubus.c sync_begin / sync_end): no SA_RESTART, so the HELLO read returns EINTR (the connect fails), and the handler marks the
-   context's socket at EOF, which ends ubus_complete_request (CONNECTION_FAILED). The timer REPEATS every UB_RETICK_MS after
-   it first fires, so an alarm that lands between a check and the poll() it guards is followed by another inside it. No thread. */
 #define LOGD_SYNC_MS 4000                                    /* connect + lookup + the invoke's own 2 s */
 #define UB_RETICK_MS 100
 static struct ubus_context *volatile ub_ctx;
@@ -2809,7 +2485,7 @@ static void logread_delta(struct sb *b)
 	for (int waited = 0; !eof && lr_fd >= 0;) {
 		if (lr_pump()) { eof = 1; break; }
 		if (!first) break;
-		struct pollfd pf[2] = { { lr_fd, POLLIN, 0 }, { yield_ifd, POLLIN, 0 } };   /* + the memory door */ /*@ W857 */
+		struct pollfd pf[2] = { { lr_fd, POLLIN, 0 }, { yield_ifd, POLLIN, 0 } };   /* + the memory door */
 		int t = lr_partial.n ? 200 : 2000 - waited, np = pw_daemon && yield_ifd >= 0 ? 2 : 1;
 		int pr = t > 0 ? poll(pf, (nfds_t)np, mem_due_ms(t)) : 0;
 		if (pw_daemon) mem_service(np == 2 && pr > 0 && (pf[1].revents & POLLIN));
@@ -2842,20 +2518,6 @@ static void logread_delta(struct sb *b)
 	}
 }
 
-/*@ ------------------------------------------------------------------ the process table (replaces `top -b -n1`)
- * SMP (#535, W707: two Linux CPUs, the GPON drivers on CPU0 only). The CPU figures come from /proc/stat's aggregate `cpu`
- * line (every CPU's time summed) and its `cpuN` lines (one CPU each), over the last slow interval:
- *   · `cpu busy=… idle=… processes=N cpus=C` — the aggregate, as before #535 (C added: the count of `cpuN` lines);
- *   · one `percpu cpu=N busy=…% idle=…%` line per CPU (idle = idle + iowait, like the aggregate);
- *   · the table's CPU% is a share of ALL C CPUs' time together (the aggregate's jiffies, its meaning before #535): on two
- *     CPUs a process saturating one CPU reads 50 %. LAST = the CPU it last ran on (/proc/<pid>/stat field 39,
- *     "processor"); ALLOWED = sched_getaffinity() as a CPU list (`0`, `1`, `0-1`; `-` = it exited meanwhile);
- *   · `pinned <pid> allowed=… last=… <comm>` for every process NOT allowed on every CPU: the island pins any task that calls
- *     into a GPON driver to CPU0 (/proc/gpon_island counts them), this logger included (its ioctls). Left out: the per-CPU
- *     kernel threads (a kernel thread whose name has a `/`: ksoftirqd/0, kworker/1:0 …, and the irq/… threads, whose
- *     ALLOWED the `===== irq threads` section prints).
- * The CPU count is read from /proc/stat, never sysconf(_SC_NPROCESSORS_ONLN): musl answers that from the CALLER's affinity
- * mask (INFERENCE from musl's sysconf.c), and this logger is itself pinned to CPU0 by its first ioctl. */
 #define PW_CPU_MAX 16
 struct cpus { int n; unsigned long long all[8]; int id[PW_CPU_MAX]; unsigned long long per[PW_CPU_MAX][8]; };
 struct pst { int pid; unsigned long long ticks, cticks; };
@@ -2961,7 +2623,7 @@ static void emit_proc_table(struct sb *b)
 		pr.rss_kb = atol(fld[21]) * pagekb;
 		/* stat's field 24 is get_mm_rss() — percpu_counter_read_positive(), APPROXIMATE on the SMP kernel
 		   (omcid 2,096 kB there vs 3,616 kB exact); statm's resident is get_mm_counter_sum(), the exact sum (6.18
-		   fs/proc/task_mmu.c task_statm). stat's value stays the fallback when statm cannot be read */ /*@ W885 (2026-10-24) */
+		   fs/proc/task_mmu.c task_statm). stat's value stays the fallback when statm cannot be read */
 		snprintf(path, sizeof path, "/proc/%s/statm", de->d_name);
 		if ((fd = open(path, O_RDONLY | O_CLOEXEC)) >= 0) {
 			char sm[128];
@@ -3014,7 +2676,6 @@ static void emit_proc_table(struct sb *b)
 	/* every process the scheduler may not run on every CPU — the GPON island's pins and anything else bound */
 	for (int i = 0; i < nrows; i++)
 		if (rows[i].pinned) sb_printf(b, "pinned %d allowed=%s last=%d %s\n", rows[i].pid, rows[i].allowed, rows[i].last_cpu, rows[i].comm);
-	/* the r517 fibre run ended in `sched: RT throttling activated`; this says WHICH thread holds what class */
 	sb_puts(b, "===== irq threads: pid comm rtprio policy last allowed =====\n");
 	for (int i = 0; i < nrows; i++)
 		if (!strncmp(rows[i].comm, "irq/", 4))
@@ -3037,7 +2698,15 @@ static int write_file(const char *path, const char *data, size_t n)
 	return rename(tmp, path);
 }
 static void utc_now(char *out, size_t n, const char *fmt) { time_t t = time(NULL); struct tm tm; gmtime_r(&t, &tm); strftime(out, n, fmt, &tm); }
-static double uptime_s(void) { double u = 0; FILE *f = fopen("/proc/uptime", "re"); if (f) { if (fscanf(f, "%lf", &u) != 1) u = 0; fclose(f); } return u; }
+/* the uptime /proc/uptime shows — the boot clock (suspend included) cut to hundredths of a second — read from the clock itself:
+   a tick asks for it several times, and the file costs an open, a parse and a close each time. One division of the whole
+   hundredths gives the same double the file's "S.CC" parses to. 0 when the clock cannot be read, as when the file could not. */
+static double uptime_s(void)
+{
+	struct timespec t;
+	if (clock_gettime(CLOCK_BOOTTIME, &t)) return 0;
+	return (double)((long long)t.tv_sec * 100 + t.tv_nsec / 10000000) / 100.0;
+}
 static void read_str(const char *path, char *out, size_t n)
 {
 	out[0] = 0; FILE *f = fopen(path, "re"); if (!f) return;
@@ -3045,52 +2714,15 @@ static void read_str(const char *path, char *out, size_t n)
 	fclose(f);
 }
 
-/*@ ------------------------------------------------------------------ credentials, in BOTH consent modes (2026-10-01, D38)
- * The user's rule (DECISIONS D38, 2026-10-18): every source keeps every value in clear on the unit (the OMCI recorder's
- * ring, omcid's API, omci_ngd's PLOAM log, the status documents, LuCI); this logger's EXPORT is the ONE place that strips.
- * Without consent every personal and credential value goes; WITH consent everything is shared EXCEPT the CREDENTIALS — the
- * GPON serial (vendor code kept), the PLOAM password, the LOID, the LOID password and every other password the OLT
- * provisions — which this logger blanks ITSELF, never relying on "the source already blanked it". Three readers, one list:
- *   · the credential list (omci-utils-ng src/omci_io/omio.h omio_secret_attr — THE table; IMPL_P1_RECORDER.md §3): ME 256
- *     ONU-G attributes 3 (serial number), 10 (logical ONU ID), 11 (logical password) — and, failing
- *     closed, every attribute past 13 and every attribute of an extended (0x0B) ONU-G message; the WHOLE
- *     of ME 65530 (CTC LOID authentication) and 148 (authentication security method: user names, password) — cred_attr()
- *     (D38: the IP host MEs 134 / 347 and the large string 157 are PERSONAL, no longer credentials: kept with consent, masked
- *     without by ME_STRUCT, which does not list them); and (W681, #526 D12 — ZTE's own firmware, ISPC12) ME 247 attribute 10
- *     (ZTE ONT3-G: the ONU password; an extended 247 message whole), the WHOLE of ME 250 (ZTE extended IP host: PPPoE user
- *     name and password), 65296 (ZTE's PPPoE test — Nokia's ONT generic V2 on a Nokia OLT: the numbers collide, so the whole
- *     class on every OLT; over-masking is safe) and 65317 (ZTE's IPoE test password); (W1439) the WHOLE of ME 65323
- *     (FiberHome's PPPoE user names and passwords — ZTE's IPTV test result on a ZTE OLT: whole on every OLT, as 65296);
- *     (W1439 part FHB) the WHOLE of ME 65349 (FiberHome: fifteen 25-byte strings of unknown content beside its PPPoE class;
- *     unread, so masked);
- *     and (W813, 2026-10-18) ME 6 attribute 3,
- *     the circuit pack's serial number — omcid answers it with the GTC serial number, ONU-G attribute 3's bytes — failing
- *     closed past its 14 attributes and in an extended 6 message. ⛔ The list is a COPY of omci-utils-ng omio.h
- *     omio_secret_attr: mib_test.py `secret set` compiles this function and compares it with that one over every class x
- *     attribute 1-16 (ext 0 and 1), so a class or an attribute added on one side alone fails there;
- *   · names: a JSON key, a UCI option or a U-Boot variable whose name contains loid / passw / pwd / goi / secret / frame /
- *     payload / psk — the status schema's own credential rule (STATUS_SCHEMA.md rule 5, the validator's regex) — cred_name();
- *     an OMCI attribute NAME containing passw / pwd / loid / secret / psk (a vendor ME the recorder's list does not know);
- *   · markers: omci_trace's ` [secret]` token on an attribute line (that value) or a header (the message holds one: every
- *     attribute of a class the recorder's list does not know is blanked too; for the listed classes the list decides), and a JSON
- *     object carrying "secret": true (#521) — honoured IN ADDITION to the lists above, never instead of them;
- *   · values: a JSON string or a UCI/env value holding a run of >= 32 hex digits (rule 5 again: raw message bytes, keys,
- *     goi_config) — hex_run32() — except, in the MIB's mib.json only, the hex `raw` / `rows` of a value the stripper KEPT in
- *     this mode (diagnostic; with consent also personal; never `secret`) and an ME's alarm bitmap (json_blank_x() hexok,
- *     W753); and any JSON object carrying "secret": true has every member value blanked but its
- *     secret / name / index / attr / class / id / field / kind members and its WHEN-and-HOW-OFTEN members — mono_ms / last_ms /
- *     count / onu_id only while a number, true, false or null, dir only while "ds" or "us" (jb_meta_ok(); W968: a
- *     PLOAM Password / Encryption_Key row keeps its timing, count and direction, only its info and credential lose their value).
- * A document or line this logger cannot parse is never stored as it was: fail closed (a note, or the line left out). */
 static const unsigned CRED_WHOLE[] = { 65530, 148, 250, 65296, 65317, 65323, 65349 };
 static int cred_whole(unsigned cls) { for (size_t i = 0; i < NELEM(CRED_WHOLE); i++) if (CRED_WHOLE[i] == cls) return 1; return 0; }
 /* 1 = blank attribute `num` (G.988 numbering, 1-based) of ME `cls`; ext = the message was extended (its layouts not walked) */
 static int cred_attr(unsigned cls, unsigned num, int ext)
 {
 	if (cred_whole(cls)) return 1;
-	if (cls == 256) return ext || num == 3 || num == 10 || num == 11 || num > 13;
+	if (cls == 256) return num == 3 || num == 10 || num == 11 || num > 13;   /* (an extended one is walked too, omci_cred.h) */
 	if (cls == 247) return ext || num == 10;
-	if (cls == 6) return ext || num == 3 || num > 14;     /* the circuit pack's serial number (the GTC serial) */ /*@ W813 */
+	if (cls == 6) return ext || num == 3 || num > 14;     /* the circuit pack's serial number (the GTC serial) */
 	return 0;
 }
 static int name_has(const char *n, size_t len, const char *const *pat, size_t np)
@@ -3107,44 +2739,36 @@ static int cred_name(const char *n, size_t len)
 	                                 "private_key", "preshared" };
 	return name_has(n, len, pat, NELEM(pat));
 }
-/*@ ---- WITHOUT consent: the provider's SERVICE STRUCTURE is kept, identity and addresses are masked (D12 AMENDED again, user
-   2026-10-01: "Keep structure"; port_scoping/omci_utils/DECISIONS.md). ONE table decides per class and attribute (G.988
-   numbering) for the OMCI recording's attribute lines; ⛔ it is the SAME table as omci-utils-ng mib.uc's DIAG (the MIB's own
-   per-value class, which mib.json carries) and tester_report.py's copy — omci-utils-ng mib_test.py `d12 table` fails on any
-   difference (TASKS #523: they had drifted by 195 pairs; this table kept 46/3, 309/11 and 329/3). A class it lists keeps every attribute but the
-   ones named after it ("*" = all masked; "N-" = N and above); a class it does NOT list is masked whole (fail closed). The
-   credential rule (cred_attr) runs first, in both modes. Each row: the class, its masked attributes, the reason. The
-   classification is part of the record: port_scoping/LOGGER_COVERAGE_2026-10-01.md §6b. */
 static const struct { unsigned cls; const char *mask; } ME_STRUCT[] = {
 	{ 2, "" },             /* ONU data: MIB data sync */
 	{ 5, "4,5" },          /* cardholder: expected / actual equipment id (identity strings) */
-	{ 6, "3,4,9" },        /*@ circuit pack: serial number, version, equipment id (5, its vendor id — a maker code — kept: D40) */
+	{ 6, "3,4,9" },
 	{ 7, "1,5,6" },        /* software image: version, product code, image hash (committed/active/valid kept) */
 	{ 11, "" }, { 83, "" }, { 264, "" },                           /* PPTP Ethernet / LCT UNI, UNI-G */
-	{ 329, "3" },          /*@ VEIP: the interdomain name (free text) masked (#523: was kept) */
+	{ 329, "3" },
 	{ 24, "" }, { 89, "" }, { 267, "" }, { 276, "" }, { 312, "" }, { 334, "" }, { 341, "" }, { 425, "" },  /* PM counters */
-	{ 51, "" }, { 52, "" }, { 321, "" }, { 322, "" },              /* bridge (port) PM, Ethernet frame PM DS / US */ /*@ #523 */
-	{ 272, "" }, { 273, "" }, { 274, "" }, { 297, "" },            /* GAL Ethernet profile, threshold data 1/2, port map */ /*@ #523 */
+	{ 51, "" }, { 52, "" }, { 321, "" }, { 322, "" },              /* bridge (port) PM, Ethernet frame PM DS / US */
+	{ 272, "" }, { 273, "" }, { 274, "" }, { 297, "" },            /* GAL Ethernet profile, threshold data 1/2, port map */
 	{ 45, "" },            /* MAC bridge service profile */
-	{ 46, "1,3" },         /*@ MAC bridge configuration data: the bridge MAC address, the designated root (holds a MAC; #523) */
+	{ 46, "1,3" },
 	{ 47, "10" },          /* MAC bridge port config data: TP type / pointer KEPT; the port MAC address masked */
 	{ 48, "1" },           /* MAC bridge port designation data: the designated root (holds a MAC) */
 	{ 49, "*" }, { 50, "*" },  /* MAC bridge port filter table / bridge table: learned and filtered MACs */
 	{ 79, "" },            /* MAC bridge port filter preassign table (ethertype classes) */
 	{ 84, "" }, { 130, "" }, { 171, "" },                          /* VLAN tagging filter, 802.1p mapper, extended VLAN */
-	{ 78, "" },            /*@ VLAN tagging operation config data: modes, TCI, association type / pointer (W1126: was masked whole) */
+	{ 78, "" },
 	{ 133, "" }, { 136, "" }, { 160, "" }, { 336, "" },            /* power shedding, TCP/UDP config, equipment ext, dyn power */
 	{ 158, "2,3" },        /* ONU remote debug: command and reply tables (free text) */
-	{ 256, "2" },          /*@ ONU-G: version (1, the vendor id — a maker code — kept: D40; 3/10/11 and 14- are credentials) */
+	{ 256, "2" },
 	{ 257, "1,3" },        /* ONU2-G: equipment id, vendor product code */
 	{ 262, "" }, { 263, "" }, { 266, "" }, { 268, "" },            /* T-CONT (alloc id), ANI-G, GEM IW TP, GEM port CTP */
 	{ 277, "" }, { 278, "" }, { 280, "" },                         /* priority queue, traffic scheduler, traffic descriptor */
 	{ 281, "9-" },         /* multicast GEM IW TP: its multicast address tables */
-	{ 309, "11" },         /*@ multicast operations profile: the querier IP address masked (#523: was kept) */
+	{ 309, "11" },
 	{ 310, "" },           /* multicast subscriber config */
 	{ 311, "5-" },         /* multicast subscriber monitor: the active group lists (client addresses) */
-	{ 65529, "1" },        /* "Capability" (omcid's name): the operator id masked, the rest kept */ /*@ #523 */
-	{ 131, "2-" },         /*@ OLT-G: the OLT's identity but its vendor id (1, a maker code: D40) — equipment id, version, ToD */
+	{ 65529, "1" },        /* "Capability" (omcid's name): the operator id masked, the rest kept */
+	{ 131, "2-" },
 };
 /* 1 = mask attribute `num` of class `cls` without consent (an unlisted class: always) */
 static int struct_masked(unsigned cls, unsigned num)
@@ -3178,23 +2802,7 @@ static int hex_run32(const char *s, size_t n)
 /* ---- JSON: re-serialise a document with every credential value blanked. Compact output (whitespace outside strings is
    dropped); returns 0 and fills `o`, or -1 when the text is not one well-formed JSON value (the caller stores a note). */
 struct jbk { const char *s; size_t n; int err, depth; long blanked; struct sb *o; int hexok; };
-/*@ hexok (mib.json only, TASKS #523; W753): the MIB's values ARE bytes as hex — an ME 171 rule is 16 bytes = 32 hex digits, an
-   equipment id 20 bytes = 40, so the >= 32-hex rule blanked the very values the report exists for. Exempt from THAT rule only:
-   the `raw` / `rows` members of a value object the STRIPPER KEPT in this mode — its "class" is one the mode keeps (HEXOK_DIAG:
-   "diagnostic", always; HEXOK_PERSONAL: also "personal", only with consent — the stripper ran with --keep-personal) and it
-   carries no "secret": true — and the `alarms` bitmap of an object whose "class" is a number (an ME). The exemption keys on the
-   stripper's verdict, never on "diagnostic" alone: with consent a personal value is as much the user's to share as a
-   diagnostic one (D12), and secrets are gone before this runs. A class the mode does not keep (personal without consent: the
-   stripper dropped its bytes already, so this only matters if a stripper let one through), "secret", or anything else stays
-   under the hex rule. The credential-name rule and "secret": true still apply everywhere.
-   HEXOK_VALUE (W1334 part G1b: persona.json and owner.json, omng_hexmode): the identity's values ARE bytes too — an image hash
-   is 16 bytes, 32 hex digits, in a cells[] half's `value` and `hex` — so the same exemption takes the `value` / `hex` members of
-   an object whose "class" the mode keeps (a cells[] half, a presented[] row, an owner.json change row: the stripper's verdict);
-   a value holding a learned credential is still blanked, in any spelling or as the hex of its bytes (cred_in_any,
-   hex_runs_cred: both modes — no exemption skips the credential check). */
 enum { HEXOK_DIAG = 1, HEXOK_PERSONAL = 2, HEXOK_VALUE = 4 };
-/*@ (W1334 part G1b, W1432 §8: an INSTALLED model document's free text is personal — the schema's class `authored`, read by the
-   stripper by the document's own member, base.local / a library entry's installed: no list of members here) */
 static size_t jb_ws(struct jbk *j, size_t i) { while (i < j->n && (j->s[i] == ' ' || j->s[i] == '\t' || j->s[i] == '\n' || j->s[i] == '\r')) i++; return i; }
 static size_t jb_str_end(struct jbk *j, size_t i)             /* i at '"' -> index after the closing quote */
 {
@@ -3205,13 +2813,11 @@ static size_t jb_str_end(struct jbk *j, size_t i)             /* i at '"' -> ind
 	}
 	j->err = 1; return j->n;
 }
-static const char *const JB_KEEP[] = { "secret", "name", "index", "attr", "class", "id", "field", "kind" };   /*@ kind: #521's
-                                                         ploam[].credential label (password / key), never the value */
+static const char *const JB_KEEP[] = { "secret", "name", "index", "attr", "class", "id", "field", "kind" };
 /* a secret object's (a PLOAM Password / Encryption_Key row's) WHEN and HOW OFTEN are not the secret — kept in every mode,
    but only in a shape that cannot carry one: a number token, true, false or null; dir only as "ds" or "us". Anything else in
-   these members is blanked like the rest of the object (fail closed). info and credential stay blanked: they hold the value. */ /*@ W968 */
-static const char *const JB_META[] = { "mono_ms", "last_ms", "count", "dir", "onu_id" };   /*@ (W1224: events.json's ploam[]
-                                                         `redacted`, a constant false since #521, is removed from the document) */
+   these members is blanked like the rest of the object (fail closed). info and credential stay blanked: they hold the value. */
+static const char *const JB_META[] = { "mono_ms", "last_ms", "count", "dir", "onu_id" };
 static int jb_meta_ok(const char *kn, size_t kl, const char *v, size_t vl)
 {
 	int meta = 0;
@@ -3224,13 +2830,14 @@ static int jb_meta_ok(const char *kn, size_t kl, const char *v, size_t vl)
 		    && !(i == 0 && v[i] == '-')) return 0;
 	return isdigit((unsigned char)v[vl - 1]);
 }
-static size_t jb_val(struct jbk *j, size_t i, int emit, int blank, int nohex);
-static void jb_blank_out(struct jbk *j, size_t a, size_t b)
+/* blank: the word every value in here reads (NULL: none, each judged by itself) */
+static size_t jb_val(struct jbk *j, size_t i, int emit, const char *blank, int nohex);
+static void jb_blank_out(struct jbk *j, size_t a, size_t b, const char *word)
 {
 	if (b - a == 4 && !strncmp(j->s + a, "null", 4)) { sb_puts(j->o, "null"); return; }
-	sb_puts(j->o, "\"<blanked>\""); j->blanked++;
+	sb_printf(j->o, "\"%s\"", word); j->blanked++;
 }
-static size_t jb_val(struct jbk *j, size_t i, int emit, int blank, int nohex)
+static size_t jb_val(struct jbk *j, size_t i, int emit, const char *blank, int nohex)
 {
 	i = jb_ws(j, i);
 	if (i >= j->n || j->err) { j->err = 1; return j->n; }
@@ -3247,7 +2854,7 @@ static size_t jb_val(struct jbk *j, size_t i, int emit, int blank, int nohex)
 			size_t ka = i, kb = jb_str_end(j, i);
 			i = jb_ws(j, kb);
 			if (j->err || i >= j->n || j->s[i] != ':') { j->err = 1; break; }
-			size_t va = jb_ws(j, i + 1), vb = jb_val(j, va, 0, 0, 0);
+			size_t va = jb_ws(j, i + 1), vb = jb_val(j, va, 0, NULL, 0);
 			if (j->err) break;
 			if (nm == cap) { cap = cap ? cap * 2 : 16; void *t = realloc(m, sizeof *m * cap); if (!t) { j->err = 1; break; } m = t; }
 			m[nm].ka = ka; m[nm].kb = kb; m[nm].va = va; m[nm].vb = vb; nm++;
@@ -3275,13 +2882,10 @@ static size_t jb_val(struct jbk *j, size_t i, int emit, int blank, int nohex)
 				int is_flag = kl == 6 && !strncmp(kn, "secret", 6) &&
 				              ((vl == 4 && !strncmp(j->s + m[k].va, "true", 4)) || (vl == 5 && !strncmp(j->s + m[k].va, "false", 5)));
 				if (secret && !keep) keep = jb_meta_ok(kn, kl, j->s + m[k].va, vl);
-				int b2 = blank || (secret && !keep) || (!is_flag && cred_name(kn, kl));
-				/*@ W1334: a text the owner types — a `label` (persona.json base.profile), a `value` (a cell's, a presented row's, a
-				   change's) — holding a learned credential anywhere is the credential's, in both modes (cred_in_any); and so is any
-				   string whose hex runs spell one, the `hex` beside such a value included (hex_runs_cred, below: the string's own
-				   test, W1334 part G1b F2 — it replaced jb_hex_cred, a whole-member-only form of it) */
+				const char *b2 = blank ? blank : !is_flag && cred_name(kn, kl) ? cred_word_of("<blanked>", cred_id(kn, kl))
+				                 : secret && !keep ? "<blanked>" : NULL;
 				if (!b2 && kl == 5 && (!strncmp(kn, "label", 5) || !strncmp(kn, "value", 5)) && vl >= 2 && j->s[m[k].va] == '"' &&
-				    cred_in_any(j->s + m[k].va + 1, vl - 2)) b2 = 1;   /* (F1: in any spelling of its bytes) */
+				    cred_in_any(j->s + m[k].va + 1, vl - 2)) b2 = cred_word_of("<blanked>", cred_hit);   /* (in any spelling of its bytes) */
 				int nh = (j->hexok & (HEXOK_DIAG | HEXOK_PERSONAL | HEXOK_VALUE)) && ((cls_kept && !secret && ((kl == 3 && !strncmp(kn, "raw", 3)) || (kl == 4 && !strncmp(kn, "rows", 4))))
 				                      || (cls_kept && !secret && (j->hexok & HEXOK_VALUE) &&
 				                          ((kl == 5 && !strncmp(kn, "value", 5)) || (kl == 3 && !strncmp(kn, "hex", 3))))
@@ -3309,16 +2913,21 @@ static size_t jb_val(struct jbk *j, size_t i, int emit, int blank, int nohex)
 		if (emit) sb_puts(j->o, "]");
 	} else if (c == '"') {
 		i = jb_str_end(j, i);
-		/* a hex run spelling a learned credential's bytes is blanked in EVERY string, an exempted one too */ /*@ W1334 part G1b (F2) */
+		/* a hex run spelling a learned credential's bytes is blanked in EVERY string, an exempted one too */
 		/* ... and (the re-attack, P2) a learned credential in ANY string, in any spelling of its bytes (cred_in_any_tok) */
-		if (emit && !j->err) { if (blank || (!nohex && hex_run32(j->s + a + 1, i - a - 2)) || hex_runs_cred_any(j->s + a + 1, i - a - 2) ||
-		                           cred_in_any_tok(j->s + a + 1, i - a - 2)) jb_blank_out(j, a, i); else sb_add(j->o, j->s + a, i - a); }
+		if (emit && !j->err) {
+			const char *t = j->s + a + 1; size_t n = i - a - 2;
+			if (blank) jb_blank_out(j, a, i, blank);
+			else if (hex_runs_cred_any(t, n) || cred_in_any_tok(t, n)) jb_blank_out(j, a, i, cred_word_of("<blanked>", cred_hit));
+			else if (!nohex && hex_run32(t, n)) jb_blank_out(j, a, i, "<blanked>");
+			else sb_add(j->o, j->s + a, i - a);
+		}
 	} else {
 		while (i < j->n && (isalnum((unsigned char)j->s[i]) || j->s[i] == '-' || j->s[i] == '+' || j->s[i] == '.')) i++;
 		if (i == a) j->err = 1;
 		else if (!(isdigit((unsigned char)c) || c == '-' || (i - a == 4 && !strncmp(j->s + a, "true", 4)) ||
 		           (i - a == 5 && !strncmp(j->s + a, "false", 5)) || (i - a == 4 && !strncmp(j->s + a, "null", 4)))) j->err = 1;
-		if (emit && !j->err) { if (blank) jb_blank_out(j, a, i); else sb_add(j->o, j->s + a, i - a); }
+		if (emit && !j->err) { if (blank) jb_blank_out(j, a, i, blank); else sb_add(j->o, j->s + a, i - a); }
 	}
 	j->depth--;
 	return i;
@@ -3326,38 +2935,22 @@ static size_t jb_val(struct jbk *j, size_t i, int emit, int blank, int nohex)
 static int json_blank_x(const char *s, size_t n, struct sb *o, long *blanked, int hexok)
 {
 	struct jbk j = { s, n, 0, 0, 0, o, hexok };
-	size_t e = jb_val(&j, 0, 1, 0, 0);
+	size_t e = jb_val(&j, 0, 1, NULL, 0);
 	if (!j.err && jb_ws(&j, e) != n) j.err = 1;
 	if (blanked) *blanked = j.blanked;
 	return j.err ? -1 : 0;
 }
 static int json_blank(const char *s, size_t n, struct sb *o, long *blanked) { return json_blank_x(s, n, o, blanked, 0); }
 
-/*@ ---- the OMCI recording's text (omci_trace, the format of omci-utils-ng src/trace/trace_dec.c trc_text): the attribute
-   lines of a credential ME are blanked in BOTH modes. The context is the header line's class (`class N`, or for a MIB upload
-   next response the uploaded `uploads ME N`) and its `[extended]` flag; an attribute line whose context is unknown is left
-   out, and with consent any indented line that is not an attribute line is kept only under a known, non-credential header.
-   Without consent (D12 amended: "Keep structure") an attribute line is kept when ME_STRUCT says the attribute is service
-   structure, otherwise its value becomes `[masked: personal, no consent]` (an unlisted class: masked; an extended message's
-   lines by the same table as a baseline one's, W1462 AO);
-   any other indented line is left out. A `[hex: <hex>]` line (TASKS #737, W1157: `omci_trace --hex`, the refused log's — a refused request's WHOLE bytes,
-   omci_trace --mask having zeroed its credential bytes already) is the message itself, judged by its own bytes (ot_hex_ok): kept
-   under a known, untagged header, in both modes when the message carries no value (a Get / Delete / Get next / MIB upload / reset
-   / reboot request: masks and numbers; an answer of a Create / Delete / Set / Test / reset / reboot / sync time / Set table:
-   results and masks); otherwise WITH consent unless its class holds credentials (the whole-credential classes, ONU-G, ZTE's 247,
-   the circuit pack: left out), WITHOUT consent only when every value it can carry is service structure by
-   ME_STRUCT — a Set / AVC / Get answer whose mask names only attributes ME_STRUCT keeps, or any message of a class whose row masks
-   nothing (an ANI-G Test request's test select: kept). Anything else left out (fail closed), counted.
-   Returns: 0 kept · 1 credential blanked · 2 left out · 3 personal value masked · 4 a hex line left out. */
 struct ot_ctx { int known; unsigned cls; int ext, secret; };
 #define OT_SECRET " [secret]"      /* omci_trace's credential token: "a line holding one is tagged [secret] at its end";
-                                      a tagged header = the message holds one */ /*@ #521 */
+                                      a tagged header = the message holds one */
 static int struct_all_kept(unsigned cls)                       /* ME_STRUCT lists the class and masks none of its attributes */
 {
 	for (unsigned n = 1; n <= 16; n++) if (struct_masked(cls, n) || cred_attr(cls, n, 0)) return 0;
 	return 1;
 }
-/* may a `[hex: …]` line's message (h = its hex, up to the closing ']') leave in this mode? (the rule above) */ /*@ TASKS #737 */
+/* may a `[hex: …]` line's message (h = its hex, up to the closing ']') leave in this mode? (the rule above) */
 static int ot_hex_ok(const char *h)
 {
 	unsigned char b[2048]; size_t n = 0;
@@ -3373,7 +2966,7 @@ static int ot_hex_ok(const char *h)
 	if ((ar && !ak && ((NOVAL_AR >> act) & 1u)) || (ak && !ar && ((NOVAL_AK >> act) & 1u))) return 1;   /* no value in it */
 	/* a MIB upload next answer carries ANOTHER ME's values — the uploaded class (bytes 8-9), its mask (12-13),
 	   its values from 14 — so it is judged by THAT class, as the header line's context is (" uploads ME N"); before, the header's
-	   class 2 (ONU data, every attribute structure) let an uploaded IP host's MAC and addresses through. Extended: not walked */ /*@ W1446 part RP */
+	   class 2 (ONU data, every attribute structure) let an uploaded IP host's MAC and addresses through. Extended: not walked */
 	if (ak && !ar && act == 14) {
 		if (ext || n < 14) return 0;
 		unsigned ucls = (unsigned)b[8] << 8 | b[9], umask = (unsigned)b[12] << 8 | b[13];
@@ -3394,6 +2987,117 @@ static int ot_hex_ok(const char *h)
 		if ((mask >> (16 - a)) & 1u && (struct_masked(cls, a) || cred_attr(cls, a, (int)ext))) return 0;
 	return 1;
 }
+static int ot_said(unsigned num, const char *v, size_t n)
+{
+	static const char *const END[] = { ", the configured one]", ", not the configured one]", ", none is configured]" };
+	const char *pre = num == 3 ? "[blanked: serial " : num == 10 ? "[blanked: LOID" : "[blanked: LOID password", *e = v + n;
+	size_t pl = strlen(pre);
+	if (n <= pl || strncmp(v, pre, pl)) return 0;
+	v += pl;
+	if (num == 3) {
+		if (e - v > 4 && *v != '*') { for (int i = 0; i < 4; i++) if (!isalpha((unsigned char)v[i])) return 0; v += 4; }
+		if (e - v < 9 || strncmp(v, "********", 8)) return 0;
+		v += 8;
+		if (e - v >= 5 && *v == '#' && !strncmp(v + 1, "own", 3)) {
+			v += 4;
+			if (*v == '-') { size_t d = strspn(v + 1, "0123456789"); if (!d || d > 3) return 0; v += 1 + d; }
+			return e - v == 1 && *v == ']';
+		}
+	}
+	for (size_t i = num == 3; i < NELEM(END); i++) if ((size_t)(e - v) == strlen(END[i]) && !strncmp(v, END[i], strlen(END[i]))) return 1;
+	return 0;
+}
+static void ot_cred_value(struct sb *out, unsigned cls, unsigned num, const char *v, size_t n)
+{
+	if (O.personal) { sb_puts(out, "[blanked by pon_watch: credential]"); return; }
+	int sn = (cls == 256 || cls == 6) && num == 3, id = cls == 256 && (num == 10 || num == 11);
+	if ((sn || id) && ot_said(num, v, n)) sb_add(out, v, n);
+	else sb_puts(out, sn ? "[blanked: serial]" : id ? (num == 11 ? "[blanked: LOID password]" : "[blanked: LOID]") : "[blanked: credential]");
+}
+static void ot_pers_value(struct sb *out, unsigned cls, unsigned num, const char *v, size_t n)
+{
+	size_t hx = strspn(v, "0123456789abcdefABCDEF"); char key[16];
+	olt_learn();
+	if (cls == 47 && num == 10 && n == 12 && hx >= 12) {
+		if (!strncmp(v, "000000000000", 12)) sb_puts(out, "[masked: 00:00:00:00:00:00]");
+		else sb_printf(out, "[masked: %.2s:%.2s:%.2s:xx:xx:xx%s]", v, v + 2, v + 4, pd_mac(v));
+		return;
+	}
+	if (cls == 309 && num == 11 && n == 8 && hx >= 8) {
+		uint32_t a = 0; for (int i = 0; i < 8; i++) a = a << 4 | (uint32_t)hexv((unsigned char)v[i]);
+		if (!a) { sb_puts(out, "[masked: 0.0.0.0]"); return; }
+		snprintf(key, sizeof key, "4%08x", a);
+		sb_printf(out, "[masked: %s]", pd_ph(key, 0));
+		return;
+	}
+	if (n > 2 && *v == '"' && v[n - 1] == '"') {
+		v++; n -= 2;
+		while (n && v[n - 1] == ' ') n--;
+		for (int i = 0; i < ncred_val; i++)
+			if (cred_val[i].ph[0] && !cred_val[i].bytes && strlen(cred_val[i].v) == n && !strncasecmp(cred_val[i].v, v, n)) {
+				sb_printf(out, "[masked: %s]", cred_val[i].ph);
+				return;
+			}
+	}
+	sb_puts(out, "[masked: personal, no consent]");
+}
+/* ---- every text read of the recording: omci_trace --mask, in every mode. Without consent omci_trace is also given what this unit was
+   configured with (--own FILE), and says of a masked serial, LOID and LOID password whether it is that one. FILE holds them, so it
+   is root's alone, in RAM, written for this one read and deleted after it; own_base NULL (or no file): no comparison */
+#define OWN_SERIAL "serial"                                  /* (omci_trace --own: the line kinds serial, loid, loid_password) */
+static const char *own_base;                                /* …/pon_watch.own: a process's file is own_base.PID */
+static int own_write(char *path, size_t pn)
+{
+	struct sb t = { 0 };
+	if (O.personal || !own_base) return 0;
+	for (int i = 0; i < ncred_ser; i++) {
+		sb_printf(&t, "%s ", OWN_SERIAL);
+		for (const char *c = cred_ser[i]; *c; c++) sb_printf(&t, "%c", pw_lc((unsigned char)*c));
+		sb_printf(&t, " %s\n", pd_serial(cred_ser[i]) + 8);          /* (its name in this report, #own …) */
+	}
+	for (int pw = 0; pw < 2; pw++)
+		for (int i = 0; i < OWN_LID_N && own_lid[pw][i][0]; i++) {
+			size_t n = strlen(own_lid[pw][i]);
+			while (n && own_lid[pw][i][n - 1] == ' ') n--;
+			sb_puts(&t, pw ? "loid_password " : "loid ");
+			for (size_t k = 0; k < n; k++) sb_printf(&t, "%02x", (unsigned char)own_lid[pw][i][k]);
+			sb_puts(&t, "\n");
+		}
+	snprintf(path, pn, "%s.%d", own_base, (int)getpid());
+	unlink(path);
+	int fd = open(path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600), ok = 0;
+	if (fd >= 0) { ok = !t.n || write(fd, t.s, t.n) == (ssize_t)t.n; if (close(fd)) ok = 0; if (!ok) unlink(path); }
+	if (t.s) memset(t.s, 0, t.n);
+	free(t.s);
+	return ok;
+}
+/* the files of processes that were killed inside a read */
+static void own_sweep(void)
+{
+	char dir[300]; const char *b = strrchr(own_base, '/') + 1; size_t bl = strlen(b); struct dirent *de;
+	snprintf(dir, sizeof dir, "%.*s", (int)(b - own_base), own_base);
+	DIR *d = opendir(dir);
+	while (d && (de = readdir(d))) {
+		long pid = !strncmp(de->d_name, b, bl) && de->d_name[bl] == '.' ? atol(de->d_name + bl + 1) : 0;
+		char p[600]; snprintf(p, sizeof p, "%s%s", dir, de->d_name);
+		if (pid > 0 && kill((pid_t)pid, 0) && errno == ESRCH) unlink(p);
+	}
+	if (d) closedir(d);
+}
+static int run_capture(char *const argv[], struct sb *out, size_t cap, int deadline_ms, int *timed_out, char *why, size_t whyn,
+                       const char *what);
+static int ot_capture(char *const argv[], struct sb *out, size_t cap, int ms, int *to, char *why, size_t whyn)
+{
+	char own[320]; char *av[12]; int n = 0;
+	report_learn_need();
+	int have = own_write(own, sizeof own);
+	for (; argv[n] && n < 9; n++) av[n] = argv[n];
+	if (have) { av[n++] = (char *)"--own"; av[n++] = own; }
+	av[n] = NULL;
+	int rc = run_capture(av, out, cap, ms, to, why, whyn, "omci_trace");
+	if (have) unlink(own);
+	return rc;
+}
 static int ot_filter_line(struct ot_ctx *c, const char *l, struct sb *out)
 {
 	if (l[0] == '#') {                                       /* omci_trace's first line, a message header */
@@ -3412,26 +3116,24 @@ static int ot_filter_line(struct ot_ctx *c, const char *l, struct sb *out)
 		const char *cut = eq && (!co || eq < co) ? eq : co;
 		size_t nl = cut ? (size_t)(cut - l) : 11 + strspn(l + 11, "0123456789");   /* no ` = `: keep `attr N` only */
 		size_t namel = cut ? (size_t)(cut - (l + 11)) : strlen(l + 11);
+		const char *v = eq && cut == eq ? eq + 3 : "", *tag = strstr(v, OT_SECRET);
+		size_t vl = tag ? (size_t)(tag - v) : strlen(v);
 		/* a ` [secret]` attribute line; the recorder's list; a password-named attribute; and in a message whose HEADER is
 		   tagged, every attribute of a class the list does not know (a vendor ME: fail closed). In a tagged ONU-G or circuit
-		   pack message the list decides (vendor id / version stay readable, as the recorder kept them). */ /*@ W813 */
+		   pack message the list decides (vendor id / version stay readable, as the recorder kept them). */
 		if (strstr(l, OT_SECRET) || cred_attr(c->cls, num, c->ext) || cred_attr_name(l + 11, namel) ||
-		    (c->secret && c->cls != 256 && c->cls != 6)) {
-			sb_add(out, l, nl); sb_puts(out, " = [blanked by pon_watch: credential]\n");
+		    (c->secret && c->cls != 256 && c->cls != 6) || (O.personal && c->ext && c->cls == 256)) {   /* (consent: as it was) */
+			sb_add(out, l, nl); sb_puts(out, " = "); ot_cred_value(out, c->cls, num, v, vl); sb_puts(out, "\n");
 			return 1;
 		}
-		/*@ D12: identity / addresses, no consent — decided per class and attribute (ME_STRUCT), never per message format: an
-		   extended (0x0B) message's attribute lines carry G.988's numbering as a baseline one's do, so they keep what a baseline
-		   record of the same class keeps (W1462 AO: a no-consent report of a line at OMCC 0xB0 had 692 of its 699 values masked
-		   — the upload limits, the ME 171 rows). The credential rule above still fails closed on an extended ONU-G / 247 / 6 */
 		if (!O.personal && struct_masked(c->cls, num)) {
-			sb_add(out, l, nl); sb_puts(out, " = [masked: personal, no consent]\n");
+			sb_add(out, l, nl); sb_puts(out, " = "); ot_pers_value(out, c->cls, num, v, vl); sb_puts(out, "\n");
 			return 3;
 		}
 		sb_redacted(out, l); sb_puts(out, "\n");
 		return 0;
 	}
-	if (!strncmp(l, "      [hex: ", 12)) {                /* a message's bytes (omci_trace --hex: the refused log) */ /*@ TASKS #737 */
+	if (!strncmp(l, "      [hex: ", 12)) {                /* a message's bytes (omci_trace --hex: the refused log) */
 		if (!c->known || c->secret || strstr(l, OT_SECRET) || !ot_hex_ok(l + 12)) return 4;
 		sb_redacted(out, l); sb_puts(out, "\n");
 		return 0;
@@ -3441,21 +3143,6 @@ static int ot_filter_line(struct ot_ctx *c, const char *l, struct sb *out)
 	return 0;
 }
 
-/*@ ---- UCI (`uci show`) and U-Boot env (`fw_printenv`) lines: NAME=VALUE. In BOTH modes: a credential NAME (cred_name, on the
-   last dotted component) or one of the stored EEPROM images (env_image_name) -> <blanked>. W1334 part G1b (the second reader's
-   F3): an option the registry has (gk_row) whose value THE validator refuses (gk_check; a list item by item, gk_check_items:
-   omci-utils-ng's libomng_keys.a) -> <refused>, both modes — a diagnostic class belongs to a value of its home's grammar; a refused
-   text is whatever the owner typed there (a credential pasted into the wrong field is the realistic case), never quoted. A
-   custom profile's line (gpon.u_NAME…) ITEM BY ITEM (kv_profile): an item holding a learned credential in any spelling of its
-   bytes (cred_in_any, hex_runs_cred) <blanked>, a refused one <refused>, and WITHOUT consent by position — the section's name
-   <profile.name> whatever its length, a personal item its placeholder (the label <profile.label>, a personal cell COORD=<id>, an
-   option the registry lacks <profile.OPTION>); every other item kept (an image hash's 32 hex digits included: the rule below is
-   for the other lines). gpon.onu.persona's u_NAME reads <profile.name> without consent. Any other line: a VALUE with a
-   >= 32-hex-digit run -> <blanked>; a line without '=' is left out (fail closed). */
-/*@ IO4 (W680): the emulated EEPROM's stored images, base64 — sfp_a2_info holds the PLOAM password / LOID (A2[191..226]),
-   sfp_a0_low_128 the A0h vendor serial a user may now set. Until W680 they were blanked only because base64 of a zero run is
-   'AAAA…', which hex_run32 matched by accident; a value is no credential-free just because its encoding has no hex run.
-   W1455 part EE2: sfp_snapshot (what mod_sfp_i2c serves before the boot's load) carries A0h whole — its vendor serial too. */
 static int env_image_name(const char *n, size_t len)
 {
 	return (len == 14 && !strncmp(n, "sfp_a0_low_128", 14)) || (len == 11 && !strncmp(n, "sfp_a2_info", 11)) ||
@@ -3526,9 +3213,6 @@ static int kv_judge(const char *key, const struct kvi *it, char *bad)
 		char why[200];
 		if (gk_check(key, j.s, uci_get_rel, NULL, why, sizeof why) != GK_OK) memset(bad, 1, (size_t)it->n);
 	}
-	/*@ (W1334 part G1b, the re-attack's (b)) a GKF_PERSONA option with no device list at hand (no library.json): the validator
-	   takes only auto, generic and a well-formed u_NAME, so an item it refused may be a good device name — not checked (2), never
-	   said refused, never quoted */
 	if (!pdev_known && gk_row(key)->kind == GKF_PERSONA)
 		for (int i = 0; i < it->n; i++) if (bad[i]) bad[i] = 2;
 	free(j.s); free(at);
@@ -3543,7 +3227,7 @@ static void kv_profile(struct sb *b, const char *l, size_t kl, const char *val, 
 	snprintf(nm, sizeof nm, "%.*s", (int)(ne - na < 63 ? ne - na : 63), na);
 	int cred = cred_in_any(nm, strlen(nm));                /* a name holding a credential is the credential's, both modes */
 	if (O.personal && !cred) sb_add(b, l, kl);
-	else { sb_add(b, l, (size_t)(na - l)); sb_puts(b, cred ? "<credential>" : "<profile.name>"); sb_add(b, ne, (size_t)(l + kl - ne)); }
+	else { sb_add(b, l, (size_t)(na - l)); sb_puts(b, cred ? cred_word_of("<credential>", cred_hit) : "<profile.name>"); sb_add(b, ne, (size_t)(l + kl - ne)); }
 	sb_add(b, l + kl, 1);                                  /* the line's own '=' */
 	if (!opt) { sb_puts(b, val); sb_puts(b, "\n"); return; }      /* the section's type line: gpon.u_NAME=profile */
 	snprintf(key, sizeof key, "%.*s", (int)(kl < sizeof key - 1 ? kl : sizeof key - 1), l);
@@ -3555,7 +3239,7 @@ static void kv_profile(struct sb *b, const char *l, size_t kl, const char *val, 
 	for (int i = 0; i < it.n; i++) {
 		const char *s = it.it[i]; size_t n = strlen(s);
 		if (i) sb_puts(b, " ");
-		if (cred_in_any(s, n) || hex_runs_cred_any(s, n)) { sb_puts(b, "'<blanked>'"); (*blanked)++; continue; }
+		if (cred_in_any(s, n) || hex_runs_cred_any(s, n)) { sb_printf(b, "'%s'", cred_word_of("<blanked>", cred_hit)); (*blanked)++; continue; }
 		if (bad[i] == 1) { sb_puts(b, "'<refused>'"); (*refused)++; continue; }
 		if (bad[i]) { sb_puts(b, "'<unjudged>'"); (*unjudged)++; continue; }
 		if (!O.personal && cls == PC_PERS) { sb_printf(b, "'<profile.%.*s>'", (int)(ol > 30 ? 30 : ol), opt); continue; }
@@ -3595,6 +3279,25 @@ static int owner_text(const char *key, const char *val)
 	for (size_t i = 0; hit && i < NELEM(stock); i++) if (!strcmp(val, stock[i])) return 0;
 	return hit;
 }
+/* the configured serial (nSerial, 4 letters + 8 hex or 16 hex digits), without consent: masked as everywhere else, so that it can be
+   told from the one the module registers with; another form <serial>, an empty value stays empty */
+static void kv_serial(struct sb *b, const char *l, size_t kl, const char *val)
+{
+	char q[2] = "", c[5] = "", t[24]; const char *v = val, *h = NULL;
+	if (*v == '\'' || *v == '"') { q[0] = *v; v++; }
+	snprintf(t, sizeof t, "%.*s", (int)strcspn(v, "'\" \r"), v);
+	size_t n = strlen(t), hx = strspn(t, "0123456789abcdefABCDEF");
+	if (n == 16 && hx == 16) {
+		for (int i = 0; i < 4; i++) c[i] = (char)(hexv(t[2 * i]) * 16 + hexv(t[2 * i + 1]));
+		h = t + 8;
+	} else if (n == 12 && strspn(t + 4, "0123456789abcdefABCDEF") == 8) { memcpy(c, t, 4); h = t + 4; }
+	for (int i = 0; h && i < 4; i++) if (!isalpha((unsigned char)c[i])) h = NULL;
+	sb_add(b, l, kl + 1);
+	if (!n) sb_puts(b, val);
+	else if (h) sb_printf(b, "%s%s%s%s", q, c, pd_serial(h), q);
+	else sb_printf(b, "%s<serial>%s", q, q);
+	sb_puts(b, "\n");
+}
 static void cred_kv_filter(struct sb *b, const char *text)
 {
 	long blanked = 0, dropped = 0, refused = 0, unjudged = 0;
@@ -3612,13 +3315,13 @@ static void cred_kv_filter(struct sb *b, const char *text)
 			snprintf(key, sizeof key, "%.*s", (int)(kl < sizeof key - 1 ? kl : sizeof key - 1), l);
 			struct kvi it = { 0 };
 			if (cred_name(nm, (size_t)(eq - nm)) || env_image_name(nm, (size_t)(eq - nm)) || cred_key(nm, (size_t)(eq - nm)) == CK_VALUE) {
-				sb_add(b, l, kl + 1); sb_puts(b, "<blanked>\n"); blanked++;
+				sb_add(b, l, kl + 1); sb_puts(b, cred_word_of("<blanked>", cred_id(nm, (size_t)(eq - nm)))); sb_puts(b, "\n"); blanked++;
+			} else if (!O.personal && cred_key(nm, (size_t)(eq - nm)) == CK_SERIAL) {
+				kv_serial(b, l, kl, val); blanked++;
 			} else if (profile_key(l, kl, &pa, &pe, &po, &pol)) {
 				kv_profile(b, l, kl, val, &blanked, &refused, &unjudged);
 			} else if (cred_in_any(eq + 1, len - kl - 1) || hex_runs_cred_any(eq + 1, len - kl - 1)) {
-				/*@ W1334 part G1b, the re-attack (P2): a value the owner configured holding a learned credential, in any spelling of
-				   its bytes, whatever its option (gpon.onu.ont_version='…', an env variable's) — the credential's, both modes */
-				sb_add(b, l, kl + 1); sb_puts(b, "<blanked>\n"); blanked++;
+				sb_add(b, l, kl + 1); sb_puts(b, cred_word_of("<blanked>", cred_hit)); sb_puts(b, "\n"); blanked++;
 			} else if (!O.personal && owner_text(key, val)) {
 				sb_add(b, l, kl + 1); sb_puts(b, "'<owner-text>'\n");
 			} else if (gk_row(key) && (uci_items(val, kvi_add, &it), 1) && it.n) {
@@ -3628,8 +3331,8 @@ static void cred_kv_filter(struct sb *b, const char *text)
 				if (any & 1) { sb_add(b, l, kl + 1); sb_puts(b, "<refused>\n"); refused++; }
 				else if (any) { sb_add(b, l, kl + 1); sb_puts(b, "<unjudged>\n"); unjudged++; }
 				else if (hex_run32(eq + 1, len - kl - 1)) { sb_add(b, l, kl + 1); sb_puts(b, "<blanked>\n"); blanked++; }
-				else if (!O.personal && !strcmp(key, "gpon.onu.persona") && it.n == 1 && !strncmp(it.it[0], "u_", 2)) {
-					sb_add(b, l, kl + 1); sb_puts(b, "'<profile.name>'\n");
+				else if (!O.personal && !strcmp(key, "gpon.onu.persona") && it.n == 1 && (!strncmp(it.it[0], "u_", 2) || name_x(it.it[0]))) {
+					sb_add(b, l, kl + 1); sb_puts(b, name_x(it.it[0]) ? "'<model.name>'\n" : "'<profile.name>'\n");
 				} else { sb_add(b, l, len); sb_puts(b, "\n"); }
 				free(bad);
 			} else if (hex_run32(eq + 1, len - kl - 1)) {
@@ -3645,37 +3348,14 @@ static void cred_kv_filter(struct sb *b, const char *text)
 	          blanked, refused, unjudged, dropped);
 }
 
-/*@ ------------------------------------------------------------------ omci-utils-ng status documents (D12, TASKS #453/#463)
- * /var/run/omci-ng/<name>.json (port_scoping/omci_utils/STATUS_SCHEMA.md §1: monitor.json, sfp_i2c.json, ngd.json, events.json)
- * are collected on every SLOW tick into the snapshot, each under a `===== omci-ng <file> … =====` header:
- *   · consent ON  — what the stripper prints with --keep-personal (personal fields kept, `secret` fields removed; #521)
- *     — never the raw file since 2026-10-01, except a document with no tool (none today): raw,
- *     json_blank'ed;
- *   · consent OFF — ONLY what the stripper prints: omng_strip IN PROCESS (strip_run() below — omci-utils-ng's C stripper,
- *     libomng_strip.a, against status_schema_v1.json, which the omci-utils-ng package installs under /usr/share/omci-ng/; the
- *     rule is status_check.py --strip-personal's: only fields the schema classes `diagnostic` survive, unknown keys included in
- *     what is dropped — omci-utils-ng/src/common/strip_uc_test.py proves the library equal to it). Its output is stored only when
- *     it is one JSON object line that parses. ANY failure — no tool for the file name, a refusal, no schema, too much output —
- *     stores ONE line naming the file and why, never the raw file.
- * The stripper is re-run only when the file changed (inode, mtime, size: the producers replace a file by rename, and leave an
- * unchanged document alone, STATUS_SCHEMA.md §2). At most OMNG_MAX_FILES files.
- * Bounded like everything else in the tree: a slow snapshot grows by the documents' size (~1-30 KB) and rotation holds the cap.
- * pd_mask() still runs over the whole snapshot afterwards (defence in depth; the stripper, not the masks, is the guarantee). */
-#define OMNG_MAX_FILES 24                                   /*@ TASKS #669: 17 documents of the schema (W1408: 18; W1419: 19), + room */
+#define OMNG_MAX_FILES 24
 #define OMNG_MAX_BYTES (64 * 1024)
-/*@ the `omng vlan_hw` capture's cap (a multi-service line's document passes 64 KB; it was model.json's cap until TASKS #672
-   deleted the service model — anime4000's 2026-10-13 report had lost model.json at 64 KB, ISSUE_ANIME4000_VEIP_MULTIVLAN §7) */
 #define VLAN_HW_MAX (256 * 1024)
-/* the TV document with every list at its bound is up to ~87 KB (omcid's OMCID_TV_DOC_CAP 96 KiB; a household line's is
-   2-5 KB): its stripper output gets omcid's own cap */ /*@ W1150 */
+/* the TV document with every list at its bound is up to ~87 KB (omcid's OMCID_TV_DOC_CAP 96 KiB; a typical line's is
+   2-5 KB): its stripper output gets omcid's own cap */
 #define TV_MAX_BYTES (96 * 1024)                    /* = omci-utils-ng src/omcid/omcid_tv.h OMCID_TV_DOC_CAP */
-/* omcid's OLT-request ledger, every bound filled, is ~82 KB (its own write buffer 128 KiB; a line's 6-17 KB) */ /*@ W1158 */
+/* omcid's OLT-request ledger, every bound filled, is ~82 KB (its own write buffer 128 KiB; a line's 6-17 KB) */
 #define OLT_ASKED_MAX_BYTES (128 * 1024)            /* = omci-utils-ng src/omcid/omcid_asked.h OMCID_ASKED_DOC_CAP */
-/*@ W1334 part G1b (W1429): omcid's identity document and the owner's settings as read, each at ITS DOCUMENT'S BOUND — what can
-   exist (an installed model at every cap of the loader: persona.json's worst ~85 KB) is collected whole, never cut. Each value
-   is omci-utils-ng's define, written again here because the logger is its own package and that header (omng_status.h) brings
-   lib/str's names, which collide with the logger's own: gate 2hs (pon_plan_check.py clause h) fails when a copy differs from
-   its define */
 #define PERSONA_MAX_BYTES 98304                     /* = omci-utils-ng src/common/omng_status.h OMNG_PERSONA_DOC_MAX */
 #define OWNER_MAX_BYTES 65536                       /* = omci-utils-ng src/common/omng_status.h OMNG_OWNER_DOC_MAX */
 static size_t omng_cap(const char *name)
@@ -3695,25 +3375,16 @@ static const char *strip_schema = "/usr/share/omci-ng/status_schema_v1.json";   
 static long omng_strips;                                    /* stripper runs (the selftest proves the cache) */
 static const char *const OMNG_TOOL[][2] = { { "monitor.json", "monitor" }, { "sfp_i2c.json", "sfp_i2c" },
                                             { "ngd.json", "omci_ngd" }, { "events.json", "ngd_events" },
-                                            { "live_now.json", "live" },       /* the live sampler's newest sample and */ /*@ #498 */
-                                            { "live_inv.json", "live_inv" },   /* its inventory */ /*@ STATUS_SCHEMA §12 */
-                                            { "mib.json", "mib" },             /* collected by emit_mib() into mib.log */ /*@ #520/#523 */
-                                            { "service_map.json", "service_map" },   /*@ TASKS #672: OUR omcid's Service Map (a
-                                                                                  BARE document, STATUS_SCHEMA §39): the services the OLT
-                                                                                  provisioned, whether each reaches the router, what omcid
-                                                                                  placed — no personal value: kept whole in both modes.
-                                                                                  (model.json, rules.json, recipe.json and engine.json:
-                                                                                  their producers are deleted by #672) */
+                                            { "live_now.json", "live" },       /* the live sampler's newest sample and */
+                                            { "live_inv.json", "live_inv" },   /* its inventory */
+                                            { "mib.json", "mib" },             /* collected by emit_mib() into mib.log */
+                                            { "service_map.json", "service_map" },
                                             { "olt_asked.json", "olt_asked" },  /* OUR omcid's ledger of what
                                                                                   the OLT asked and how the module answered + the attributes
                                                                                   the OLT reads / writes / tests: classes,
                                                                                   actions, counts, answers — no attribute value: kept whole in
-                                                                                  both modes */ /*@ W1158 (TASKS #738); STATUS_SCHEMA §42 */
-                                            { "tv.json", "tv" },               /*@ W1150: OUR omcid's TV / multicast overview (a
-                                                                                  BARE document, STATUS_SCHEMA §41): the OLT's set-up, the
-                                                                                  router's channels, the measured traffic — every group /
-                                                                                  source / client / ACL-range address personal: kept only
-                                                                                  with consent, the counts and rates in both modes */
+                                                                                  both modes */
+                                            { "tv.json", "tv" },
                                             { "cred_change.json", "cred_change" },   /* did a GPON credential
                                                                                   change since the previous boot — booleans only, all
                                                                                   diagnostic: kept in both consent modes */
@@ -3721,39 +3392,20 @@ static const char *const OMNG_TOOL[][2] = { { "monitor.json", "monitor" }, { "sf
                                                                                   writes of it: all diagnostic */
                                             { "omcid.json", "omcid" },         /* OUR omcid's configuration as applied and
                                                                                   the MIB it built: template,
-                                                                                  transforms, sources */ /*@ TASKS #619; STATUS_SCHEMA §24 */
-                                            { "persona.json", "persona" },     /*@ W1408: OUR omcid's identity in force, the member
-                                                                                  `persona` (STATUS_SCHEMA §24.1; omcid.json's until
-                                                                                  r684): each value of a cells[] row by its half's own
-                                                                                  `class` (personal only with consent), the model, the
-                                                                                  rule and the record diagnostic */
+                                                                                  transforms, sources */
+                                            { "persona.json", "persona" },
                                             { "owner.json", "owner" },         /* OUR omcid's third document,
                                                                                   the owner's settings as read:
                                                                                   each changes[] row kept, its `value` by the row's
-                                                                                  `class` (personal only with consent) */ /*@ W1334 part G1b (W1419); STATUS_SCHEMA §24.3 */
-                                            { "olt_requests.json", "olt_requests" },   /*@ TASKS #622 (D35/D36, STATUS_SCHEMA
-                                                                                  §25): omcid's record of the OLT's ME 158 commands
-                                                                                  (never run) and software downloads (never
-                                                                                  installed); command text, image version and digest
-                                                                                  personal: kept only with consent */
-                                            { "boot.json", "boot" },           /*@ TASKS #657 B: the native bring-up's steps (STATUS_SCHEMA
-                                                                                  §35): each step's start, time and result, all diagnostic */
-                                            { "agent.json", "agent" },         /*@ TASKS #669 (W947): the agent API's experiments
-                                                                                  (STATUS_SCHEMA §37): no credential value in it.
-                                                                                  Collected at PACK time only (agent_doc, W1002):
-                                                                                  OMNG_SKIP keeps the slow tick off it */
+                                                                                  `class` (personal only with consent) */
+                                            { "olt_requests.json", "olt_requests" },
+                                            { "boot.json", "boot" },
+                                            { "agent.json", "agent" },
                                             { "drops.json", "drops" },         /* omci_ngd's frozen drop records
 : every field diagnostic (no serial, no
                                                                                   credential is ever copied into one). Collected at PACK time
-                                                                                  only (drops_doc): OMNG_SKIP keeps the slow tick off it */ /*@ TASKS #701 (W1097); STATUS_SCHEMA §40 */
-                                            { "omci_stats.json", "omci_stats" } };   /*@ TASKS #632 N2.7 (W828): omcid's OMCI
-                                                                                  counters (STATUS_SCHEMA §27; ngd.json `omci`
-                                                                                  until then) */
-/*@ documents emit_omng() leaves to another collector (W911: the live sampler's ring files it once skipped are no longer written —
-   omci_ngd unlinks them at start since TASKS #657 C1, W900 — and gpon-pon-watch DEPENDS on the omci-utils-ng that does so) */
-/*@ #523: mib.json goes to mib.log, collected by emit_mib() when it changes · W1002: agent.json goes to the archive root at pack time
-   (agent_doc) — ONE way, whatever the slow tier: a report holds the experiments because the PACK puts them in · TASKS #701: drops.json
-   likewise (drops_doc) · TASKS #734 (W1197): library.json likewise (library_doc: it changes only when the library is loaded) */
+                                                                                  only (drops_doc): OMNG_SKIP keeps the slow tick off it */
+                                            { "omci_stats.json", "omci_stats" } };
 static const char *const OMNG_SKIP[] = { "mib.json", "agent.json", "drops.json", "library.json" };
 struct omng_cache { char name[64]; dev_t dev; ino_t ino; long long mt_ns; off_t size; char *text; };
 static struct omng_cache omc[OMNG_MAX_FILES]; static int nomc;
@@ -3766,19 +3418,6 @@ static long ms_since(const struct timespec *t0)
 	struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t);
 	return (long)(t.tv_sec - t0->tv_sec) * 1000 + (t.tv_nsec - t0->tv_nsec) / 1000000;
 }
-/*@ ---- STOPPING WITHIN procd's term_timeout (W854). The init gives procd `term_timeout 20`: SIGTERM, then SIGKILL 20 s later. On
-   r659 procd had to SIGKILL the logger (3 times in one bench session), so the stop-time "last word" pack never completed. The
-   stop had no bound: a SIGTERM let the tick in progress run every child it still had to run (the stripper, omci_trace, vlan_hw,
-   the MIB build — deadlines of 8-60 s each), and a logger stopped in its first DEFER_START_S still owed BUILD.txt, whose ~24
-   commands (both flash slots' slot_inspect, apk, sysctl, md5sum …) have 30 s each. Now, from the SIGTERM:
-     · a child running in a tick is killed at once and no new one starts until the tick ends (`not run: the logger is
-       stopping`; the driver queries — ioctls — still run, so the last snapshot has its HEALTH line);
-     · the stop path (BUILD.txt if still owed, then the pack) runs within STOP_BUDGET_MS: every child it starts gets at most what
-       is left of the budget, BUILD.txt's commands leave STOP_PACK_MS of it to the pack, and a command with no time left is
-       not run (one `# (pon_watch: …)` line in BUILD.txt says so). The pack itself is in-process and runs to its end.
-   STOP_BUDGET_MS 15 s < term_timeout 20 s: a 5 s margin for the pack's own length. DATA (W854 §4, the bench spare, r659, MemAvailable
-   under the reserve): r659 took 20.4 s to stop 20 s after a start (BUILD.txt owed); this code 8.5-10.4 s with BUILD.txt owed (cut at
-   7 s), 1.8-3.6 s with nothing owed. */
 #define STOP_BUDGET_MS 15000
 #define STOP_PACK_MS   8000
 static volatile sig_atomic_t stop_flag, pack_now;
@@ -3834,7 +3473,7 @@ static int run_capture(char *const argv[], struct sb *out, size_t cap, int deadl
 	int pfd[2];
 	*timed_out = 0;
 	run_exit = -1; run_big = 0;
-	if (stop_flag) {                                        /* stopping — no new child in a tick; the stop path's get the budget */ /*@ W854 */
+	if (stop_flag) {                                        /* stopping — no new child in a tick; the stop path's get the budget */
 		long left = stop_phase ? stop_left_ms() - stop_reserve_ms : 0;
 		if (left <= 0) { snprintf(why, whyn, "%s not run: the logger is stopping", who); return -1; }
 		if (left < deadline_ms) deadline_ms = (int)left;
@@ -3854,13 +3493,13 @@ static int run_capture(char *const argv[], struct sb *out, size_t cap, int deadl
 	fcntl(pfd[0], F_SETFL, O_NONBLOCK);
 	struct timespec t0; clock_gettime(CLOCK_MONOTONIC, &t0);
 	int eof = 0, big = 0, st = 0, reaped = 0, cut = 0;
-	const char *was_doing = pw_doing; pw_doing = who;          /* the gap report names the child */ /*@ W857 */
+	const char *was_doing = pw_doing; pw_doing = who;          /* the gap report names the child */
 	while (!eof && !big) {
 		long left = deadline_ms - ms_since(&t0);
-		if (stop_flag && !stop_phase) { *timed_out = 1; cut = 1; break; }   /* a SIGTERM during a tick */ /*@ W854 */
+		if (stop_flag && !stop_phase) { *timed_out = 1; cut = 1; break; }   /* a SIGTERM during a tick */
 		if (left <= 0) { *timed_out = 1; break; }
 		/* while it waits for a child, the daemon still answers a memory request and reads MemAvailable once a second
-		   (mem_service): a child can take up to 60 s, and a burst's step takes one */ /*@ W857 */
+		   (mem_service): a child can take up to 60 s, and a burst's step takes one */
 		struct pollfd pf[2] = { { pfd[0], POLLIN, 0 }, { yield_ifd, POLLIN, 0 } };
 		int np = pw_daemon && yield_ifd >= 0 ? 2 : 1;
 		int r = poll(pf, (nfds_t)np, mem_due_ms((int)left));
@@ -3878,7 +3517,7 @@ static int run_capture(char *const argv[], struct sb *out, size_t cap, int deadl
 		if (w == pid) reaped = 1;
 		else if (w < 0 && errno != EINTR) { reaped = -1; break; }
 		else if (ms_since(&t0) >= deadline_ms) *timed_out = 1;
-		else { struct timespec ts = { 0, 5000000 }; nanosleep(&ts, NULL); if (pw_daemon) mem_service(0); }   /*@ W857 */
+		else { struct timespec ts = { 0, 5000000 }; nanosleep(&ts, NULL); if (pw_daemon) mem_service(0); }
 	}
 	if (!reaped) { if (kill(-pid, SIGKILL)) kill(pid, SIGKILL); while (wait4(pid, &st, 0, &st_ru) < 0 && errno == EINTR) ; }
 	/* the step trace's X carries the child's exit, its user and system CPU time (ms) and its major page faults, BEFORE the
@@ -3897,12 +3536,6 @@ static int run_capture(char *const argv[], struct sb *out, size_t cap, int deadl
 	if (WEXITSTATUS(st) != 0) { snprintf(why, whyn, "%s refused it (exit %d)", who, WEXITSTATUS(st)); return -1; }
 	return 0;
 }
-/*@ ONE-TIME shell commands (BUILD.txt's list, pd_learn's `uci show network`): `/bin/sh -c CMD` through run_capture (W712 P3,
-   r626) instead of popen(), which had no deadline — a command that hung (a flash lock in fw_printenv, apk, slot_inspect) held
-   the logger's only thread, so no tick was taken until it returned. Now each command gets build_cmd_ms; its stdout is kept
-   whatever its exit status (as popen kept it), a command killed at the deadline (with its own children: its process group) or
-   cut at BUILD_CMD_MAX keeps what it printed and one `# (pon_watch: …)` line says so. stdin and stderr are /dev/null (popen's
-   stderr went to the daemon's), PATH is /usr/sbin:/usr/bin:/sbin:/bin. */
 #define BUILD_CMD_MAX (1024 * 1024)
 static int build_cmd_ms = 30000;                             /* --selftest shortens it */
 static void sb_cmd_ms(struct sb *b, const char *cmd, int ms)
@@ -3918,15 +3551,6 @@ static void sb_cmd_ms(struct sb *b, const char *cmd, int ms)
 	free(o.s);
 }
 static void sb_cmd(struct sb *b, const char *cmd) { sb_cmd_ms(b, cmd, build_cmd_ms); }
-/*@ ---- THE STRIPPER, IN PROCESS (W891, TASKS #657; W886 R5; the only one since W911). omci-utils-ng's omng_strip.c linked as a
-   library (libomng_strip.a, its Build/InstallDev): the schema is compiled ONCE — again only when the schema file's identity
-   (device, inode, size, mtime) or the consent mode changes — and each changed document is stripped with it, in milliseconds (no
-   child, no deadline). The verdicts and the bytes are omng_strip.h's (strip_uc_test.py --c-lib holds the library to the rule case
-   by case and in one process over the whole corpus); the snapshot names it "omng_strip". A refusal (or no schema) is the note
-   `the stripper refused it (exit 2)`, output over the document's cap `printed more than N bytes`, a stop in a tick cuts it like
-   any child (W854). The compiled schema stays mapped (read-only, ~110 KB on the unit, W891 §2); each document's work memory is
-   mapped for the call only. Until W911 a build without the library ran /usr/bin/omng_strip, or `ucode strip_personal.uc` where
-   that was absent: every build links the library now (the host builds through pw_hostbuild.py), so there is one stripper. */
 #define STRIP_LABEL "omng_strip"
 static long strip_compiles;                                  /* schema compiles in process (the selftest proves the rule) */
 static struct omng_strip_schema *sc_cur; static int sc_mode = -1, sc_have; static struct stat sc_st;
@@ -3952,7 +3576,7 @@ static const struct omng_strip_schema *strip_schema_get(int mode)     /* mode 1 
 static int strip_run(const char *tool, const char *path, struct sb *out, size_t cap, char *why, size_t whyn)
 {
 	run_exit = -1;
-	if (stop_flag && (!stop_phase || stop_left_ms() - stop_reserve_ms <= 0)) {   /* as run_capture */ /*@ W854 */
+	if (stop_flag && (!stop_phase || stop_left_ms() - stop_reserve_ms <= 0)) {   /* as run_capture */
 		snprintf(why, whyn, "the stripper not run: the logger is stopping"); return -1;
 	}
 	char *o = NULL; size_t on = 0; const char *err = NULL;
@@ -3986,8 +3610,6 @@ static const char *omng_tool(const char *name)
 	return NULL;
 }
 static int cmp_cstr(const void *a, const void *b) { return strcmp(*(char *const *)a, *(char *const *)b); }
-/*@ json_blank's hex exemption for a document (W1334 part G1b, HEXOK_VALUE): the identity's two documents carry each value's class
-   beside it — the values the stripper kept in this mode keep their hex; every other document stays under the >= 32-hex rule */
 static int omng_hexmode(const char *name)
 {
 	if (strcmp(name, "persona.json") && strcmp(name, "owner.json")) return 0;
@@ -3998,9 +3620,9 @@ static void omng_one(struct sb *b, const char *name, const char *path, const str
 {
 	const char *tool = omng_tool(name);
 	/* consent: the stripper with --keep-personal (personal kept, every `secret` field removed), never the raw
-	   file; without consent the stripper as is (diagnostic fields only). Both outputs pass json_blank() too. */ /*@ TASKS #521 */
+	   file; without consent the stripper as is (diagnostic fields only). Both outputs pass json_blank() too. */
 	if (!tool && !O.personal) { sb_printf(b, "== omci-ng %s NOT COLLECTED: left out: unknown to the schema, no consent\n", name); return; }
-	if (!tool) {        /*@ consent + a document the schema does not know (none today, #523): raw, credentials blanked */
+	if (!tool) {
 		struct sb raw = { 0 };
 		int fd = open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
 		if (fd >= 0) { char buf[4096]; ssize_t n; while ((n = read(fd, buf, sizeof buf)) > 0 && raw.n <= OMNG_MAX_BYTES) sb_add(&raw, buf, (size_t)n); close(fd); }
@@ -4034,7 +3656,7 @@ static void omng_one(struct sb *b, const char *name, const char *path, const str
 	struct sb j = { 0 }; long bl = 0;
 	if (!rc && json_blank_x(out.s, out.n, &j, &bl, omng_hexmode(name))) { snprintf(why, sizeof why, "the stripper's output does not parse as JSON"); rc = -1; }
 	size_t outn = out.n;
-	free(out.s);                                       /*@ (W824: the stripper's output gone before the section is built) */
+	free(out.s);
 	if (rc) sb_printf(&txt, "== omci-ng %s NOT COLLECTED: %s — only the stripper's output is ever stored\n", name, why);
 	else { sb_printf(&txt, "===== omci-ng %s (tool %s; %s %s%s; %zu bytes; %ld credential value(s) blanked) =====\n", name, tool,
 	                 O.personal ? "personal fields KEPT (user consent), secret fields removed by" : "personal fields stripped by", STRIP_LABEL,
@@ -4042,11 +3664,6 @@ static void omng_one(struct sb *b, const char *name, const char *path, const str
 	       sb_add(&txt, j.s, j.n); sb_puts(&txt, "\n"); }
 	free(j.s);
 	sb_puts(b, txt.s);
-	/*@ the text is kept for the next slow tick only when there is one to reuse it: with the slow tier off (0) the next slow
-	   snapshot is the next dark stretch's baseline, hours away — kept, the texts and the allocator groups they pin stay resident
-	   for nothing (W1021: ~300 kB on the live unit after r670's dark baseline, W1020 Q1; musl's mallocng returns no freed slot
-	   while one slot of its group is live). With the tier on, it is held on purpose: an unchanged document is not stripped
-	   again every slow tick. (A stop in the tick cut it: tried again at the next slow tick.) */
 	if (c) {
 		free(c->text); c->text = NULL;
 		if (!stop_flag && O.slow_every > 0) { c->text = txt.s; txt.s = NULL; c->dev = st->st_dev; c->ino = st->st_ino; c->mt_ns = mt; c->size = st->st_size; }
@@ -4081,11 +3698,6 @@ static void emit_omng(struct sb *b)
 	if (more) sb_printf(b, "== omci-ng: %d more *.json file(s) not collected (at most %d)\n", more, OMNG_MAX_FILES);
 }
 
-/*@ ---- TASKS #583 (W740): the omcid stall capture. Before the monitor's stall restarts (FIFO overflow; OMCI reaching the
- * driver but not omcid) config_onu writes <omci-ng dir>/omcid_stall.txt: thread states, kernel wait points, syscalls and
- * CODE addresses only (omci-utils-ng src/config_onu/co_stall.h — no memory word that is not a code address, so no OMCI
- * data and nothing personal by construction). A slow tick copies it whole, in both consent modes, ONCE per capture (a new
- * inode or mtime): `===== omcid-stall: … =====`; a capture over STALL_MAX_BYTES or unreadable is one NOT COLLECTED line. */
 #define STALL_MAX_BYTES (96 * 1024)
 static dev_t stall_dev; static ino_t stall_ino; static long long stall_mt = -1;
 static void emit_omcid_stall(struct sb *b)
@@ -4110,44 +3722,11 @@ static void emit_omcid_stall(struct sb *b)
 	free(t);
 }
 
-/*@ ------------------------------------------------------------------ the OMCI recording (TASKS #486 P1/P6)
- * On every SLOW tick the snapshot also carries a `===== omci-trace … =====` section: the text `omci_trace` (omci-utils-ng,
- * /usr/sbin/omci_trace) prints from omcid's own OMCI log in RAM (/var/run/omci-ng/omci.log, TASKS #632 N2.6: ~1,900
- * messages of both directions, whole; lib_hook's ring /var/run/omci-ng/trace, the last 1023, until then), oldest first — one
- * header line per message (`#<seq> t=<s> down|up OLT>ONU|ONU>OLT tci=… <type> class <c> (<name>) inst 0x…[ result …][ mask
- * 0x…][ flags]`) and one INDENTED line per decoded attribute.
- *   · what is read: `--since <the head the previous read reported>` (every message recorded since, none twice), or
- *     `--last OT_LAST` the first time, after a failure, and when the log was re-created (its head went back);
- *   · credentials: since TASKS #521 the recording KEEPS them and omci_trace MARKS them (a line holding one ends with
- *     ` [secret]`, so does its record's header); pon_watch runs `omci_trace --mask` in BOTH modes, which prints `[masked]`
- *     for every marked value, and then blanks the credential list again itself (ot_filter_line: ONU-G 3/10/11, all of ME
- *     65530, 148, 250, 65296, 65317, 65323, 65349, the token, password-named attributes). Every kept line passes sb_redacted() too;
- *   · consent OFF (the default): the header lines and the attribute lines of the SERVICE STRUCTURE (D12 amended 2026-10-01,
- *     "keep structure": ME pointers and TP types, GEM / T-CONT / alloc ids, VLAN filters and rules, mapper / queue settings);
- *     an identity or address attribute, an attribute of a class the ME_STRUCT table does not know (an extended message by
- *     the same table): `[masked: personal, no consent]`, counted; any other line left out (fail closed). pd_mask() then
- *     masks serial / MAC / IP shapes over the whole snapshot, this section included;
- *   · consent ON: the text as omci_trace --mask prints it, the credential rule applied again; any other indented line only
- *     under a known header of a class that holds no credential (ONU-G 256 and the whole-credential classes: left out, counted);
- *   · any failure (cannot be run, no recording = omci_trace exit 2, a timeout, no header line) = ONE line;
- *   · NOTHING IS LOST TO A CAP (W1440 TI; LT §6.3: a tick whose read went over 262,144 bytes was killed and dropped WHOLE — one
- *     OLT round gone from omci_trace.log and from every snapshot). One read's text is at most OT_MAX_BYTES; a read that goes over
- *     keeps its whole messages (cut before the last header line it printed) and the next read starts after the last one kept
- *     (--since), in the same tick, until the tick's text reaches the trace stream's own bound (delta_log_max(): what
- *     omci_trace.log may hold); there one `# omci-trace: … follow at the next slow tick` line, and the next slow tick goes on from
- *     there. Records omcid's ring overwrote before they were read (the first record after a --since is not the next one) get one
- *     `# omci-trace: records #a to #b … overwritten` line.
- * Cost: one child (spawned: pw_spawn) running a static 29 KB binary per slow tick (60 s at the defaults) — one more per
- * OT_MAX_BYTES of text in a large round; about delta_log_max() of text per tick at most (a read takes what is left of it, at
- * least OT_MIN_PIECE; the filter's own lines come on top). */
 #define OT_MAX_BYTES (256 * 1024)
 #define OT_MIN_PIECE (64 * 1024)                              /* the smallest read: omci_trace renders one record in a 64 KiB buffer */
 static long delta_log_max(void);                              /* (below, with the delta streams) */
 static const char *ot_path = OMNG_BIN_OMCI_TRACE;   /* --omci-trace PATH ('' = off; --selftest: a fake) */
-#define OT_LAST 1023          /*@ the first read = the last 1023 messages (r599 reports: the first read of 256 lost the MIB reset
-                                 and upload, records 1-240, of the provider's set-up ~20 s before pon_watch started; the largest
-                                 tester session is 1,041 messages — TASKS #632 N2.6 measured — and 1023 records of text stay within
-                                 OT_MAX_BYTES: omcid's log holds more, the first read does not take them) */
+#define OT_LAST 1023
 static unsigned long ot_since; static int ot_have_since;     /* the head the last good read reported */
 static long ot_runs;                                          /* omci_trace runs (the selftest counts them) */
 
@@ -4165,10 +3744,6 @@ static long ot_head(const char *text)
 static void emit_omci_trace(struct sb *b)
 {
 	if (!ot_path || !*ot_path) return;
-	/*@ (W911, D1: no presence test — gpon-pon-watch DEPENDS on the omci-utils-ng that installs omci_trace; a program that cannot
-	   be run is still one line: run_capture's `cannot execute`) */
-	/* `--mask`: omci_trace blanks every byte it marks secret before printing, so no credential enters this
-	   process in either mode; ot_filter_line() blanks the recorder's list again (defence in depth) */ /*@ TASKS #521 */
 	char num[24], why[160]; char *argv[5] = { (char *)ot_path, "--mask", NULL, num, NULL };
 	long masked = 0, blanked = 0, unknown = 0, budget = delta_log_max();
 	size_t b0 = b->n;
@@ -4184,7 +3759,7 @@ static void emit_omci_trace(struct sb *b)
 			if (ot_have_since) { argv[2] = "--since"; snprintf(num, sizeof num, "%lu", ot_since); }
 			else { argv[2] = "--last"; snprintf(num, sizeof num, "%d", OT_LAST); }
 			ot_runs++;
-			rc = run_capture(argv, &out, cap, 10000, &to, why, sizeof why, "omci_trace");
+			rc = ot_capture(argv, &out, cap, 10000, &to, why, sizeof why);
 			cut = rc && run_big;                      /* over OT_MAX_BYTES: its whole messages are kept, below */
 			if (rc && !cut) break;
 			rc = 0;
@@ -4213,7 +3788,7 @@ static void emit_omci_trace(struct sb *b)
 			break;
 		}
 		if (!piece)
-			sb_printf(b, "===== omci-trace: %s --mask %s %s (%s) =====\n", ot_path, argv[2], num, O.personal ? "the full text, with the user's consent"
+			sb_printf(b, "===== omci-trace: %s %s %s %s (%s) =====\n", ot_path, argv[1], argv[2], num, O.personal ? "the full text, with the user's consent"
 			          : "the service structure: identity and address values masked (no consent)");
 		for (char *l = out.s; l && *l; ) {
 			char *nl = strchr(l, '\n');
@@ -4244,21 +3819,11 @@ static void emit_omci_trace(struct sb *b)
 	if (blanked || unknown) sb_printf(b, "# omci-trace: %ld credential attribute value(s) blanked by pon_watch, %ld line(s) of no known shape left out\n", blanked, unknown);
 }
 
-/*@ The DELTA streams' own files (2026-09-30/10-01): <run>/omci_trace.log, kernel.log, syslog.log. A snapshot carries only what
- * arrived since the previous one — the OMCI messages since the last slow tick, the kernel and syslog lines since the last
- * tick — so evicting that snapshot lost them for good: the second tester's r596 report (--cap-kb 4096, slow snapshots
- * ~104 KB) kept ticks 0-11 and 82-323 and with them NONE of the 520 messages of the provider's set-up, and 6 syslog lines.
- * Each file keeps every such section exactly as its snapshot got it (the same consent rule: the trace's structure only
- * without consent; sb_redacted() on every log line; pd_mask() over it), is never evicted (rotation takes *.txt only), stops at
- * delta_log_max() bytes with ONE line saying so (the start — boot and the provider's set-up — is what a report needs; the
- * snapshots still carry later deltas while they last), goes into the report with its run, and is deleted with the run by
- * consent_purge(). Only a section that carries data is written (a message line for the trace; any line that is not a `==`
- * header for the logs). Each section is preceded by `# pon_watch tick=N uptime=S`. */
 #define OT_LOG_NAME "omci_trace.log"
 #define KLOG_NAME "kernel.log"
 #define SLOG_NAME "syslog.log"
-#define MIB_LOG_NAME "mib.log"                                /* the mib.json collections (emit_mib) — not a delta, but evicting it loses it */
-#define CHANGE_LOG_NAME "change.log"                          /*@ the change-tier passes (W712 P2, r626) — see snapshot() */
+#define MIB_LOG_NAME "mib.log"
+#define CHANGE_LOG_NAME "change.log"
 static char run_dir[512];                                     /* (defined with the run state below) */
 static char dl_full_for[5][512];                              /* per file: the run whose log got its "full" line */
 static long delta_log_max(void)
@@ -4284,9 +3849,6 @@ static int dl_payload(const char *sec, size_t n, int trace)   /* 1 = the section
 	}
 	return 0;
 }
-/*@ which: 0 trace · 1 kernel · 2 syslog · 4 change-tier pass (4 always payload, bounded by change_log_max()); 3 (mib.log) is
-   mib_log_put()'s since TASKS #706 — it keeps the NEWEST collection, where these keep the start. Returns 1 when the section was
-   written. */
 static int delta_log(int which, long tick, const char *sec, size_t n)
 {
 	static const char *const name[5] = { OT_LOG_NAME, KLOG_NAME, SLOG_NAME, MIB_LOG_NAME, CHANGE_LOG_NAME };
@@ -4297,13 +3859,10 @@ static int delta_log(int which, long tick, const char *sec, size_t n)
 	struct sb t = { 0 };
 	sb_printf(&t, "# pon_watch tick=%ld uptime=%.2f\n", tick, uptime_s());
 	sb_add(&t, sec, n);
-	pd_mask(&t);                            /* the same masking as the snapshot the section came from */ /*@ D12 */
+	pd_mask(&t);                            /* the same masking as the snapshot the section came from */
 	int full = 0;
 	if (have + (long)t.n > max) {
 		if (strcmp(dl_full_for[which], run_dir)) {
-			/*@ W1440 TI: the head of the section that still fits is written, cut where a reader can tell — the trace before a
-			   message header (whole messages), a log after a whole line — then the closing line names the cut; nothing fits =
-			   the closing line alone. (The change pass stays whole or in its snapshot: change_pass_in_snapshot.) */
 			long room = max - have - 256;     /* (the closing line's room) */
 			size_t keep = 0, hdr = strcspn(t.s, "\n") + 1;
 			long last_rec = -1, rec = -1;
@@ -4347,24 +3906,6 @@ static int delta_log(int which, long tick, const char *sec, size_t n)
 }
 static void ot_log(long tick, const char *sec, size_t n) { delta_log(0, tick, sec, n); }
 
-/*@ ------------------------------------------------------------------ the logs omcid KEEPS for the boot (TASKS #737, W1157)
- * omci_trace.log holds the OMCI messages since THIS logger started, and omcid's ring (~9 h) what came lately: Micallan's 40-hour
- * report (2026-11-07, its logger started 40 h after the boot) kept the last 1,984 of 20,826 messages — the OLT's provisioning,
- * the questions it asked first and every one-off refusal were gone. omcid keeps them itself, beside its log, for the whole boot
- * (omci-utils-ng src/common/omci_keep.h), and the logger copies each into the run directory:
- *   <run>/omci_first.log   — the FIRST provisioning since the boot (from 60 s before the OLT's first MIB reset to the end of that
- *                            burst: 60 s without an OLT message);
- *   <run>/omci_latest.log  — the LATEST re-provisioning (the newest later burst);
- *   <run>/omci_refused.log — every distinct OLT request omcid refused or did not answer since the boot, each with its answer,
- *                            each message followed by its bytes (`      [hex: …]`, omci_trace --hex).
- * Each is read with `omci_trace --mask --file <omci-ng dir>/<name>` (--hex for the refused one) when its header (64 bytes, read
- * in process: no child) changed since the last copy — its file, record count, state or overflow count — on a slow tick, and the
- * copy REPLACES the file (temp + rename: these are states, not deltas). Every line passes ot_filter_line() — the credential rule
- * in both modes, without consent the service structure only (attribute lines by ME_STRUCT, hex lines by ot_hex_ok) — then
- * pd_mask(). Bounded by delta_log_max() (cut at a line, one line saying so: the start is what a report needs). Never evicted
- * (rotation takes *.txt), packed with the run, purged with it. One `== omci-kept:` line in the snapshot per copy or failure.
- * Cost: one header read per kept log per slow tick; omci_trace only when one changed (a pin once per burst, the refused log
- * once per new refusal). */
 #define KEPT_N 3
 /* = omci-utils-ng omci_keep.h's OKEEP_*_PATH under the omci-ng dir (a copy: this package builds alone); the run's copies take
    the same names */
@@ -4397,9 +3938,9 @@ static void emit_kept(struct sb *b, long tick)
 		char why[160]; char *argv[6] = { (char *)ot_path, "--mask", "--file", src, i == 2 ? "--hex" : NULL, NULL };
 		struct sb out = { 0 }; int to = 0;
 		kept_runs++;
-		int rc = run_capture(argv, &out, KEPT_MAX_BYTES, 10000, &to, why, sizeof why, "omci_trace");
+		int rc = ot_capture(argv, &out, KEPT_MAX_BYTES, 10000, &to, why, sizeof why);
 		int rcut = 0;
-		if (rc && run_big && out.s) {              /*@ W1440 TI: over KEPT_MAX_BYTES = cut (below), never dropped whole */
+		if (rc && run_big && out.s) {
 			char *e = strrchr(out.s, '\n');        /* (the last line it printed may be cut: it goes) */
 			out.n = e ? (size_t)(e + 1 - out.s) : 0; out.s[out.n] = 0;
 			rc = 0; rcut = 1;
@@ -4409,7 +3950,7 @@ static void emit_kept(struct sb *b, long tick)
 		struct sb t = { 0 }; struct ot_ctx cx = { 0 };
 		long masked = 0, blanked = 0, unknown = 0, hexout = 0, recs = 0;
 		sb_printf(&t, "# pon_watch tick=%ld uptime=%.2f\n", tick, uptime_s());
-		sb_printf(&t, "===== omci-kept: %s --mask --file %s%s (%s) =====\n", ot_path, src, i == 2 ? " --hex" : "",
+		sb_printf(&t, "===== omci-kept: %s %s --file %s%s (%s) =====\n", ot_path, argv[1], src, i == 2 ? " --hex" : "",
 		          O.personal ? "the full text, with the user's consent" : "the service structure: identity and address values masked (no consent)");
 		long max = delta_log_max(), cut = 0;
 		for (char *l = out.s; l && *l; ) {
@@ -4429,7 +3970,7 @@ static void emit_kept(struct sb *b, long tick)
 		if (masked) sb_printf(&t, "# omci-kept: %ld personal attribute value(s) masked (no consent)\n", masked);
 		if (hexout) sb_printf(&t, "# omci-kept: %ld message byte line(s) left out (personal or credential values in them)\n", hexout);
 		if (blanked || unknown) sb_printf(&t, "# omci-kept: %ld credential attribute value(s) blanked by pon_watch, %ld line(s) left out\n", blanked, unknown);
-		pd_mask(&t);                            /* the same masking as every other file of the report */ /*@ D12 */
+		pd_mask(&t);                            /* the same masking as every other file of the report */
 		int ok = 0;
 		if (run_dir[0]) {
 			char p[600], tp[620]; snprintf(p, sizeof p, "%s/%s", run_dir, KEPT_NAME[i]); snprintf(tp, sizeof tp, "%s.tmp", p);
@@ -4459,12 +4000,12 @@ static void emit_kept(struct sb *b, long tick)
 /* ------------------------------------------------------------------ an OMCI log that is NOT this unit's
  * --scrub-omci FILE: the original ONT's session a user hands to the module (gh_issue foreign: frames written as a format-3 OMCI
  * log) leaves it only through THIS export — the one a PON Logger report made WITHOUT personal data gets, whatever the logger's
- * own setting: `omci_trace --mask --file FILE --hex` (every byte the recorder's rule marks is blanked before it prints), each line
+ * own setting: `omci_trace --mask --file FILE --hex`, each line
  * through ot_filter_line() with consent OFF (the credential rule; attribute lines by ME_STRUCT; a message's bytes only when every
  * value it carries is service structure — ot_hex_ok), then pd_mask() (this unit's credentials and identity, MACs, addresses, in
  * every spelling). Printed on stdout after two header lines — the second INDEX.txt's own personal-data line (omng_report.h), by
  * which gh_issue judges the text. Bounded by SCRUB_MAX_BYTES of omci_trace's text (cut at a line, said so). Touches no device.
- * Exit 0 · 2 BROKEN PROBE (omci_trace could not read FILE). */ /*@ W1446 part RP, TASKS #871 */
+ * Exit 0 · 2 BROKEN PROBE (omci_trace could not read FILE). */
 #define SCRUB_MAX_BYTES (512 * 1024)
 static long scrub_counts[5];                                  /* kept, blanked, left out, masked, hex left out (the selftest reads them) */
 static int scrub_omci_to(const char *path, struct sb *t)
@@ -4473,7 +4014,7 @@ static int scrub_omci_to(const char *path, struct sb *t)
 	memset(scrub_counts, 0, sizeof scrub_counts);
 	char why[160]; char *argv[] = { (char *)ot_path, "--mask", "--file", (char *)path, "--hex", NULL };
 	struct sb out = { 0 }; int to = 0;
-	int rc = run_capture(argv, &out, SCRUB_MAX_BYTES, 30000, &to, why, sizeof why, "omci_trace"), cut = 0;
+	int rc = ot_capture(argv, &out, SCRUB_MAX_BYTES, 30000, &to, why, sizeof why), cut = 0;
 	if (rc && run_big && out.s) {                             /* over the bound: cut at a line, never dropped whole */
 		char *e = strrchr(out.s, '\n');
 		out.n = e ? (size_t)(e + 1 - out.s) : 0; out.s[out.n] = 0;
@@ -4551,7 +4092,7 @@ static int scrub_pcap_to(const char *path, struct sb *t)
 }
 static int scrub_omci(const char *path, int pcap)
 {
-	cred_learn(0);                                            /* this unit's serial digits and credential values (no device) */ /*@ D38 */
+	cred_learn(0);                                            /* this unit's serial digits and credential values (no device) */
 	pd_learn();                                               /* ... its MACs, addresses and names (in memory only) */
 	struct sb t = { 0 };
 	int rc = pcap ? scrub_pcap_to(path, &t) : scrub_omci_to(path, &t);
@@ -4560,15 +4101,6 @@ static int scrub_omci(const char *path, int pcap)
 	return rc;
 }
 
-/*@ mib.log is a STATE log, not a delta stream (TASKS #706, W1126): every reader of a report takes its LAST collection as the unit's
- * MIB (qos_prov's join, the corpus encoder's snapshot, a human). Until W1126 it was bounded like the deltas: the first collection
- * that did not fit wrote the "full" line, and a LATER one that happened to fit was still appended — jpatriarca's r674 report
- * (2026-11-04_r674_jpatriarca_ab): collections 1, 2, then 5 (the template MIB right after a MIB reset), while 12 — the OLT's
- * provisioning again, the unit's state when the report was made — went to snapshot 2928: the report's last MIB was the empty one.
- * Now a collection that does not fit drops the OLDEST whole collections (a section starts at its `# pon_watch tick=` line) until
- * it does: the file is rewritten (temp + rename) as one `# mib.log: …` line naming how many were dropped + the kept tail + the new
- * collection, copied in 16 KiB chunks (no second copy of a document in memory, W824). A collection larger than the bound by
- * itself is not written (0): it stays in its snapshot, as before. Returns 1 when the collection is in mib.log. */
 static char mib_drop_run[512]; static long mib_dropped;            /* collections dropped from this run's mib.log */
 static int mib_log_put(long tick, const char *sec, size_t n)
 {
@@ -4579,7 +4111,7 @@ static int mib_log_put(long tick, const char *sec, size_t n)
 	struct sb t = { 0 };
 	sb_printf(&t, "# pon_watch tick=%ld uptime=%.2f\n", tick, uptime_s());
 	sb_add(&t, sec, n);
-	pd_mask(&t);                            /* the same masking as the snapshot the section came from */ /*@ D12 */
+	pd_mask(&t);                            /* the same masking as the snapshot the section came from */
 	struct stat st; long have = stat(p, &st) ? 0 : (long)st.st_size;
 	int ok = 0;
 	if ((long)t.n > max) { free(t.s); return 0; }
@@ -4635,52 +4167,19 @@ static int mib_log_put(long tick, const char *sec, size_t n)
 	return ok;
 }
 
-/*@ ------------------------------------------------------------------ OUR omcid's MIB: ONE source, omci-utils-ng's mib.json
- * (TASKS #523, W746, 2026-10-09; until then an interim dump of pon_watch's own — `md` + one `meg` per ME, its own reply parser
- * and its own masking table — ran beside the MIB viewer's producer). Two parts:
- *   · the MIB KEY, every slow tick: from OUR omcid's own status document, <omci-ng dir>/omcid.json — its `mib_state`
- *     (mib_key_doc() below; TASKS #632 N1.5). It decides WHEN, it carries no MIB content: when the key has been stable for one
- *     slow interval and differs from the key of the last collection — the provider's set-up has gone quiet — the MIB has
- *     SETTLED; the CHANGE tier of the plan runs on that tick (change_due()). No document of the running omcid = `no MIB key
- *     (omcid not running)` (W911: until then an `omci_pipe meadg 2 0 1` read ran instead, which could only answer while omcid
- *     ran — exactly when the document is there);
- *   · the MIB ITSELF: on a settled key, `omci_mib --build` (omci-utils-ng-assist, READ-ONLY on omcid: md + meg only) brings
- *     <omci-ng dir>/mib.json up to date (a no-op when its own, richer key — data sync, the ME list, resets, injector runs,
- *     our records — still holds; another build holding its lock is exit 4, a unit short of memory exit TOOL_MEM_SHORT: both
- *     retried at the next slow tick); and on EVERY slow
- *     tick on which mib.json changed (inode, mtime, size — a settled build, or the LuCI MIB page's own rebuild) the document
- *     is collected ONCE into <run>/mib.log through the status schema's stripper, tool `mib` (STATUS_SCHEMA.md §17): without
- *     consent only what is classed diagnostic — every value carries its own class (mib.uc DIAG, the SAME table as ME_STRUCT
- *     above: the service structure kept, identity and addresses dropped), with consent --keep-personal; every `secret`
- *     value goes in both modes; then json_blank_x() (hexok: the hex of every value the stripper KEPT in this mode is not "raw
- *     bytes" — diagnostic values always, personal ones with consent; see there) and
- *     pd_mask(). Never the raw file; any failure is ONE line. emit_omng() leaves mib.json to this (OMNG_SKIP).
- *     ⚠ The brief of TASKS #523 named `omci_mib --share` (consent) / `--list` (no consent); the stripper is used instead in
- *     both modes because --share masks the personal values a consenting user agreed to share, and --list drops the service
- *     structure D12's "keep structure" keeps (W746 §4).
- * `--omci-ng-dir ''` turns all of it off (no key, no collection). Cost (DATA, src/mib/tool.mk / TOOLS.md, test-mib-icount): a cold
- * build 453-657 M guest instructions ≈ 5-22 s on the unit, a confirmed cache 44-63 M ≈ 1-2 s; once per settled set-up. The
- * stripper on a 130-180 KB document: ~ms. */
 static const char *mib_cli = "/usr/bin/omci_mib";            /* --omci-mib PATH ('' = no build; --selftest: a fake) */
 #define MIB_DOC_NAME "mib.json"
 #define MIB_DOC_MAX (1024 * 1024)                             /* the stripper's own input limit (omng_strip STRIP_MAX_FILE) */
 #define MIB_BUILD_MS 90000                                    /* omci_mib --build: a cold build is up to ~22 s on the unit */
 #define CHANGE_FORCE_SLOW 10                                  /* a change-tier pass at the latest at the 10th slow tick */
 static char mib_prev_key[96], mib_done_key[96];
-static int mib_have_prev, mib_dumps;                          /* mib_dumps: mib.json collections into mib.log */
+static int mib_have_prev, mib_dumps;
 static long mib_builds;                                       /* omci_mib runs (the selftest counts them) */
 static dev_t mibdoc_dev; static ino_t mibdoc_ino; static long long mibdoc_mt = -1; static off_t mibdoc_size;
 
 /* omci_mib's exit when it deferred the reading (src/mib/omci_mib.uc: omcid's mib.state says its MIB was reset < 15 s ago —
    nothing read, nothing written). */
 #define MIB_CLI_DEFERRED 5
-/*@ TASKS #632 N1.5 (DESIGN_N1 §2.5 / §4 N1.5): the MIB key from OUR omcid's own status document, <omci-ng dir>/omcid.json —
-   its omcid section's `mib_state` (data_sync = ME 2 attr 1, the ONU data's MIB data sync; resets.olt = the provider's MIB resets
-   omcid ran) — read as a DOCUMENT like every other omci-ng file this logger collects (D12 keeps every report path off omcid's
-   API, gate 2km). Taken only when the document is the RUNNING omcid's (its envelope pid names a live process whose argv[0] is
-   omcid) and carries mib_state; else -1: no key. Declared: after an omcid restart resets.olt starts again from 0, and a
-   retransmitted MIB reset omcid answers from its retransmission cache is not counted — the key moves on a real reset either way.
-   The document is rewritten within a second of a change (omcid_main.c doc_tick). */
 static int mib_key_doc(char *key, size_t kn)
 {
 	if (!omng_dir || !*omng_dir) return -1;
@@ -4709,7 +4208,7 @@ static int mib_key_doc(char *key, size_t kn)
 static long mib_doc_keys;                                     /* keys read from omcid.json (the selftest counts them) */
 /* omci_mib --build: 0 done (built or confirmed), 4 another build holds the lock, 5 deferred: omcid's MIB was reset moments
    ago (nothing read, nothing written), TOOL_MEM_SHORT not run: the unit short of memory (nothing read, nothing written), else -1
-   with `why` */ /*@ W760 */
+   with `why` */
 static int mib_build(char *why, size_t whyn)
 {
 	char *argv[] = { (char *)mib_cli, "--build", NULL };
@@ -4720,12 +4219,10 @@ static int mib_build(char *why, size_t whyn)
 	if (!rc) return 0;
 	if (run_exit == 4) return 4;
 	if (run_exit == MIB_CLI_DEFERRED) return MIB_CLI_DEFERRED;
-	if (run_exit == TOOL_MEM_SHORT) return TOOL_MEM_SHORT;
+	if (run_exit == TOOL_MEM_SHORT || run_exit == TOOL_BUSY) return run_exit;
 	if (run_exit == 2) snprintf(why, whyn, "omci_mib: omcid did not answer the MIB request (exit 2)");
 	return -1;
 }
-/* mib.json through the stripper (tool mib; --keep-personal with consent) and json_blank_x(hexok): 0 and the section in `txt`
-   (a header line + one JSON line), or -1 with `why` (a stop in the tick: retried at the next one) */
 static int mib_doc_strip(const char *path, off_t size, struct sb *txt, char *why, size_t whyn, long *blanked)
 {
 	if (size > MIB_DOC_MAX) { snprintf(why, whyn, "%lld bytes, over %d", (long long)size, MIB_DOC_MAX); return -1; }
@@ -4739,7 +4236,7 @@ static int mib_doc_strip(const char *path, off_t size, struct sb *txt, char *why
 	int hexmode = HEXOK_DIAG | (O.personal ? HEXOK_PERSONAL : 0);
 	if (!rc && json_blank_x(out.s, out.n, &j, blanked, hexmode)) { snprintf(why, whyn, "the stripper's output does not parse as JSON"); rc = -1; }
 	size_t outn = out.n;
-	free(out.s);                                       /*@ (W824: the stripper's output gone before the section is built) */
+	free(out.s);
 	if (!rc) {
 		sb_printf(txt, "===== omci-ng %s (tool mib; %s %s%s; %zu bytes; %ld credential value(s) blanked) =====\n", MIB_DOC_NAME,
 		          O.personal ? "personal values KEPT (user consent), secret values removed by" : "only the values classed diagnostic kept by", STRIP_LABEL,
@@ -4749,7 +4246,6 @@ static int mib_doc_strip(const char *path, off_t size, struct sb *txt, char *why
 	free(j.s);
 	return rc ? -1 : 0;
 }
-/* collect <omci-ng dir>/mib.json into mib.log when it changed since the last collection; `why_now` names the occasion */
 static void mib_collect(struct sb *b, long tick, const char *key, int settled)
 {
 	if (!omng_dir || !*omng_dir) return;
@@ -4766,8 +4262,6 @@ static void mib_collect(struct sb *b, long tick, const char *key, int settled)
 	}
 	char why[200]; long bl = 0;
 	mib_dumps++;
-	/*@ the section = its comment line + the stripped document, built in ONE buffer (TASKS #636, W824: the document was copied
-	   behind the line, so a 274 KB mib.json was held three times at once) */
 	struct sb sec = { 0 };
 	sb_printf(&sec, "# omci-mib: collection %d at tick %ld (%s%s%s)\n", mib_dumps, tick, settled ? "the MIB key settled: " : "mib.json changed",
 	          settled ? "key " : "", settled && key ? key : "");
@@ -4793,7 +4287,7 @@ static int emit_mib(struct sb *b, long tick)
 	if (!omng_dir || !*omng_dir) return 0;                    /* --omci-ng-dir '': no key, no collection */
 	if (mib_key_doc(key, sizeof key)) { sb_puts(b, "== omci-mib: no MIB key (omcid not running)\n"); mib_have_prev = 0; }
 	else {
-		mib_doc_keys++;                               /*@ TASKS #632 N1.5: omcid.json's mib_state */
+		mib_doc_keys++;
 		int stable = mib_have_prev && !strcmp(key, mib_prev_key), due = stable && strcmp(key, mib_done_key);
 		snprintf(mib_prev_key, sizeof mib_prev_key, "%s", key); mib_have_prev = 1;
 		if (!due)
@@ -4803,7 +4297,8 @@ static int emit_mib(struct sb *b, long tick)
 			settled = 1;
 			snprintf(mib_done_key, sizeof mib_done_key, "%s", key);
 			int br = (mib_cli && *mib_cli) ? (access(mib_cli, X_OK) ? -2 : mib_build(why, sizeof why)) : -3;
-			if (br == 4) { mib_done_key[0] = 0; sb_printf(b, "== omci-mib: key %s settled; omci_mib --build: another build holds its lock — retried at the next slow tick\n", key); }
+			if (br == TOOL_BUSY) { mib_done_key[0] = 0; sb_printf(b, "== omci-mib: key %s settled; omci_mib --build: not run, another omci tool was running — retried at the next slow tick\n", key); }
+			else if (br == 4) { mib_done_key[0] = 0; sb_printf(b, "== omci-mib: key %s settled; omci_mib --build: another build holds its lock — retried at the next slow tick\n", key); }
 			else if (br == MIB_CLI_DEFERRED) { mib_done_key[0] = 0; sb_printf(b, "== omci-mib: key %s settled; omci_mib --build: omcid's MIB was reset moments ago — retried at the next slow tick\n", key); }
 			else if (br == TOOL_MEM_SHORT) { mib_done_key[0] = 0; sb_printf(b, "== omci-mib: key %s settled; omci_mib --build: not run, the unit is short of memory (MemAvailable %ld kB) — retried at the next slow tick\n", key, mem_avail_read()); }
 			else if (br == -2) sb_printf(b, "== omci-mib: key %s settled; %s is not installed (omci-utils-ng-assist) — the last mib.json is collected if it changed\n", key, mib_cli);
@@ -4817,10 +4312,6 @@ static int emit_mib(struct sb *b, long tick)
    run, and — with no MIB key at all (omcid down) — at the second slow tick and every CHANGE_FORCE_SLOW after */
 static long change_passes;
 static void pin(long t);
-/*@ A change pass that change.log can no longer hold stays in its tick's snapshot — and that snapshot is PINNED (kept from
-   rotation like the first O5 tick): it is the only copy of that set-up's tables. anime4000 2026-10-13 (ISSUE_ANIME4000_VEIP_
-   MULTIVLAN A3): pass 1 (858 KB) filled change.log, the OLT re-ranged and re-provisioned, pass 2 went into snapshot 0036 and
-   rotation evicted it — the second set-up's forwarding tables (gpe_lanport's upstream binding, gpe_bridgeport) were lost. */
 static void change_pass_in_snapshot(struct sb *body, long tick, const char *pass, size_t n)
 {
 	sb_printf(body, "== change tier, pass %ld: %s is full or not writable — the pass is in this snapshot (kept from rotation)\n",
@@ -4836,12 +4327,6 @@ static const char *change_due(long slow_idx, int mib_settled, int have_key)
 	return NULL;
 }
 
-/*@ ------------------------------------------------------------------ the kernel's own counters and the network state
- * Kernel files read in the SLOW tier, each every `every`-th slow tick (1 = every minute at the defaults), under a
- * `===== <path> =====` header, at most SYS_MAX_BYTES each. Consent-only (D12): the files that print addresses as hex words no
- * mask recognises (/proc/net/route, ipv6_route, if_inet6). /proc/net/arp prints dotted IPs and colon MACs, which pd_mask()
- * masks without consent. Never read: /proc/net/nf_conntrack (every connection of the household — its COUNT is read instead),
- * /proc/kcore, /proc/<pid>/mem, environ (another program's secrets), /dev/mem. Sizes and costs: LOGGER_COVERAGE §3. */
 #define SYS_MAX_BYTES (64 * 1024)
 static const struct { const char *path; int every, consent; } SYSFILES[] = {
 	{ "/proc/meminfo", 1, 0 }, { "/proc/vmstat", 1, 0 }, { "/proc/softirqs", 1, 0 }, { "/proc/loadavg", 1, 0 },
@@ -4850,14 +4335,8 @@ static const struct { const char *path; int every, consent; } SYSFILES[] = {
 	{ "/proc/net/netstat", 10, 0 }, { "/proc/net/snmp6", 10, 0 }, { "/proc/buddyinfo", 10, 0 },
 	{ "/proc/zoneinfo", 10, 0 }, { "/proc/net/route", 10, 1 }, { "/proc/net/ipv6_route", 10, 1 },
 	{ "/proc/net/if_inet6", 10, 1 }, { "/proc/iomem", 10, 0 } };
-/*@ Two files of OURS, read whole every slow tick, with a `not present` line when absent (so "not collected" and "this kernel
-   has none" are told apart). Both print counters and code names only — DATA, read 2026-10-07: /proc/gpon_island (kernel patch
-   909, gpon_island_show: cpu, pinned_tasks, remote_calls, refused, violations, last_pinned = `<comm>[<pid>] <entry point>`);
-   /proc/driver/sfp_i2c/stats (drv_sfp_i2c.c sfp_i2c_stats_show / sfp_tc_stats_show: engine, load_addr, sda_irq(s), state,
-   wakes, starts, txn, nomatch, rd/wr_bytes, timeouts, joined_late, refused, busy_ticks, busy_max_ticks, seq, consistent,
-   count_hz — no EEPROM byte, serial, MAC or password). sfp_i2c.json carries a parsed subset of the second; this is the file. */
 static const struct { const char *path, *absent; } OURFILES[] = {
-	{ "/proc/gpon_island", "no GPON island in this kernel (a single-CPU kernel, or an older image)" },
+	{ "/proc/gpon_island", "no GPON island in this kernel (a single-CPU kernel, or a build without it)" },
 	{ "/proc/driver/sfp_i2c/stats", "mod_sfp_i2c is not loaded, or its stats view was not created" } };
 static const char *sys_root = "";                            /* --selftest points it at a fixture tree */
 static void emit_ourfiles(struct sb *b)
@@ -4871,14 +4350,6 @@ static void emit_ourfiles(struct sb *b)
 		else if (b->n > n0 && b->s[b->n - 1] != '\n') sb_puts(b, "\n");
 	}
 }
-/*@ W954 (port_scoping/ISSUE_LIVE_PON_DROPS_R660.md §7, W953 §6): mod_optic's /proc/driver/optic/rx_events (DEVIATIONS B52) counts
-   the receive-path actions 7.5.1 performs SILENTLY — the CDR DSM reset pulse (`dsm_reset`), the APD converter switched off / on by
-   the internal-temperature check (`itemp_range`, `apd_off`, `apd_on`), the PMA loss-of-lock interrupt (`intrx_lol`) and its
-   re-detection while masked (`lol_recheck`) — each with its count since the driver loaded, the CLOCK_MONOTONIC ms of the newest
-   (the clock of events.json's timeline and of the step trace) and a ring of the newest 8. A /proc read of memory only (no register,
-   no driver lock), so EVERY tick: the whole file under its `=====` header on a slow tick and whenever a count moved since the copy
-   last written, otherwise one `== <path>: counts unchanged since tick N` line (dsm_reset's `checks`, min and max move every pass;
-   only the counts decide). Absent (an older optic driver): one `not present` line on the first tick and on slow ticks. */
 static char rxev_key[256];                                   /* the counts of the copy last written whole: `kind=count;` per kind */
 static long rxev_key_tick = -1;                              /* the tick that carried it */
 static int rxev_absent_said;
@@ -4901,7 +4372,7 @@ static void emit_rx_events(struct sb *b, long tick, int whole)
 {
 	char p[600]; snprintf(p, sizeof p, "%s/optic/rx_events", proc_root);
 	if (access(p, R_OK)) {
-		if (!rxev_absent_said || whole) sb_printf(b, "== %s not present: the optic driver has no receive-path event counters (an older image)\n", p);
+		if (!rxev_absent_said || whole) sb_printf(b, "== %s not present: the optic driver has no receive-path event counters (a build without them)\n", p);
 		rxev_absent_said = 1;
 		return;
 	}
@@ -4922,7 +4393,7 @@ static void emit_sysfiles(struct sb *b, long slow_idx)
 	for (size_t i = 0; i < NELEM(SYSFILES); i++) {
 		if (slow_idx % SYSFILES[i].every) continue;
 		char p[600]; snprintf(p, sizeof p, "%s%s", sys_root, SYSFILES[i].path);
-		if (access(p, R_OK)) {                       /*@ W1440 TI: said, as the guide promises (it was skipped in silence) */
+		if (access(p, R_OK)) {
 			sb_printf(b, "== %s not present: %s\n", SYSFILES[i].path, errno == ENOENT ? "this kernel has no such file" : strerror(errno));
 			continue;
 		}
@@ -4958,14 +4429,6 @@ static void emit_netstat(struct sb *b)
 		sb_puts(b, "\n"); free(names[i]);
 	}
 }
-/*@ ---- ONE ubus call in process (W1436 PW; the outside review): what `ubus call OBJ METHOD` printed, without starting /bin/ubus
-   (a dynamic program: ~506,000 instructions of start-up under qemu, before its first byte of work — icount.py, 2026-11-30). The
-   text is the CLI's own (ubus cli.c receive_call_result_data: blobmsg_format_json_indent(msg, true, 0) and a newline per data
-   message, from the same libblobmsg_json; the request carries an empty table as the CLI's does — libubus refuses an invoke with no
-   data). Under the W1038 bound (ub_begin): connect + lookup + invoke within `ms`, a silent ubusd included. A failure is the
-   CLI's exit status, as the spawned call's note said it: no ubusd 255 (main: "Failed to connect"), a failed lookup its status
-   (returned as it is), a failed invoke 256 - status (ubus_cli_error with stderr not a terminal). 0 = `out` holds the reply's
-   documents; -1 = `why` says why. */
 static const char *ubus_path;                                /* ubusd's socket (NULL: libubus's default); "" = no ubus (the selftest, the host harnesses) */
 struct ub_reply { struct sb *out; size_t cap; int big, bad; };
 static void ub_got_data(struct ubus_request *req, int type, struct blob_attr *msg)
@@ -4982,7 +4445,7 @@ static void ub_got_data(struct ubus_request *req, int type, struct blob_attr *ms
 }
 static int ub_call(const char *obj, const char *method, struct sb *out, size_t cap, int ms, char *why, size_t whyn)
 {
-	if (stop_flag) {                                         /* as run_capture: stopping — the stop path's work first */ /*@ W854 */
+	if (stop_flag) {                                         /* as run_capture: stopping — the stop path's work first */
 		long left = stop_phase ? stop_left_ms() - stop_reserve_ms : 0;
 		if (left <= 0) { snprintf(why, whyn, "ubus not run: the logger is stopping"); return -1; }
 		if (left < ms) ms = (int)left;
@@ -5043,14 +4506,6 @@ static void reply_field(char *dst, size_t cap, const char *reply, const char *ke
 		}
 	}
 }
-/*@ Per-GEM cumulative traffic counters (motivation: a Nokia line lost ONE VLAN's datapath forwarding — DHCP stopped — while the
- * PON stayed O5; the logger held the GEM CONFIG table but no per-GEM forwarding counters, so it could not show which GEM/service
- * stopped). For every ACTIVE GEM — a data row of the gpe_gem_port table the slow tier already dumps, whose 2nd column is the
- * GEM PORT IDX — one `gpegtcg <idx>` = gpe_gem_total_counter_get: class NONE (no write, no clear-on-read — LOGGER_COVERAGE
- * 2026-10-01 §2; STOCK_PROFILE "no write, no read-effect read"; the live page polls it continuously, ngd_live.c safe list). It
- * returns the per-GEM 64-bit CUMULATIVE rx/tx byte totals (ICTRLG/OCTRLG), safe to difference at the 60 s slow cadence
- * (LIVE_SOURCES_498 §6.3): a GEM whose bytes stop climbing while the PON stays O5 stopped forwarding. Inactive GEM indices are
- * not in the table, so they cost nothing and cannot error. Slow tier only; the index comes from the table, not a hardware walk. */
 static void emit_gem_traffic(struct sb *b)
 {
 	struct sb t = { 0 }; slow_table(b, "gpe_gem_port", &t);       /* the slow tier's own capture of this tick */
@@ -5077,18 +4532,6 @@ static void emit_gem_traffic(struct sb *b)
 	free(t.s);
 }
 
-/*@ Per-BRIDGE-PORT cumulative traffic (#604, 2026-10-15, ISSUE_604_WACKE_MGMT_VLAN §9): Wacke's run2 showed `host` sending 584
- * DHCP DISCOVERs and receiving NOTHING (/proc/net/dev: rx 0), and nothing in the report could say WHERE a reply was lost —
- * never sent by the OLT, dropped on the IP-host bridge port's egress (the tagging filter, the preassign mask, the DA filter:
- * W780 R1), or delivered by the bridge and lost between LAN port 4 and the netdev. The bridge-port total counters split
- * exactly that: for every bridge port the gpe_bridgeport table lists (the slow tier dumps it; its `no` column is the index), one
- * `gpebptcg <no>` = gpe_bridge_port_total_counter_get — the same handler the plan already runs for port 0 (`slow onu gpebptcg
- * 0`, LOGGER_COVERAGE_2026-10-01 §2: no write, no clear-on-read register). Cumulative, so two slow ticks difference cleanly:
- * ibp_good = frames INTO the bridge from that port (for the IP host: what `host` sent), ebp_good = frames the bridge sent OUT of
- * it (for the IP host: toward `host`), ebp_discard = frames dropped on that port's egress, ibp_discard / learning_discard on its
- * ingress. Each line names the port's role from its row (tp_type 0 + tp_pointer 4 = the IP host, LAN port 4 = EPN 68 = `host`,
- * W779 §1.4; tp_type 0 = a LAN port; 3 = a GEM interworking TP; 2 = an 802.1p mapper) and its egress_filter_mask (the ME 79
- * preassign: bit 0 = IPv4 broadcast filtered). ≤ 16 ports; counters only (D12: no address). Slow tier. */
 static void emit_bp_traffic(struct sb *b)
 {
 	struct sb t = { 0 }; slow_table(b, "gpe_bridgeport", &t);     /* the slow tier's own capture of this tick */
@@ -5125,16 +4568,13 @@ static void emit_bp_traffic(struct sb *b)
 		          "ebp_discard=%s learning_discard=%s errorcode=%s\n", no, role, tt, tp, efm < 0 ? 0L : efm,
 		          ig[0] ? ig : "?", id[0] ? id : "?", eg[0] ? eg : "?", ed[0] ? ed : "?", ld[0] ? ld : "?", ec[0] ? ec : "?");
 	}
+	/* what the chip does with a frame whose address it cannot learn: 1 goes on, 0 dropped and counted in learning_discard */
+	char ff[16]; const char *c = cli(K_ONU, "gpe_sce_constants_get");
+	reply_field(ff, sizeof ff, c && *c ? c : "", "lrn_full_fwd");
+	sb_printf(b, "fwd-table lrn_full_fwd=%s\n", ff[0] ? ff : "?");
 	free(t.s);
 }
 
-/*@ The management-VLAN IP-host path probe (omng mgmt_probe, W779, #604): when gpon.onu.mgmt_vlan is set our stack self-
- * provisions an IP-host path and runs udhcpc on it; if no lease comes, the MIB cannot say whether the provider is not
- * carrying the VLAN down to us (a) or the BNG is not serving DHCP on it (b). mgmt_probe distinguishes them from the one
- * thing the chip shows: whether anything returns on the IP-host port (host netdev rx) while we transmit. Read-only (its
- * own strace test proves it), exit 0 always (so OFF-fibre is still a document), one small JSON line. It self-reports
- * "not_configured" when no management VLAN is set, so this runs unconditionally. The global pd_mask() pass masks the
- * leased IPv4 without consent. Slow tier only. */
 static void emit_mgmt_probe(struct sb *b)
 {
 	char *argv[4] = { "/usr/sbin/omng", "mgmt_probe", "--json", NULL };
@@ -5151,45 +4591,48 @@ static void emit_mgmt_probe(struct sb *b)
 	free(out.s);
 }
 
-/*@ The decoded GPE VLAN / forwarding tables (omng vlan_hw, W642, STATUS_SCHEMA §15): the ONE document that shows the
- * GEM ↔ bridge ↔ VID ↔ UNI/VEIP wiring our stack built — per GEM port its direction, LAN port, bridge ports and ext-VLAN
- * pointer; the bridge ports (bridge id, TP type/ptr, per-direction tagging filter); the VLAN tagging filters (ME 84 VIDs);
- * the extended VLANs (ME 171 rules, each with `used_by` naming the GEM / LAN port it serves). Motivation (anime4000
- * 2026-10-13, ISSUE_ANIME4000_VEIP_MULTIVLAN §7): the per-GEM traffic showed the services collapsing onto one GEM, but the
- * report could not say which GEM / VID / bridge each service was wired to, so the forwarding "fight" could not be pinned.
- * vlan_hw decodes exactly that wiring in one place. READ-ONLY (its own /dev/onu0 handle; gpegpg IND + gpevtfg COP + table
- * reads, no write — W642). D12: STATUS_SCHEMA §15 classes EVERY field `diagnostic` (VLAN ids and table indices are the
- * provider's service structure — no MAC / IP / identity); json_blank() blanks any credential-shaped value as defence and the
- * global pd_mask() runs over the whole snapshot. The GEM walk is bounded to the ACTIVE GEM port IDs (the gpe_gem_port table
- * emit_gem_traffic reads, ≤ 64), so it never walks all 4096. Slow tier. */
-static void emit_vlan_hw(struct sb *b)
+/* the active GEM port IDs (1st column of this tick's gpe_gem_port table) as a --gem-ids list in ids[cap]: how many (0 = none
+   known). vlan_hw and qos_hw walk exactly these, so neither walks all 4096 IDs; read once per slow tick for both */
+static int active_gem_ids(const struct sb *b, char *ids, size_t cap)
 {
-	if (access("/usr/sbin/omng", X_OK)) return;                /* omng not installed: nothing to say */
-	/* the active GEM port IDs (1st column of the gpe_gem_port table) → --gem-ids, so the walk is bounded like rpcd's */
-	char ids[400]; size_t il = 0; int nids = 0;
+	size_t il = 0; int nids = 0;
 	struct sb t = { 0 }; slow_table(b, "gpe_gem_port", &t);       /* the same capture emit_gem_traffic walked */
 	char *save = NULL;
+	ids[0] = 0;
 	for (char *ln = t.s ? strtok_r(t.s, "\n", &save) : NULL; ln && nids < 64; ln = strtok_r(NULL, "\n", &save)) {
 		char *q = ln; while (*q == ' ' || *q == '\t') q++;
 		if (!isdigit((unsigned char)*q)) continue;             /* skip the header; data rows start with the GEM PORT ID */
 		long id = strtol(q, NULL, 10);
-		int w = snprintf(ids + il, sizeof ids - il, "%s%ld", il ? "," : "", id);
-		if (w < 0 || (size_t)w >= sizeof ids - il) break;
+		int w = snprintf(ids + il, cap - il, "%s%ld", il ? "," : "", id);
+		if (w < 0 || (size_t)w >= cap - il) { ids[il] = 0; break; }
 		il += (size_t)w; nids++;
 	}
 	free(t.s);
-	char *argv[6]; int k = 0;
-	argv[k++] = "/usr/sbin/omng"; argv[k++] = "vlan_hw";
-	if (nids) { argv[k++] = "--gem-ids"; argv[k++] = ids; }     /* only the GEMs the hardware has */
-	else { argv[k++] = "--gem-max"; argv[k++] = "0"; }          /* none known: walk no GEM rows (the other tables still print) */
+	return nids;
+}
+
+/* omng <tool> --gem-ids <ids> (or --gem-max 0 with none known: the other tables still print) */
+static void gem_argv(char *argv[6], const char *tool, const char *ids, int nids)
+{
+	int k = 0;
+	argv[k++] = "/usr/sbin/omng"; argv[k++] = (char *)tool;
+	if (nids) { argv[k++] = "--gem-ids"; argv[k++] = (char *)ids; }
+	else { argv[k++] = "--gem-max"; argv[k++] = "0"; }
 	argv[k] = NULL;
+}
+
+static void emit_vlan_hw(struct sb *b, const char *ids, int nids)
+{
+	if (access("/usr/sbin/omng", X_OK)) return;                /* omng not installed: nothing to say */
+	char *argv[6];
+	gem_argv(argv, "vlan_hw", ids, nids);
 	struct sb out = { 0 }; char why[160]; int to = 0;
 	if (run_capture(argv, &out, VLAN_HW_MAX, 8000, &to, why, sizeof why, "vlan_hw"))
 		sb_printf(b, "== vlan_hw NOT COLLECTED: %s\n", why);
 	else {
 		sb_puts(b, "===== VLAN hardware tables (omng vlan_hw) =====\n");
 		struct sb j = { 0 }; long bl = 0;
-		if (!json_blank(out.s, out.n, &j, &bl)) {              /* every field is diagnostic; json_blank is defence only */ /*@ §15 */
+		if (!json_blank(out.s, out.n, &j, &bl)) {              /* every field is diagnostic; json_blank is defence only */
 			sb_add(b, j.s, j.n);
 			if (out.n && j.n && j.s[j.n - 1] != '\n') sb_puts(b, "\n");
 			if (bl) sb_printf(b, "# vlan_hw: %ld credential-shaped value(s) blanked\n", bl);
@@ -5199,18 +4642,44 @@ static void emit_vlan_hw(struct sb *b)
 	free(out.s);
 }
 
+/* The packet engine's QoS hardware read back (omng qos_hw): the T-CONTs, the egress queues with their scheduler paths, shapers
+ * and thresholds, the meters, each GEM port's queue — and every queue's OWN discards per colour (frames dropped because that
+ * queue's threshold was exceeded; cumulative since the driver started: difference two slow ticks), with their sums per direction
+ * in `drops` (up = the T-CONTs' queues, down = the router port's). The whole document (~50 KB) only when `full` — a run's first
+ * slow tick and every QOS_HW_FULL_EVERY-th, so a MIB reset's new set-up shows within that span —, else `omng qos_hw --drops`
+ * (`drops` and only the queues that dropped: a few hundred bytes), so the slow ticks a report keeps cover as long a time as
+ * before. Read-only (getters on its own /dev/onu0 handle); every field is a number or a fixed word, all diagnostic: stored as
+ * read. The GEM walk is bounded like vlan_hw's. Slow tier; outside the provisioned view a change pass copies (the discards move
+ * every tick). */
+#define QOS_HW_MAX (512 * 1024)                     /* = qos_hw's own document bound (omci-utils-ng src/qos_hw/qos_hw.c) */
+#define QOS_HW_FULL_EVERY 30                        /* slow ticks: the whole document at index 0, 30, 60 … (30 min at 60 s) */
+static void emit_qos_hw(struct sb *b, const char *ids, int nids, int full)
+{
+	if (access("/usr/sbin/omng", X_OK)) return;                /* omng not installed: nothing to say */
+	char *argv[6];
+	if (full) gem_argv(argv, "qos_hw", ids, nids);
+	else { argv[0] = "/usr/sbin/omng"; argv[1] = "qos_hw"; argv[2] = "--drops"; argv[3] = NULL; }
+	struct sb out = { 0 }; char why[160]; int to = 0;
+	if (run_capture(argv, &out, QOS_HW_MAX, 8000, &to, why, sizeof why, "qos_hw"))
+		sb_printf(b, "== qos_hw NOT COLLECTED: %s\n", why);
+	else {
+		sb_puts(b, full ? "===== QoS hardware and queue discards (omng qos_hw) =====\n"
+		               : "===== queue discards (omng qos_hw --drops) =====\n");
+		sb_add(b, out.s, out.n);
+		if (out.n && out.s[out.n - 1] != '\n') sb_puts(b, "\n");
+	}
+	free(out.s);
+}
+
 /* ------------------------------------------------------------------ the snapshot */
 static int once_mode;                                          /* --once: every tier, the change tier included */
 /* WHICH ticks run the slow tier — slow_due() (beside track(), it reads the timeline): every --slow-every-th tick, or with the
    slow tier off ONE tick per dark stretch, the dark baseline. snapshot() decides once and says what it did in snap_slow, which the
    daemon loop hands to track() and the pack schedule (one decision, never two that could disagree). tick_up = the uptime the loop
-   reads before the snapshot (track()'s `up`); -1 outside the loop (selftests, --once): uptime_s() then. */ /*@ W1006 */
+   reads before the snapshot (track()'s `up`); -1 outside the loop (selftests, --once): uptime_s() then. */
 static int slow_due(long tick, double up);
 static int snap_slow;
-static long slow_extra;                                       /* pulled-forward slow ticks this run (track() counts them) */ /*@ W1174 */
-/*@ a slow tick's index (the dark baseline: 0 = every file, as on tick 0) — what emit_sysfiles() and change_due() count; a pulled-forward
-   tick (W1174, slow 2) counts one more, so the index never repeats: a repeat would run a 10th-slow-tick file or a periodic change pass
-   twice */
+static long slow_extra;                                       /* pulled-forward slow ticks this run (track() counts them) */
 static long slow_index(long tick, int slow) { return O.slow_every > 0 ? tick / O.slow_every + slow_extra + (slow == 2) : 0; }
 static double tick_up = -1;
 static void emit_netifs(struct sb *b)
@@ -5256,8 +4725,6 @@ static void emit_netifs(struct sb *b)
 	}
 	free(nd.s);
 }
-/*@ W1440 TI (LT §6.1: BUILD.txt said proc_dumps '0' while PLAN.txt counted and listed the /proc entries, and no snapshot said the
-   tier was off): the one sentence PLAN.txt and every slow snapshot give when it is */
 #define PROC_OFF_WHY "the /proc tier is off in this run (--no-proc; the logger's setting proc_dumps '0'): the /proc/driver dumps, the " \
                      "receive-path event counters, the kernel counter files, the interface statistics and the ubus documents are not read"
 #define SYS_LOG_NAME "system.log"
@@ -5472,14 +4939,12 @@ static int snapshot(const struct plan *p, long tick, const char *body_path)
 	char ts[32]; utc_now(ts, sizeof ts, "%Y-%m-%dT%H:%M:%SZ");
 	got = miss = 0; nkv = 0;
 	slow_cap_reset();
-	cred_refresh(1);                        /* a credential written since the last tick (every tick where nothing is watched) */ /*@ W819 */
+	cred_refresh(1);                        /* a credential written since the last tick (every tick where nothing is watched) */
 	sb_printf(&body, "# pon_watch snapshot %s tick=%ld uptime=%.2f\n", ts, tick, uptime_s());
 	sb_puts(&body, "# ⚠ fibre-less readings are EXPECTED to show PLOAM O1, ranging unset, LOS asserted.\n");
-	/*@ W857: mem_service(0) between the sections — a reading once a second (and a waiting request) even while a busy unit makes the
-	   snapshot slow (DATA, W857 §5: up to 2.8 s without a look during a burst); a no-op when one was taken less than a second ago */
 	PW_DOING("snapshot: core tier"); emit_tier(&body, p, T_CORE, K_ONU); mem_service(0); emit_tier(&body, p, T_CORE, K_OPTIC); emit_tier(&body, p, T_CORE, K_REG); mem_service(0);
 	int slow = snap_slow = slow_due(tick, tick_up >= 0 ? tick_up : uptime_s());   /* after the core tier: THIS tick's PLOAM / ds_state */
-	if (O.proc) emit_rx_events(&body, tick, slow || once_mode);   /* every tick, a /proc read of memory only */ /*@ W954 */
+	if (O.proc) emit_rx_events(&body, tick, slow || once_mode);   /* every tick, a /proc read of memory only */
 	if (slow) {
 		sb_puts(&body, O.slow_every <= 0 ? "# --- slow tier (the dark baseline: the slow tier is off, one per dark stretch, never while lit)\n"
 		               : slow == 2 ? "# --- slow tier (pulled forward: an O5 reading while no slow snapshot in O5 was recent; the schedule restarts here)\n"
@@ -5490,30 +4955,29 @@ static int snapshot(const struct plan *p, long tick, const char *body_path)
 		PW_DOING("snapshot: system.log"); sys_trend(tick); mem_service(0);   /* the memory trend, every SYS_LOG_EVERY slow ticks */
 		PW_DOING("snapshot: /proc/driver dumps");
 		if (O.proc) { emit_tier(&body, p, T_SLOW, K_PROC_ONU); mem_service(0); emit_tier(&body, p, T_SLOW, K_PROC_OPTIC); mem_service(0); }
-		else sb_printf(&body, "== proc-tier NOT COLLECTED: %s\n", PROC_OFF_WHY);   /*@ W1440 TI: an absent tier says why, where it would be */
-		size_t pv0 = body.n;                   /* this tick's provisioned view (traffic, vlan_hw, mgmt_probe) — a change pass copies it */ /*@ #662 */
+		else sb_printf(&body, "== proc-tier NOT COLLECTED: %s\n", PROC_OFF_WHY);
+		size_t pv0 = body.n;                   /* this tick's provisioned view (traffic, vlan_hw, mgmt_probe) — a change pass copies it */
 		PW_DOING("snapshot: traffic, vlan_hw, mgmt_probe"); emit_gem_traffic(&body);                /* per-GEM cumulative byte counters, one gpegtcg per active GEM (slow) */
-		mem_service(0); emit_bp_traffic(&body);                 /*@ #604 §9: per-bridge-port counters, one gpebptcg per listed port (slow) */
-		emit_vlan_hw(&body);                    /*@ anime4000 §7: the decoded GEM↔bridge↔VID↔UNI wiring (omng vlan_hw, read-only) */
+		mem_service(0); emit_bp_traffic(&body);
+		char gem_ids[400]; int n_gem_ids = active_gem_ids(&body, gem_ids, sizeof gem_ids);   /* vlan_hw's and qos_hw's GEM walk */
+		emit_vlan_hw(&body, gem_ids, n_gem_ids);
 		slow_cap_reset();                      /* the captures are spans of THIS body: never read past its slow tier */
-		mem_service(0); emit_mgmt_probe(&body);                 /* the management-VLAN IP-host path verdict (omng mgmt_probe, read-only) */ /*@ #604 */
+		mem_service(0); emit_mgmt_probe(&body);                 /* the management-VLAN IP-host path verdict (omng mgmt_probe, read-only) */
 		size_t pv1 = body.n;
 		long slow_idx = slow_index(tick, slow);
+		mem_service(0); PW_DOING("snapshot: qos_hw");                /* the queues and their discards */
+		emit_qos_hw(&body, gem_ids, n_gem_ids, once_mode || slow_idx % QOS_HW_FULL_EVERY == 0);
 		PW_DOING("snapshot: counter files, netstat");
 		if (O.proc) { emit_sysfiles(&body, slow_idx); mem_service(0); emit_netstat(&body); mem_service(0); }   /* the kernel's counters (LOGGER_COVERAGE) */
-		PW_DOING("snapshot: omci-ng documents"); emit_omng(&body);                       /* only the stripper's output (--keep-personal with consent) */ /*@ D12 */
-		mem_service(0); PW_DOING("snapshot: omcid stall, OMCI trace"); emit_omcid_stall(&body);                /* a new omcid stall capture, once (code addresses only) */ /*@ #583 */
+		PW_DOING("snapshot: omci-ng documents"); emit_omng(&body);                       /* only the stripper's output (--keep-personal with consent) */
+		mem_service(0); PW_DOING("snapshot: omcid stall, OMCI trace"); emit_omcid_stall(&body);                /* a new omcid stall capture, once (code addresses only) */
 		ot0 = body.n;
-		emit_omci_trace(&body);                 /* the OMCI recording (--mask); without consent its structure only */ /*@ #486 */
+		emit_omci_trace(&body);                 /* the OMCI recording (--mask); without consent its structure only */
 		ot1 = body.n;
-		PW_DOING("snapshot: the kept OMCI logs"); emit_kept(&body, tick);   /* the provisioning pins, the refused requests */ /*@ #737 */
-		mem_service(0); PW_DOING("snapshot: MIB"); int settled = emit_mib(&body, tick);    /* the MIB key; mib.json built when it settles, collected when it changed */ /*@ #523 */
+		PW_DOING("snapshot: the kept OMCI logs"); emit_kept(&body, tick);   /* the provisioning pins, the refused requests */
+		mem_service(0); PW_DOING("snapshot: MIB"); int settled = emit_mib(&body, tick);
 		const char *why = once_mode ? "a one-shot snapshot" : change_due(slow_idx, settled, mib_have_prev);
 		if (why) {                              /* static configuration: when the provider's set-up has settled */
-			/*@ W712 P2 (r626): the pass goes to <run>/change.log (never evicted, like mib.log): in the snapshot it was the first
-			   file rotation evicted — the MIB settles at tick 12, the oldest unpinned tick and the largest — and no tester report
-			   from r604 to r621 carried a single pass. The snapshot keeps the header line and one line saying where the pass is;
-			   when change.log is full (or there is no run directory: --once) the pass stays in the snapshot, as before r626. */
 			change_passes++; change_pass_bytes = 0;
 			struct sb chg = { 0 };
 			sb_printf(&chg, "# --- change tier, pass %ld: %s\n", change_passes, why);
@@ -5522,7 +4986,7 @@ static int snapshot(const struct plan *p, long tick, const char *body_path)
 			if (O.proc) { emit_tier(&chg, p, T_CHANGE, K_PROC_ONU); emit_tier(&chg, p, T_CHANGE, K_PROC_OPTIC); emit_ubus(&chg); }
 			/* the decoded view of the set-up the pass records — vlan_hw's GEM / bridge / VID / UNI wiring, the
 			   per-GEM and per-bridge-port traffic, the management probe — copied from THIS tick's slow tier (no second run): change.log
-			   is never evicted, the tick is, and a report made in the first minutes held them only from tick 0 (O2, nothing provisioned) */ /*@ #662 (sudo's r660 reports) */
+			   is never evicted, the tick is, and a report made in the first minutes held them only from tick 0 (O2, nothing provisioned) */
 			if (run_dir[0] && pv1 > pv0) {
 				sb_puts(&chg, "# the provisioned view at this pass: this tick's traffic, vlan_hw and mgmt_probe sections, as in its snapshot\n");
 				sb_add(&chg, body.s + pv0, pv1 - pv0);
@@ -5559,46 +5023,24 @@ static int snapshot(const struct plan *p, long tick, const char *body_path)
 	if (ot1 > ot0) ot_log(tick, body.s + ot0, ot1 - ot0);   /* the delta streams' own files: rotation must not lose them */
 	if (dm1 > dm0) delta_log(1, tick, body.s + dm0, dm1 - dm0);
 	if (lr1 > lr0) delta_log(2, tick, body.s + lr0, lr1 - lr0);
-	/*@ TASKS #636 (W824): the HEALTH line goes in FRONT of the body in place. Until W824 the snapshot was copied whole behind it
-	   (`out`), so a large tick was held three times at once with pd_mask's pass buffer — the live unit's largest snapshot was
-	   921,602 bytes (0060.txt, r658, written with mib.log and change.log), its logger's VmHWM 4,944 kB against 2,160 kB resident.
-	   Same bytes in the file. */
 	sb_grow(&body, out.n);
 	memmove(body.s + out.n, body.s, body.n + 1);
 	memcpy(body.s, out.s, out.n);
 	body.n += out.n;
 	free(out.s);
-	pd_mask(&body);                         /* nothing personal reaches the file without consent (header of pd_mask) */ /*@ D12 */
+	pd_mask(&body);                         /* nothing personal reaches the file without consent (header of pd_mask) */
 	if (write_file(body_path, body.s, body.n)) fprintf(stderr, "[pon_watch] cannot write %s: %s\n", body_path, strerror(errno));
 
 	free(body.s);
 	return miss;
 }
 
-/*@ ------------------------------------------------------------------ the fibre-attempt timeline and READINESS (W427)
- * Everything here reads the rows the snapshot just emitted (the same kv_get the HEALTH line uses) and writes nothing to
- * the unit. It exists so the LuCI page can answer "is the log ready, and how long until it is?" from the logger's own
- * observations instead of guessing from wall-clock time.
- *
- * WHEN IS A CAPTURE "READY"? From port_scoping/FIBRE_DAY_RUNBOOK.md, which is the procedure the capture serves:
- *   §3  "FIRST FIVE MINUTES — FIBRE DARK. This is your baseline, and it is not optional" — attribution: without a dark
- *       capture every lit reading has two possible causes           ⇒ BASELINE_S = 300 s of dark before first light;
- *   §4 / decision point 2, T+5 min after the fibre is lit: if PLOAM never left O1 "there is nothing more to learn here;
- *       the data you need is already in /tmp/pon_watch"            ⇒ DP2_S = 300 s: a no-O5 capture is complete then;
- *   §5 / decision point 3, T+20 min: O5 with or without service, "the information is already captured"
- *                                                                   ⇒ DP3_S = 1200 s after first light, once O5 is seen.
- * LIGHT is PLOAM curr_state >= 2 or gtcsg ds_state != 0 (downstream sync left HUNT); DARK is O1 with ds_state 0.
- * ⚠ LOS is deliberately NOT the light test: on r533 our unit sat in O5 with loss_of_signal=1 (TASKS #411), and the
- *   runbook's own dark table calls a dark los=0 "our known-defect shape". PLOAM and ds_state cannot move without light.
- * An ATTEMPT starts at the first light of the run, and again at light after >= BASELINE_S of dark (a re-plug that has
- * its own baseline). A shorter dark spell — the r517 run lost PLOAM every ~18 s — stays inside the attempt and is
- * counted as an O5 loss, so a flapping link cannot keep the capture "not ready" forever. */
 #define BASELINE_S    300.0
 #define DP2_S         300.0
 #define DP3_S        1200.0
-#define PIN_LIT_TICKS   12          /* one minute of core ticks at the default interval: r533 went O1 -> O5 in 4 s */
+#define PIN_LIT_TICKS   12
 #define MAX_PINS        48
-/* the slow tier IN O5 on a line whose O5 never settles — slow_due_at() and track() below */ /*@ W1174 (TASKS #626) */
+/* the slow tier IN O5 on a line whose O5 never settles — slow_due_at() and track() below */
 #define O5_SLOW_PINS     3          /* the first slow snapshots of an attempt whose own reading is O5 are pinned */
 #define O5_SLOW_REFRESH 10          /* after this many slow intervals without one, an in-O5 slow snapshot is owed again */
 
@@ -5619,8 +5061,9 @@ struct runst {
 	double o5_first_up;
 	double o5_since, o5_total_s;
 	int o5_entries, o5_losses;
+	char o5_stamp[16];                           /* the PLOAM state's change stamp at the last tick in O5 ("" = none) */
 	/* the slow tier's schedule: the last slow tick (and whether it read O5), the phase its schedule runs on (a pulled-forward
-	   tick moves it), and this attempt's slow ticks whose own reading was O5 */ /*@ W1174 */
+	   tick moves it), and this attempt's slow ticks whose own reading was O5 */
 	long last_slow_tick, slow_phase, last_o5_slow_tick;
 	int last_slow_o5, o5_slow; long o5_slow_t[O5_SLOW_PINS];
 	/* rotation / pack, filled by rotate() and pack() */
@@ -5628,25 +5071,24 @@ struct runst {
 	int pins_honoured;
 	double history_from_up;
 	double pack_up; long pack_seq, pack_kb; int pack_fail;
-	int pack_agent;                              /* the last pack holds agent.json (1) / does not (0) / no pack yet (-1) */ /*@ W1002 */
-	long pack_ms_max;                            /* the longest pack */ /*@ W857 */
-	long pack_aborts;                            /* scheduled packs that gave way to memory (pack_watch) */ /*@ W857 */
+	int pack_agent;                              /* the last pack holds agent.json (1) / does not (0) / no pack yet (-1) */
+	long pack_ms_max;                            /* the longest pack */
+	long pack_aborts;                            /* scheduled packs that gave way to memory (pack_watch) */
 	int missing;
-	/* memory: filled by mem_check() and rotate_mem() */ /*@ W831, W857 */
+	/* memory: filled by mem_check() and rotate_mem() */
 	long mem_avail_kb, mem_min_avail_kb;         /* MemAvailable at the last reading / the lowest seen; -1 = not read */
 	int mem_low;                                 /* 1 = the last reading had a shortfall (under the yield level or the floor) */
 	int mem_dip;                                 /* 1 = the last reading was too low for a re-pack (pack_gate) */
-	long mem_low_ticks, mem_trims, mem_trim_kb;  /*@ READINGS with a shortfall (once a second since W857); files (KiB) deleted
-	                                                for memory alone */
+	long mem_low_ticks, mem_trims, mem_trim_kb;
 	long mem_reads, mem_gap_max_ms;              /* MemAvailable readings; the longest time between two (the logger's
-	                                                reaction time: a pack, a slow driver query) */ /*@ W857 */
-	const char *mem_gap_from, *mem_gap_to;       /* what the logger was doing at the two looks around that gap */ /*@ W857 */
-	long mem_drop_max_kb;                        /* the largest fall between two consecutive readings */ /*@ W857 */
-	long yield_reqs, yield_freed_kb;             /* requests answered; KiB given back for them */ /*@ W857 */
+	                                                reaction time: a pack, a slow driver query) */
+	const char *mem_gap_from, *mem_gap_to;       /* what the logger was doing at the two looks around that gap */
+	long mem_drop_max_kb;                        /* the largest fall between two consecutive readings */
+	long yield_reqs, yield_freed_kb;             /* requests answered; KiB given back for them */
 	double mem_first_trim_up, mem_last_trim_up;  /* -1 = none */
 	long pack_deferred;                          /* re-packs put off while memory was low */
 	long old_files, old_runs_removed;            /* an earlier run's own non-.txt files deleted by rotation; its directories */
-	/* the dark baseline: which snapshot it is, and whether rotation took it */ /*@ W854 */
+	/* the dark baseline: which snapshot it is, and whether rotation took it */
 	long att_base_tick;                          /* the attempt's pinned last dark slow-tier snapshot; -1 = none (no light yet / none) */
 	long base_cand;                              /* while dark: this dark stretch's newest slow-tier snapshot — the baseline the next
 	                                                light will pin; protected like a pin; -1 = none */
@@ -5655,7 +5097,7 @@ struct runst {
 static struct runst R;
 static int pk_off, pk_fails;                  /* the report pack (pack()): segmented writer off for the run; checks failed in a row */
 static long pk_copied_kb, pk_verify_failed;   /* last pack: KiB copied from the previous archive; checks failed since start */
-static long island_released;                  /*@ packs that handed the GPON island's CPU0 pin back (#570, island_release()) */
+static long island_released;
 static long pins[MAX_PINS]; static int npins;
 static char run_dir[512];
 static struct { long tick; double up; } tl[1024];     /* tick -> uptime, for "history kept since" */
@@ -5683,7 +5125,7 @@ static void pin(long t)
 }
 static int is_pin(long t) { for (int i = 0; i < npins; i++) if (pins[i] == t) return 1; return 0; }
 /* THE DARK BASELINE's snapshot — the one `dark_ok` speaks of (readiness()): once the run has seen light, the attempt's
-   pinned last dark slow-tier snapshot; before that, this dark stretch's newest slow-tier snapshot (base_cand). -1 = none yet. */ /*@ W854 */
+   pinned last dark slow-tier snapshot; before that, this dark stretch's newest slow-tier snapshot (base_cand). -1 = none yet. */
 static long base_tick(void) { return R.light_up >= 0 ? R.att_base_tick : R.base_cand; }
 
 /* LIGHT / DARK from one tick's PLOAM curr_state and gtcsg ds_state (the definition above): 1 lit, 0 dark, -1 neither (unknown) */
@@ -5694,25 +5136,6 @@ static int line_state(const char *ploam_s, const char *ds)
 	if (p >= 2 || (ds_set && !ds_zero)) return 1;
 	return p == 1 ? 0 : -1;
 }
-/*@ W1006: does this tick run the slow tier? With it ON (--slow-every N > 0, 12 by default): every Nth tick, as always. With it OFF
-   (0, the user's choice): exactly ONE per dark stretch, the dark baseline readiness()'s dark_ok needs (before W1006 none was ever taken, so a unit started without fibre read "baseline" forever —
-   r668 and r669, which shipped it off: "17 min 22 s of the 5-minute fibre-dark baseline recorded"). It runs on the first tick whose OWN core reading is
-   dark (ploam/ds = this tick's rows, read before the slow tier) once the stretch has lasted BASELINE_S, so the baseline completes at
-   dark_since + BASELINE_S as with the slow tier on. Why at BASELINE_S and not at the first dark tick: (1) the snapshot the next light
-   pins is "the last dark slow snapshot before light" — the reading closest to the plug, after the unit settled dark (runbook §3's
-   five dark minutes), not the bring-up's first seconds; (2) a dark spell shorter than BASELINE_S is a flap inside an attempt (the
-   r517 run lost PLOAM every ~18 s), and a slow snapshot at each would put the slow tier's driver load on every re-ranging; such a
-   spell cannot make dark_ok anyway (dark_before_s < BASELINE_S). A lit tick, or an unknown one, never runs it: a dark line has no
-   service to lose. Residual: light arriving between this tick's core reading and the end of its slow tier (seconds) is not seen.
-   W1174 (TASKS #626), the slow tier ON: 1 on the schedule's ticks (tick 0 and every Nth after, on R.slow_phase); 2 = PULLED FORWARD
-   on a tick whose own reading is O5 while an in-O5 slow snapshot is OWED — the last slow tick was not in O5 and this attempt has
-   fewer than O5_SLOW_PINS, or none for O5_SLOW_REFRESH slow intervals — and at least a quarter interval (3 ticks at 12) after the last slow tick; the schedule then
-   restarts from that tick (track()), so a pulled tick takes the place of the next scheduled one: at most O5_SLOW_PINS per attempt
-   plus one per O5_SLOW_REFRESH intervals, each adding at most one slow tick to the run. Residual: an O5 window that always falls
-   within the quarter interval after a scheduled tick (an exact phase lock) is never pulled. Why: the grant record (/proc/driver/onu/tcont_grant), the GTC counters and BWMSTAT of a line whose O5 lasts a
-   few seconds exist only IN O5, and a fixed schedule can stay out of phase with it for good (anime4000's OLT stick, r660: its
-   Deactivate bursts, one a minute, ended ~2 s before every slow tick). On a line that holds O5 every scheduled tick is in O5 and
-   nothing is ever owed after the first. With the slow tier OFF (0) nothing changes: never while lit. */
 static int slow_due_at(long tick, double up, const char *ploam_s, const char *ds)
 {
 	if (O.slow_every > 0) {
@@ -5726,6 +5149,10 @@ static int slow_due_at(long tick, double up, const char *ploam_s, const char *ds
 }
 static int slow_due(long tick, double up) { return slow_due_at(tick, up, kv_get("ploamsg", "curr_state"), kv_get("gtcsg", "ds_state")); }
 
+/* the tick's PLOAM state change stamp (ploamsg elapsed_msec: the driver stamps every change of state, never a stay in one); the
+   daemon loop sets it before track(), NULL = not read. Two ticks in O5 with different stamps = an exit from O5 undone within
+   the tick, which the state alone cannot show */
+static const char *track_stamp;
 /* One tick's worth of state: the inputs are explicit so --selftest can drive it without a driver. `slow` = what slow_due_at()
    answered for the tick (0 none, 1 scheduled, 2 pulled forward). */
 static void track(double up, long n, int slow, const char *ploam_s, const char *ds)
@@ -5733,7 +5160,7 @@ static void track(double up, long n, int slow, const char *ploam_s, const char *
 	int p = (ploam_s && isdigit((unsigned char)ploam_s[0])) ? atoi(ploam_s) : -1;
 	int ls = line_state(ploam_s, ds), lit = ls == 1, dark = ls == 0;
 	R.now_up = up; R.tick = n; R.ploam = p;
-	if (slow && O.slow_every > 0) {                    /* a pulled-forward tick restarts the schedule from itself */ /*@ W1174 */
+	if (slow && O.slow_every > 0) {                    /* a pulled-forward tick restarts the schedule from itself */
 		if (slow == 2) { slow_extra++; R.slow_phase = n % O.slow_every; }
 		R.last_slow_tick = n; R.last_slow_o5 = p == 5;
 	}
@@ -5762,9 +5189,12 @@ static void track(double up, long n, int slow, const char *ploam_s, const char *
 		R.dark_since = -1; R.base_cand = -1;
 		if (p > R.max_ploam) R.max_ploam = p;
 		if (p == 5) {
+			const char *el = track_stamp && *track_stamp ? track_stamp : "";
+			if (R.o5_since >= 0 && *el && R.o5_stamp[0] && strcmp(el, R.o5_stamp)) { R.o5_losses++; R.o5_entries++; }
+			if (*el || R.o5_since < 0) snprintf(R.o5_stamp, sizeof R.o5_stamp, "%s", el);
 			if (R.o5_since < 0) { R.o5_since = up; R.o5_entries++; }
 			if (R.o5_first_up < 0) { R.o5_first_up = up; pin(n); }
-			if (slow) {                                /* an in-O5 slow snapshot — the attempt's first O5_SLOW_PINS are pinned */ /*@ W1174 */
+			if (slow) {                                /* an in-O5 slow snapshot — the attempt's first O5_SLOW_PINS are pinned */
 				R.last_o5_slow_tick = n;
 				if (R.o5_slow < O5_SLOW_PINS) { R.o5_slow_t[R.o5_slow++] = n; pin(n); }
 			}
@@ -5831,7 +5261,7 @@ static void status_json(struct sb *o, int running)          /* the document; als
 	          R.in_light, R.dark_since, R.attempts, R.light_up, R.dark_before_s);
 	sb_printf(&b, ",\"o5_first_up\":%.1f,\"o5_total_s\":%.1f,\"o5_entries\":%d,\"o5_losses\":%d",
 	          R.o5_first_up, R.o5_total_s + (R.o5_since >= 0 ? R.now_up - R.o5_since : 0), R.o5_entries, R.o5_losses);
-	{   /* this attempt's pinned in-O5 slow snapshots, "36/48/60" ("-" none) — '/' because json_get stops at ',' */ /*@ W1174 */
+	{   /* this attempt's pinned in-O5 slow snapshots, "36/48/60" ("-" none) — '/' because json_get stops at ',' */
 		char ot[O5_SLOW_PINS * 12 + 2] = "-"; int w = 0;
 		for (int i = 0; i < R.o5_slow; i++) w += snprintf(ot + w, sizeof ot - (size_t)w, "%s%ld", i ? "/" : "", R.o5_slow_t[i]);
 		sb_printf(&b, ",\"o5_slow_ticks\":\"%s\"", ot);
@@ -5840,7 +5270,7 @@ static void status_json(struct sb *o, int running)          /* the document; als
 	sb_printf(&b, ",\"pins\":%d,\"pins_present\":%d", npins, pins_present);
 	/* the dark baseline's snapshot and whether it is still in the tree — `dark_ok` says the capture HAPPENED, these say it is
 	   KEPT: baseline_kept 1 = in the tree · 0 = deleted (baseline_lost: "cap" the size cap, "memory" the memory floor, "other" not by
-	   this logger) · -1 = no baseline snapshot yet */ /*@ W854 */
+	   this logger) · -1 = no baseline snapshot yet */
 	{
 		long bt = base_tick(); int kept = -1; const char *lost = "";
 		if (bt >= 0) {
@@ -5856,8 +5286,6 @@ static void status_json(struct sb *o, int running)          /* the document; als
 	sb_printf(&b, ",\"mem_yield_kb\":%d,\"mem_avail_kb\":%ld,\"mem_low\":%d,\"mem_trims\":%ld,\"mem_trim_kb\":%ld,\"pack_deferred\":%ld"
 	          ",\"older_run_files\":%ld,\"older_runs_removed\":%ld",
 	          O.mem_yield_kb, R.mem_avail_kb, R.mem_low, R.mem_trims, R.mem_trim_kb, R.pack_deferred, R.old_files, R.old_runs_removed);
-	/*@ W857: how fast the logger reacts (readings, the longest gap between two, the largest fall it saw, the longest pack — a
-	   request waits for a pack) and the memory requests it answered (port_scoping/scripts/mem_burst.py reads them on the bench) */
 	sb_printf(&b, ",\"mem_gap_from\":\"%s\",\"mem_gap_to\":\"%s\"", R.mem_gap_from ? R.mem_gap_from : "", R.mem_gap_to ? R.mem_gap_to : "");
 	sb_printf(&b, ",\"mem_reads\":%ld,\"mem_gap_max_ms\":%ld,\"mem_drop_max_kb\":%ld,\"pack_ms_max\":%ld,\"pack_aborts\":%ld,\"yield_requests\":%ld",
 	          R.mem_reads, R.mem_gap_max_ms, R.mem_drop_max_kb, R.pack_ms_max, R.pack_aborts, R.yield_reqs);
@@ -5902,11 +5330,6 @@ static long walk(const char *dir, struct flist *files, struct flist *dirs)   /* 
 	closedir(d);
 	return kb;
 }
-/*@ Age order: by directory (run tags are UTC timestamps, so lexical = age), then the NUMERIC tick — a snapshot and its tick's step
-   trace alike, the trace first —, then any other file (BUILD.txt, PLAN.txt) — lexically, after every tick of its run. Lexical order
-   alone put 10000.txt before 9999.txt (see the header). W1174 (TASKS #626): until then a step trace sorted with BUILD/PLAN, after
-   every snapshot — on a line whose PLOAM state moves every tick (one ~70 KB trace a tick) the traces outlived every unpinned
-   snapshot: anime4000's r679 report held 33 traces (2.3 MB) and none of its five slow snapshots (three of them read O5). */
 static long snap_tick(const char *base)                 /* "0123.txt" -> 123, anything else -> -1 */
 {
 	const char *p = base; long t = 0;
@@ -5918,13 +5341,6 @@ static long trace_tick(const char *base)                /* "steptrace_0123.txt" 
 {
 	return strncmp(base, "steptrace_", 10) ? -1 : snap_tick(base + 10);
 }
-/*@ ---- THE FILES OF A RUN (W1433 AU2): one name rule for every reader of a run directory. consent_purge() deletes exactly these (the
-   CONSENT mark last), the ageing orders them (age_key, old_file_prio) and pack() ships these and nothing else, so a file kind the
-   logger starts writing is added HERE, once. Until W1433 the purge kept a list of its own that never had the step traces: a run
-   recorded with consent kept its traces at every consent-off start (its directory stayed, the count said one run fewer), while
-   pack() took any file in the tree. RUN_NAMED: the named files with an earlier run's eviction order (old_file_prio: the bulky state
-   dumps first, CONSENT last; -1 = a .txt, which the snapshots' rotation takes); snapshots (NNNN.txt) and step traces
-   (steptrace_NNNN.txt) are named by their tick, omcid's kept logs by kept_name(), and a name ending .tmp is a file mid-write. */
 enum run_kind { RK_NONE, RK_SNAP, RK_TRACE, RK_TXT, RK_LOG, RK_CONSENT, RK_TMP };
 static const struct { const char *name; enum run_kind kind; int old; } RUN_NAMED[] = {
 	{ "BUILD.txt", RK_TXT, -1 }, { "PLAN.txt", RK_TXT, -1 }, { "once.txt", RK_TXT, -1 },
@@ -5936,7 +5352,7 @@ static enum run_kind run_file(const char *base, long *tick, int *old)   /* tick:
 	long t = snap_tick(base); enum run_kind k = RK_NONE; int o = -1;
 	if (t >= 0) k = RK_SNAP;
 	else if ((t = trace_tick(base)) >= 0) k = RK_TRACE;
-	else if (kept_name(base)) { k = RK_LOG; o = 1; }    /*@ (#737: an earlier run's copy of what omcid keeps for the boot) */
+	else if (kept_name(base)) { k = RK_LOG; o = 1; }
 	else {
 		for (size_t i = 0; i < NELEM(RUN_NAMED); i++) if (!strcmp(base, RUN_NAMED[i].name)) { k = RUN_NAMED[i].kind; o = RUN_NAMED[i].old; break; }
 		size_t l = strlen(base);
@@ -5974,20 +5390,6 @@ static long run_tick(const char *path)
 	if (!l || strncmp(path, run_dir, l) || path[l] != '/') return -1;
 	return snap_tick(path + l + 1);
 }
-/*@ ---- one walk and one sort per tick (W712 P4, r626). Until r625 every eviction re-walked the whole tree and re-sorted it with
-   cmp_age (~2,200 instructions a comparison): ~2.8 M instructions an eviction, ~7 evictions for each new slow snapshot at the
-   cap. Now: one walk records every file's KiB, directory and tick; one sort orders them by cmp_age's rule on those precomputed
-   keys (directory rank, numeric tick, name); the victims are taken from that one list until the tree fits. Deleting a file
-   does not reorder the others, so these are the same victims in the same order (port_scoping/scripts/pon_watch_equiv.py runs
-   the r625 rotate() and this one on generated trees and compares the deletions one by one). */
-/*@ ---- an EARLIER run's own files (TASKS #636, W831). Rotation took *.txt only, so every earlier run of this boot (a restart:
-   LuCI's Save & Apply, the consent switch, a respawn) kept its .log files and CONSENT forever: the tree grew past --cap-kb by up
-   to ~3/4 of the cap per restart, and once those files alone filled the cap every new snapshot was deleted the moment it was
-   written (DATA, the bench spare 2026-10-20: /tmp/pon_watch 4,800 -> 5,520 KiB at --cap-kb 4096). Now an earlier run directory
-   whose snapshots are all gone gives up its own files before THIS run loses anything — the bulky state dumps first (change.log,
-   mib.log), then omci_trace.log, syslog.log, kernel.log, its CONSENT last (a directory without CONSENT reads as recorded with
-   personal data and is left out of a consent-off report), then the directory. This run's .log files and CONSENT are never
-   deleted; foreign files never. */
 static int run_dir_name(const char *b);
 static int old_file_prio(const char *base)       /* the eviction order of an earlier run's own non-.txt file; -1 = not one */
 {
@@ -6023,22 +5425,7 @@ static struct rot_file *rot_old_pick(struct rot_file *list, int nl, const int *t
 	}
 	return b;
 }
-/*@ rotate_mem(deficit, keep, pins_ok): the cap rotation (deficit 0, keep -1: rotate() — the size cap alone) and, for memory,
-   `deficit` KiB more (mem_check(), yield_serve()). The order, for both: an earlier run's snapshots (and BUILD/PLAN) · an earlier run's own other
-   files once its snapshots are gone · this run's unpinned snapshots, oldest first, then BUILD/PLAN · this run's pins. A deletion
-   made for memory alone (the tree already under --cap-kb) never takes snapshot `keep` (the one just written: the run always shows
-   its present state), and is counted (mem_trims / mem_trim_kb).
-   ⭐ THE PINS AND THE DARK BASELINE ARE NOT TRIMMED FOR THE YIELD LEVEL OR A REQUEST (W854, W857, LOGGER_COVERAGE §8): a pin is the
-   one capture nobody can make again later — the dark baseline needs the fibre unplugged, the dark->lit transition and the first O5
-   happen once per attempt. The yield level is a MARGIN over the floor (W857; W854's "reserve"), so a deletion made for it or for a
-   memory request (pins_ok 0) stops before the first pin, before this dark stretch's newest slow-tier snapshot (base_cand, the baseline the
-   next light pins) and before this run's BUILD.txt and PLAN.txt (written once per run, never again: the report's build, U-Boot
-   env, packages and the plan it ran — a second tester's r659 report had neither). Only the FLOOR's shortfall (a reading where the unit is known to fail: a reset would lose every file anyway)
-   may take them, last (pins_ok 1, mem_tick()'s second call): BUILD/PLAN first (what they say can be read again from the unit),
-   then the pins. Their size is bounded: pins are honoured only while they take at
-   most half the cap (else they rotate like any snapshot, for the cap and for memory). On r659 the bench spare rested at 14-19 MB
-   with LuCI open — under W831's 21.3 MB reserve — and the trimming deleted the pinned 0000 while the page said "Dark baseline:
-   complete" (W854). */
+static int rot_quiet;   /* the last rotation for the cap alone deleted nothing (rotate_mem: the next one counts before it lists) */
 static void rotate_mem(long deficit, long keep, int pins_ok)
 {
 	/* pinned KiB, and whether the pins still fit in half the cap */
@@ -6046,9 +5433,14 @@ static void rotate_mem(long deficit, long keep, int pins_ok)
 	for (int i = 0; i < npins; i++) { char f[600]; struct stat st; snprintf(f, sizeof f, "%s/%04ld.txt", run_dir, pins[i]); if (!stat(f, &st)) pkb += (long)(st.st_blocks / 2); }
 	R.pins_honoured = O.cap_kb <= 0 || pkb * 2 <= O.cap_kb;
 	struct flist f = { 0 };
-	long kb = walk(O.dir, &f, NULL);
+	/* the file list (a copy of every path) is what an eviction ranks. After a rotation that deleted nothing, with no memory asked
+	   for, the tree is counted first and listed only when it is over the cap; a tree at the cap, which loses a file at most
+	   ticks, is listed at once (one walk, as before) */
+	int listed = !(rot_quiet && deficit <= 0);
+	long kb = walk(O.dir, listed ? &f : NULL, NULL);
 	long lim = O.cap_kb > 0 ? O.cap_kb : -1;                   /* -1 = no bound */
 	if (deficit > 0 && (lim < 0 || kb - deficit < lim)) lim = kb - deficit > 0 ? kb - deficit : 0;
+	if (!listed && lim >= 0 && kb > lim) kb = walk(O.dir, &f, NULL);   /* (deficit 0 here: lim does not depend on kb) */
 	struct rot_file *list = NULL; int nl = 0, nd = 0; int *txt_left = NULL;
 	char **dname = NULL;
 	if (lim >= 0 && kb > lim && f.n) {
@@ -6087,19 +5479,19 @@ static void rotate_mem(long deficit, long keep, int pins_ok)
 		free(dv);
 		qsort(list, (size_t)nl, sizeof *list, cmp_rot);
 	}
-	int touched_old = 0;
+	int touched_old = 0, deleted = 0;
 	for (;;) {
 		R.tree_kb = kb;
 		if (lim < 0 || kb <= lim) break;
 		int mem = !(O.cap_kb > 0 && kb > O.cap_kb);           /* this deletion is for memory alone */
 		struct rot_file *victim = NULL;
 		for (int pass = R.pins_honoured ? 0 : 1; pass < 2 && !victim; pass++) {   /* pass 0 spares the pins (and the baseline) */
-			if (pass == 1 && R.pins_honoured && mem && !pins_ok) break;   /* never for the yield level alone (above) */ /*@ W854 */
+			if (pass == 1 && R.pins_honoured && mem && !pins_ok) break;   /* never for the yield level alone (above) */
 			for (int i = 0; i < nl && !victim; i++) {
 				if (list[i].gone || !list[i].txt) continue;
 				long t = run_tick(list[i].path);
 				if (pass == 0 && t >= 0 && (is_pin(t) || t == R.base_cand)) continue;
-				if (mem && !pins_ok && list[i].cur && t < 0 && !list[i].trace) continue;   /* this run's BUILD.txt / PLAN.txt, like a pin */ /*@ W854 */
+				if (mem && !pins_ok && list[i].cur && t < 0 && !list[i].trace) continue;
 				if (mem && t >= 0 && t == keep) continue;
 				victim = &list[i];
 				if (victim->cur) { struct rot_file *o = rot_old_pick(list, nl, txt_left); if (o) victim = o; }
@@ -6118,10 +5510,11 @@ static void rotate_mem(long deficit, long keep, int pins_ok)
 		}
 		if (rot_trace) { sb_puts(rot_trace, victim->path); sb_puts(rot_trace, "\n"); }
 		unlink(victim->path);
-		victim->gone = 1;
+		victim->gone = 1; deleted++;
 		if (victim->txt) txt_left[victim->dir]--;
 		kb -= victim->kb;
 	}
+	if (deficit <= 0) rot_quiet = !deleted;
 	for (int k = 0; touched_old && dname && k < nd; k++) {      /* an earlier run emptied: its directory goes too */
 		const char *b = strrchr(dname[k], '/'); b = b ? b + 1 : dname[k];
 		if (strcmp(dname[k], run_dir) && run_dir_name(b) && !rmdir(dname[k])) R.old_runs_removed++;
@@ -6139,23 +5532,6 @@ static void rotate_mem(long deficit, long keep, int pins_ok)
 static void rotate(void) { rotate_mem(0, -1, 0); }            /* the size cap alone */
 #endif
 
-/*@ ------------------------------------------------------------------ memory (TASKS #636 W831, TASKS #643 W857; MEM_YIELD_KB above)
- * MemAvailable from /proc/meminfo (the kernel's own estimate of what a new allocation can get without swapping — free pages plus
- * the reclaimable page cache; tmpfs pages are not in it, so every KiB the tree gives back raises it by one KiB), read once a
- * second at every point the logger waits (mem_service(): the tick's sleep, every child run_capture() waits for) and at the end of
- * every tick (mem_tick()). Two levels, both measured:
- *   · the YIELD level (--mem-yield-kb, MEM_YIELD_KB): while a READING is under it the tree gives back the difference — at once,
- *     not at the next tick. It is the floor + the largest step a burst takes between two readings (W857 §2), so the history
- *     costs the unit nothing at rest and goes in the second a burst needs it. A fall between two readings LARGER than that step
- *     (a burst bigger than any measured) raises the level to the floor + that fall for the reading (mem_level()).
- *   · the FLOOR (MEM_FLOOR_KB, at most the yield level): the level at which the unit failed in a burst; under it the floor's
- *     shortfall goes at once, pins and BUILD/PLAN too, last (W854).
- *   · while OUR omcid holds an OLT-image capture (its file exists), the yield level is MEM_RESERVE_KB: the capture was admitted
- *     on the promise that the unit rests at the reserve with it (it cannot give memory back in steps), and the logger keeps it.
- * Until W857 the rule held the REST level (the highest reading of the last 145 s) at a 21,344 kB reserve — the floor + a burst's
- * WHOLE draw — so the bench spare, resting under it, kept no history (W854). One plain line goes to the log when an episode
- * starts deleting and one when a reading is back over the yield level + MEM_BACK_KB (both reach this run's syslog.log, never
- * deleted); the counts are in the status document and INDEX.txt's `memory` line. */
 static long mem_avail_read(void)                              /* kB, -1 = unreadable */
 {
 	char p[600]; snprintf(p, sizeof p, "%s/proc/meminfo", sys_root);
@@ -6173,7 +5549,7 @@ static int mem_capture_held(void)
 	snprintf(p, sizeof p, "%s" CAPTURE_PART, sys_root); if (!stat(p, &st)) return 1;
 	snprintf(p, sizeof p, "%s" CAPTURE_FILE, sys_root); return !stat(p, &st);
 }
-static int mem_leaving;                                       /* mem_leave() — the level of a tree no logger will give back */ /*@ W881 */
+static int mem_leaving;                                       /* mem_leave() — the level of a tree no logger will give back */
 static long mem_level(long drop)                              /* the level a reading is kept at: the yield level (the reserve while
                                                                  a capture is held, or while the logger leaves), or the floor + a
                                                                  fall since the last reading steeper than the measured step */
@@ -6208,11 +5584,6 @@ static void mem_look_mark(void)
 	mem_look_doing = pw_doing;
 }
 static long mem_prev = -1;                                    /* the last reading + what the tree gave back after it; -1 none */
-/*@ mem_read(keep, walk_always): one reading. walk_always 0 (mem_service's once-a-second reading at a wait point): the tree is walked only for a
-   shortfall (d or df) — the size cap is passed only by a tick's writes and is applied at the tick's end (mem_tick), and the run
-   state the walk refreshes (tree_kb, history_from_up) is published once per tick (status_write); W1220 P1: the walk
-   was an lstat + strdup per file of the tree every second on CPU0. walk_always 1 (mem_check: the tick's end, the first reading,
-   the stop path) */
 static void mem_read(long keep, int walk_always)
 {
 	long avail = mem_avail_read(), gap = mem_t.tv_sec ? ms_since(&mem_t) : 0;
@@ -6253,24 +5624,10 @@ static void mem_read(long keep, int walk_always)
 	}
 }
 static void mem_check(long keep) { mem_read(keep, 1); }
-static void mem_tick(long keep) { mem_check(keep); }           /* the end of a tick: the cap, and memory */ /*@ W831 */
+static void mem_tick(long keep) { mem_check(keep); }           /* the end of a tick: the cap, and memory */
 #ifdef PW_SELFTEST                                          /* (the selftest's only) */
 static void mem_reset(void) { mem_episode = 0; mem_prev = -1; mem_held = 0; mem_leaving = 0; memset(&mem_t, 0, sizeof mem_t); memset(&mem_look, 0, sizeof mem_look); }   /* --selftest */
 #endif
-/*@ ---- A LOGGER THAT STOPS LEAVES THE UNIT AT THE RESERVE (W881, TASKS #636 / #643). The yield level is a margin for a RUNNING
-   logger: its history is given back the second a reading needs it. Once it has stopped nothing gives that history back — after
-   a Stop (LuCI, enabled=0), between the old logger's exit and the next one's first reading on a restart (Save & Apply: procd
-   starts the next one only after the old one has exited, and the stop takes up to STOP_BUDGET_MS), between two respawns — so a
-   burst then meets the whole tree. DATA (W881, the bench spare, r660 from flash): mem_burst restarting the logger right before a
-   round — the stopping logger read memory 0 times in its 19.4-s stop, the next one had not started 30 s after it exited, a 3 MB
-   history stayed in /tmp beside a 6 MB load and the unit reset in round 0 (the orchestrator's run and W881's: 2 of 2). Now the
-   stop path reads memory at its wait points again (mem_service, stop_phase) and leaves the tree where W831 measured that a unit
-   with NO logger to give memory back survives the worst burst: MemAvailable >= MEM_RESERVE_KB (the floor + a burst's whole
-   draw). mem_leave() runs when the last pack gives way to memory (a reading under the yield level, a steep fall, a request —
-   stop_last_word(): the pack's seconds and its archive are not spent on history the unit cannot keep; what is left is packed),
-   and after the last word in every case (the report keeps what it can). Like the
-   yield level, it never takes a pin, the dark baseline, BUILD/PLAN or the newest snapshot (only the floor's shortfall does,
-   mem_check); the next logger's rotation treats what is left as an earlier run's. 0 = --mem-yield-kb 0 (memory rules off). */
 static long mem_leave(void)
 {
 	if (O.mem_yield_kb <= 0) return 0;
@@ -6297,7 +5654,7 @@ static long mem_leave(void)
  * "pon_watch-yield 1 <id> <asked> <freed> <MemAvailable after>\n" (temp + rename). The requester waits a bounded time, re-reads
  * MemAvailable itself, and removes the answer (omci-utils-ng src/common/omng_yield.c). Names are [a-z0-9_]{1,15}; anything else in
  * the directory is never read nor touched. Why files + inotify and not ubus: this program has no ubus and no event loop — its
- * waits are poll() on its children's pipes, which the inotify descriptor joins with no new library. */ /*@ W857; W857 §3 */
+ * waits are poll() on its children's pipes, which the inotify descriptor joins with no new library. */
 static int yield_ifd = -1;                                     /* inotify on the door; -1 = none (then looked at once a second) */
 static int yield_flag;                                         /* a request may be waiting */
 static int yield_name_ok(const char *n, size_t l)
@@ -6393,13 +5750,7 @@ static void yield_serve(long keep)
 	}
 	closedir(d);
 }
-/*@ the wait points (the tick's sleep, run_capture()'s poll): a request now, a reading once a second. Not inside pack() or
-   rotate_mem() (mem_busy: both walk the tree), not in --once / --pack-only / the selftest (pw_daemon), not in the rest of the
-   tick a SIGTERM interrupts (its children are cut at once) — but again in the STOP PATH (stop_phase: BUILD.txt's commands, W881,
-   mem_leave() below): a logger takes up to STOP_BUDGET_MS to stop, and until W881 it read memory 0 times in them */
 static int mem_busy;
-/*@ the poll timeout a wait point uses: until the next reading is due (a wait that started half a second after a reading must not
-   wait a whole second more — DATA, W857 §5: 1.9 s between "tick end" and "sleep") */
 static int mem_due_ms(int left)
 {
 	if (!pw_daemon || mem_busy || (stop_flag && !stop_phase)) return left;   /* no reading taken there (mem_service): never a 0-ms spin */
@@ -6436,7 +5787,7 @@ static int pack_gate(int due, int explicit_now)
  * withdraws what was recorded under it. Only our own names are touched: a run directory is <UTC tag>-<boot id> or "once",
  * and only the files of a run (run_file(): the one rule the ageing and the pack read too) are removed, its CONSENT last — so a
  * directory holding anything else (a file that is not the logger's, one that cannot be removed) keeps its mark and stays out of
- * every consent-off report, and the start says so. */ /*@ D12 */
+ * every consent-off report, and the start says so. */
 static void consent_mark(const char *rundir)
 {
 	char p[600]; snprintf(p, sizeof p, "%s/CONSENT", rundir);
@@ -6484,14 +5835,6 @@ static int consent_purge(const char *keep)
 	closedir(d);
 	return gone;
 }
-/*@ r684 part RV1 (review C F1): THE REPORT FILE, by its own bytes. A logger running WITH consent writes a with-consent archive to
-   --pack as it stops (stop_last_word); the run directories above go with consent off, and so must that file — or the next logger,
-   started without consent, says "personal":0 over it and gh_issue / the PON Logger page's download take it. With consent off, the
-   file at --pack is read with omng_report.h's judge (gh_issue's, one spelling: its INDEX.txt's first archive_personal_data line) and
-   removed unless it SAYS it was made without consent — one made with it, one without the line, one that is not the logger's
-   archive or cannot be read. Called with consent_purge: the daemon's start BEFORE its first status document, and --pack-only before
-   it packs. With consent on nothing is removed; a no-consent archive stays until the next pack replaces it (W881). Returns 1 when
-   the file was removed (one line on stdout says what and why), else 0. */
 static int report_purge(void)
 {
 	if (O.personal || !O.pack || !*O.pack) return 0;
@@ -6518,10 +5861,6 @@ static int report_purge(void)
 	printf("[pon_watch] removed the report %s: it %s, and consent is off now\n", O.pack, omng_rep_why(v));
 	return 1;
 }
-/* r684 part RV1b: A PACK KILLED MID-WRITE (procd's SIGKILL at term_timeout) leaves its temporary <pack>.<pid>.tmp (pack_tree):
-   never a report, and one written with consent would stay in RAM until a reboot. At the daemon's start (before its first status
-   document) and in --pack-only, every such file of a process that is not a running pon_watch goes, in every consent mode; one
-   line says how many. A running pon_watch's own (a --pack-only beside a daemon, a daemon beside a --pack-only) is left to it. */
 static int pack_writer_alive(long pid)
 {
 	char p[64], comm[32] = ""; snprintf(p, sizeof p, "/proc/%ld/comm", pid);
@@ -6575,31 +5914,6 @@ static void tar_header(char h[512], const char *name, const struct stat *st, cha
 	unsigned sum = 0; for (int i = 0; i < 512; i++) sum += (unsigned char)h[i];
 	snprintf(h + 148, 8, "%06o", sum); h[154] = 0; h[155] = ' ';
 }
-/*@ ------------------------------------------------------------------ the archive's root: README.md and INDEX.txt (W693)
- * Every pack starts with two members at the ARCHIVE ROOT (beside pon_watch/), so whoever opens the report — a person or an AI
- * assistant it is uploaded to — reads what it is before the data:
- *   · README.md — the reader's guide, copied from --guide (/usr/share/pon_watch/README.md, files/ in the package): what the logger
- *     is and is not, the layout, the line formats, units, codes, an analysis order, known-normal and problem patterns. A missing
- *     or unreadable guide is ONE line saying so, never a failed pack. port_scoping/scripts/logger_guide_check.py keeps the guide
- *     and this file in step (every file name and section marker written here is described there, and nothing more).
- *   · INDEX.txt — built here at pack time, in memory (never in the tree, never counted against --cap-kb): the build, this pack's
- *     consent mode, each run directory (consent, snapshot ticks present / rotated out, first and last HEALTH line, every other
- *     file with its size), the fibre timeline of the logger's status document, the `assist=`, `service_map=`, `profile=`,
- *     `library=`, `agent=`, `drops=`, `flash=` and `model=` lines and the
- *     `## mib resets` block (W948, below). A run left out for consent is COUNTED, never named (its tag must not reach a
- *     consent-off archive). pd_mask() runs over it like over every file.
- *   · assist.json (W948, third, only when collected) — the Connection assistant's document through the stripper (assist_doc).
- *   · service_map.json (TASKS #672, next, only when omcid wrote one) — omcid's Service Map through the stripper (svcmap_doc).
- *   · profile.json (TASKS #734, next, when `omng profile export` answered) — the identity in force as its export: whole with
- *     consent, `based_on` and the diagnostic change rows without (profile_doc).
- *   · library.json (TASKS #734, next, only when omcid wrote one) — the identity library through the stripper (library_doc).
- *   · agent.json (W1002, next, only when the agent API wrote one) — its experiments through the stripper (agent_doc).
- *   · drops.json (TASKS #701, next, only when omci_ngd wrote one) — the frozen drop records through the stripper (drops_doc).
- *   · flash_health.json (TASKS #711, next, when `omng flash_health` answered) — the stick's SPI flash part, read once per run,
- *     through the stripper (flash_doc).
- *   · model.json (TASKS #871, last, when `omng agent model_report` answered) — the model section: the model in force, its
- *     fidelity statement, what the OLT read of its unknowns, the line's tallies; the OLT's version and equipment id only with
- *     consent (model_doc). */
 #define GUIDE_NAME "README.md"
 #define INDEX_NAME "INDEX.txt"
 static int pw_daemon;                                          /* 1 = R and run_dir are this process's live run */
@@ -6708,19 +6022,6 @@ static void json_get(const char *j, const char *key, char *out, size_t n)
 	size_t k = 0; while (p[k] && p[k] != '"' && p[k] != ',' && p[k] != '}' && k + 1 < n) k++;
 	snprintf(out, n, "%.*s", (int)k, p);
 }
-/*@ ---- W948 (user, 2026-10-27, after Micallan's Huawei OLT): INDEX.txt's `## mib resets` block — so a reader sees a MIB-reset loop
- * without reading the recording: per packed run, how many times the OLT restarted the set-up. Read at pack time from each run's
- * omci_trace.log (the header lines only: kept in both consent modes). WHICH request made the OLT restart is NOT attributed here
- * (W1097 for W1096, TASKS #697, 2026-11-04: ONE rule, ONE place): the Connection assistant's omci.reset_loop finding names it
- * (omci-utils-ng src/assist/diagnose.uc reset_cycles — the requests after the cycle's last write, the refused / re-sent one among
- * them, else a refused last write, else a maker-specific read; never "the last request before the reset", which is the OLT's
- * ordinary set-up preamble — ONU2-G's OMCC read — on every line, looping or not: W1096 §1, 26 control sessions), and the archive
- * carries it (assist.json). Until then the logger restated an older rule and named the wrong request; the block's header now
- * points there.
- *   a RESTART  a downstream MIB reset request; one that follows another downstream MIB reset with no downstream message between
- *              (the OLT re-sending it) is the SAME restart (counted in reset_messages only) — the assistant's count too
- *              (port_scoping/scripts/reset_trigger_xcheck.py holds the two counts equal on the tester recordings)
- * A record seen twice (overlapping reads) is counted once; a re-created ring (sequence numbers back to 1) is a new recording. */
 #define RT_MIB_RESET 15
 struct rt_rec { long seq, t; unsigned tci, cls, inst; int type, down; };
 static const struct { const char *name; int type; } RT_ACT[] = {      /* omci_trace's action names (trace_dec.c trc_text) */
@@ -6816,22 +6117,12 @@ static void index_resets(struct sb *ix, const struct flist *files, const struct 
 	}
 }
 
-/*@ ---- W948: the Connection assistant's own document (assist.json) at the archive root. It is not a file on the unit: the pack
- * runs `omci_assist --json` (the assistant package, omci-utils-ng; it reads omcid's Service Map and the status documents as they
- * are — nothing rebuilt or written by the logger; until TASKS #672 `--no-refresh` kept the deleted service model's cache) and
- * stores ONLY the stripper's output (tool `assist`, STATUS_SCHEMA §36: personal
- * fields kept only with consent, secret ones never; a key the schema does not name is dropped), credentials blanked again by
- * json_blank like every omci-ng document. Any failure (not installed, refused, too slow, too big, not one JSON line; not run
- * because the unit is short of memory — TOOL_MEM_SHORT, W1436 part MEM) = no member and one INDEX.txt `assist=` line saying why. Not run on the stop path (its ~20 M instructions belong to the next start). */
 #define ASSIST_NAME "assist.json"
 #define ASSIST_MAX (256 * 1024)
 static const char *as_path = OMNG_BIN_OMCI_ASSIST;       /* --assist PATH ('' = off; --selftest: a fake) */
 static int as_ms = 20000;
 static long as_runs;
 static char as_note[240];
-/*@ W1461 LR1: INDEX.txt's `last_resort=` — the assistant document's `last_resort.line` (omci-utils-ng src/assist/CODES.md §0: the
- * last-resort settings in force and who set each, keys only — every one a case the automation missed); "not collected" without
- * the document, "unknown" when it has none (the registry was not read) */
 static char lr_note[400];
 static void last_resort_note(const char *doc)
 {
@@ -6876,8 +6167,10 @@ static int assist_doc(struct sb *out)
 	PW_DOING("pack: assistant");
 	int rc = run_capture(argv, &raw, ASSIST_MAX, as_ms, &to, why, sizeof why, "omci_assist");
 	if (rc && run_spawn_err == ENOENT) snprintf(why, sizeof why, "the assistant is not installed (%s)", as_path);
-	else if (rc && run_exit == TOOL_MEM_SHORT)                 /* a background run, the unit short of memory */ /*@ W1436 part MEM */
+	else if (rc && run_exit == TOOL_MEM_SHORT)                 /* a background run, the unit short of memory */
 		snprintf(why, sizeof why, "not run, the unit is short of memory (MemAvailable %ld kB) — tried again at the next report", mem_avail_read());
+	else if (rc && run_exit == TOOL_BUSY)
+		snprintf(why, sizeof why, "not run, another omci tool was running — tried again at the next report");
 	if (!rc) rc = strip_doc("assist", raw.s ? raw.s : "", raw.n, &o, ASSIST_MAX, why, sizeof why);
 	free(raw.s);
 	if (!rc && (o.n < 3 || o.s[0] != '{' || o.s[o.n - 1] != '\n' || o.s[o.n - 2] != '}' || memchr(o.s, '\n', o.n) != o.s + o.n - 1)) {
@@ -6893,12 +6186,6 @@ static int assist_doc(struct sb *out)
 	         O.personal ? "personal fields KEPT (user consent), secret fields removed" : "personal fields stripped, no consent", bl);
 	return 0;
 }
-/*@ ---- TASKS #672 (W974): OUR omcid's Service Map (service_map.json, STATUS_SCHEMA §39) at the archive root, read at PACK time —
- * whatever the slow tier (which collects the omci-ng documents into the snapshots; a user can turn it off), so a report always
- * carries the services as they were when it was packed. The file as omcid wrote it after its last compile, through the
- * stripper (tool `service_map`: every field diagnostic, so both consent modes keep it whole; a key the schema does not name is
- * dropped), credentials blanked by json_blank like every omci-ng document (it carries none). One file read, no process.
- * Missing or refused = no member and one INDEX.txt `service_map=` line saying why. */
 #define SVCMAP_NAME "service_map.json"
 static char sm_note[240];
 static int svcmap_doc(struct sb *out)
@@ -6927,33 +6214,10 @@ static int svcmap_doc(struct sb *out)
 	         SVCMAP_NAME, out->n);
 	return 0;
 }
-/*@ ---- TASKS #734 (W1189 §1.5, §1.7, §6 Q2; W1197): the module's IDENTITY at the archive root, read at PACK time — whatever the slow
- * tier. What the OLT sees is persona.json's `persona` member (W1408: omcid's identity document, collected on the slow ticks
- * through the stripper: its label values are personal, so they go without consent); these two add what that member leaves out:
- *   · library.json — the library of devices and stacks the module can answer as (omcid writes <omci-ng dir>/library.json at each
- *     library load; the identity page's picker), through the stripper (tool `library`), json_blank'ed like every omci-ng
- *     document. One file read, no process; the slow tick does not collect it (OMNG_SKIP): ONE way. Missing or refused = no member
- *     and one INDEX.txt `library=` line saying why.
- *   · profile.json — the profile in force as an EXPORT (W1189 §1.7, library format 4: the device entry and its model with every
- *     change folded in, `based_on`, `changes`, `line`, `verdict`), made by `omng profile export --json` — the one exporter, whose credential check
- *     REFUSES an export carrying a credential (exit 4, the field named, never the value); the logger asks it for omcid's applied
- *     configuration and never builds one itself. Its reply is {ok, text, refused: {field, why} | null} (rpcd luci.gpon
- *     profile_export's). The user's data rule (§6 Q2, D12): WITH consent the export as it is (json_blank'ed: credentials blanked
- *     by the logger itself, D38); WITHOUT consent only `based_on` and the change rows of the fields whose value is diagnostic,
- *     built here by an ALLOW-LIST — PROFILE_FIELDS (omci-utils-ng profile_fields.h, the export writer's own table): a row whose
- *     `field` is a row of `report` class diagnostic (W1334 §5.4.1: the one column; the vendor id is one, the other label values
- *     are not) — every other row, the device entry, its model (the identity cells), `line` and `verdict` are left out and
- *     counted (`withheld`). Not run on the stop path (its budget is the stop's). Any failure = no member and one
- *     INDEX.txt `profile=` line saying why. */
 #define LIBRARY_NAME "library.json"
 #define LIBRARY_MAX (128 * 1024)                    /* = omci-utils-ng src/omcid/omcid_library.h OMCID_LIB_DOC_MAX (its bound) */
 #define PROFILE_NAME "profile.json"
-/* an export document is at most EXPORT_TEXT_MAX (an installed model's text at every cap of the loader + based_on,
-   changes, line, verdict); `omng profile export --json` replies with it as ONE JSON string — the export is printable ASCII
-   (omcid writes it with omng_json_strn), so a byte escapes to two at most (a quote, a backslash) — beside its envelope: the
-   reply's bound is the exporter's own buffer, PROFILE_MAX. Collected whole, whatever its size (a real export: ~35 KB); the
-   memory is the reply's own size, at a pack. Gate 2hs (pon_plan_check.py clause h) holds both equal to omci-utils-ng's */ /*@ W1334 part G1b */
-#define EXPORT_TEXT_MAX (480 * 1024)                /* = omci-utils-ng src/profile/pf.h PF_FILE_MAX (= omcid_library.h OMCID_LIB_EXPORT_MAX) */
+#define EXPORT_TEXT_MAX (288 * 1024)                /* = omci-utils-ng src/profile/pf.h PF_FILE_MAX (= omcid_library.h OMCID_LIB_EXPORT_MAX) */
 #define PROFILE_MAX (2 * EXPORT_TEXT_MAX + 4096)    /* = omci-utils-ng src/profile/profile.c cmd_export's reply buffer */
 static char lb_note[240], pe_note[240];
 static const char *pe_path = OMNG_PROGRAM_PATH;                 /* omng (--selftest: a fake or ''; a test build: PW_TEST_OMNG) */
@@ -6990,7 +6254,7 @@ struct jx { size_t ka, kb, va, vb; };                           /* a member: the
 static size_t jx_end(const char *s, size_t n, size_t i, int *err)  /* the end of the JSON value at i */
 {
 	struct jbk j = { s, n, 0, 0, 0, NULL, 0 };
-	size_t e = jb_val(&j, i, 0, 0, 0);
+	size_t e = jb_val(&j, i, 0, NULL, 0);
 	if (j.err) *err = 1;
 	return e;
 }
@@ -7042,13 +6306,13 @@ static int jx_unstr(const char *s, size_t n, size_t i, struct sb *o)
 		if (c == '"') return 0;
 		if (c < 0x20) return -1;
 		if (c != '\\') { sb_add(o, s + i, 1); continue; }
-		if (jx_esc(s, n, &i, o)) return -1;                   /*@ (W1334 part G1b: the one escape decoder, dview's too) */
+		if (jx_esc(s, n, &i, o)) return -1;
 	}
 	return -1;
 }
 /* the OLT's identity — every member of omcid.json's `olt` object that the status schema
    classes personal (read from the schema the stripper uses, so the SCHEMA decides which), learned again whenever omcid.json
-   changed (its inode, size, mtime: omcid replaces it by rename) and kept for the run like every learned value */ /*@ TASKS #791 (W1335); STATUS_SCHEMA §24 */
+   changed (its inode, size, mtime: omcid replaces it by rename) and kept for the run like every learned value */
 static int olt_doc_get(const char *s, size_t n, const char *const *path, int depth, struct jx *out)
 {
 	struct jx m[96]; size_t i = 0;
@@ -7102,11 +6366,6 @@ static void olt_learn(void)
 		}
 	free(t.s);
 }
-/*@ 1 = an export change row naming this field may travel without consent: a PROFILE_FIELDS row whose `report` class is
-   diagnostic — THE column of a value's class in a report (W1334 §5.4.1's D12 table, D40: the vendor id, a maker code, is
-   diagnostic; the other label values personal), the same one persona.json's rows carry. The export's own rule (a shared
-   profile never carries a label value: `pclass`) answers another question, the export's. A row with no report class (never in
-   a document) and an unknown field are withheld (fail closed) */
 static int profile_field_diag(const char *f, size_t fl)
 {
 	for (size_t i = 0; i < PROFILE_FIELDS_N; i++)
@@ -7120,7 +6379,7 @@ static int jx_list(const char *t, size_t n, const struct jx *v, void (*each)(con
    devices[].name, '|' separated: gk_persona_devices_set, as config_onu learns them from omcid); no document = none known (the
    validator then takes auto, generic and a well-formed u_NAME only). And an INSTALLED model's label is its file's
    author's text, which omcid's start lines print ("The device persona is <label> …", omcid_config.c): learned personal, masked
-   in any text without consent */ /*@ W1334 part G1b (F3); W1432 §8 */
+   in any text without consent */
 static void pdev_each(const char *t, size_t n, size_t a, size_t e, void *ctx)
 {
 	struct sb *l = ctx; struct jx m[32]; size_t x, y;
@@ -7129,9 +6388,12 @@ static void pdev_each(const char *t, size_t n, size_t a, size_t e, void *ctx)
 	const struct jx *v = nm > 0 ? jx_get(t, m, nm, "name") : NULL, *in = nm > 0 ? jx_get(t, m, nm, "installed") : NULL,
 	                *lb = nm > 0 ? jx_get(t, m, nm, "label") : NULL;
 	if (v && jx_plain(t, v, &x, &y) && y > x && y - x < 32) { if (l->n) sb_puts(l, "|"); sb_add(l, t + x, y - x); }
+	if (v && jx_plain(t, v, &x, &y) && y - x > 2 && y - x < 64 && name_x(t + x)) {
+		char name[64]; snprintf(name, sizeof name, "%.*s", (int)(y - x), t + x); pname_learn(name);
+	}
 	if (in && in->vb - in->va == 4 && !strncmp(t + in->va, "true", 4) && lb && t[lb->va] == '"') {
 		struct sb s = { 0 };
-		if (!jx_unstr(t, n, lb->va, &s) && s.s) lv_learn_val(s.s, "<model.label>");
+		if (!jx_unstr(t, n, lb->va, &s) && s.s) lv_learn_label(s.s, "<model.label>");
 		free(s.s);
 	}
 }
@@ -7181,10 +6443,6 @@ static void pdg_change(const char *t, size_t n, size_t a, size_t e, void *ctx)  
 	}
 	sb_puts(g->o, "}"); g->first = 0; g->rows++;
 }
-/*@ WITHOUT consent: the export `t` reduced to `based_on` and its diagnostic change rows (above) — appended to o; 0, or -1 (the
-   document is not the export's shape: nothing is kept). *rows = change rows kept, *held = rows and members left out (W1334 part
-   G1b: an export has no `stack_rows` since part O6b — the family's switches fold into its model —, so the digest names none: an older
-   exporter's is a member left out) */
 static int profile_digest(const char *t, size_t n, struct sb *o, long *rows, long *held)
 {
 	struct jx top[32], m[16];
@@ -7203,7 +6461,7 @@ static int profile_digest(const char *t, size_t n, struct sb *o, long *rows, lon
 	int nb = (v = jx_get(t, top, nt, "based_on")) ? jx_obj(t, n, v->va, m, 16) : -1;
 	if (nb < 0) sb_puts(o, "null");
 	else {
-		static const char *const BK[] = { "name", "key" };     /*@ (W1334 part G1b: a model's label is personal, as in persona.json) */
+		static const char *const BK[] = { "name", "key" };
 		int first = 1;
 		sb_puts(o, "{");
 		for (size_t q = 0; q < NELEM(BK); q++) {
@@ -7221,6 +6479,32 @@ static int profile_digest(const char *t, size_t n, struct sb *o, long *rows, lon
 	sb_printf(o, "],\"withheld\":%ld}", g.held);
 	*rows = g.rows; *held = g.held;
 	return 0;
+}
+/* the KIND of value the exporter's refusal names (its `why`), from a CLOSED list: the exporter's own fixed sentences (omng profile
+   pf_scan.c view_needles / pf_shape / unreadable, the needle names of profile.c gather) — never its text copied, so a reason that
+   ever held a value cannot leave the unit; NULL = a reason not in the list (INDEX.txt then names the field alone) */
+static const char *profile_refusal_kind(const char *s, size_t n)
+{
+	static const char own[] = "this unit's own value: ";
+	static const char *const names[] = {
+		"the GPON serial", "the factory serial", "the PLOAM password", "the LOID", "the LOID password", "the MAC address",
+		"a MAC address of this unit", "an address of this unit", "the EEPROM's serial number (A0h)", "a card value of this unit",
+	};
+	static const char *const whys[] = {
+		"what looks like a GPON serial number (4 letters and 8 hex digits)", "what looks like a MAC address",
+		"a long run of encoded data (base64)", "a text that cannot be read whole",
+	};
+	static char k[96];
+	size_t ol = sizeof own - 1;
+	if (n > ol && !strncmp(s, own, ol))
+		for (size_t i = 0; i < NELEM(names); i++)
+			if (strlen(names[i]) == n - ol && !strncmp(s + ol, names[i], n - ol)) {
+				snprintf(k, sizeof k, "this unit's own value: %s", names[i]);
+				return k;
+			}
+	for (size_t i = 0; i < NELEM(whys); i++)
+		if (n >= strlen(whys[i]) && !strncmp(s, whys[i], strlen(whys[i]))) return whys[i];
+	return NULL;
 }
 static int profile_doc(struct sb *out)
 {
@@ -7244,10 +6528,12 @@ static int profile_doc(struct sb *out)
 	if (!rc && nm < 0) { snprintf(why, sizeof why, "the exporter's reply is not one JSON object (exit %d)", ex); rc = -1; }
 	if (!rc && (!ok || ok->vb - ok->va != 4 || strncmp(rs + ok->va, "true", 4))) {
 		int nr = rf ? jx_obj(rs, raw.n, rf->va, r, 4) : -1;
-		const struct jx *fl = nr > 0 ? jx_get(rs, r, nr, "field") : NULL;
-		size_t a, b;
+		const struct jx *fl = nr > 0 ? jx_get(rs, r, nr, "field") : NULL, *wy = nr > 0 ? jx_get(rs, r, nr, "why") : NULL;
+		size_t a, b, wa, wb;
+		const char *kind = wy && jx_plain(rs, wy, &wa, &wb) ? profile_refusal_kind(rs + wa, wb - wa) : NULL;
 		if (fl && jx_plain(rs, fl, &a, &b) && b - a < 64 && strspn(rs + a, "abcdefghijklmnopqrstuvwxyz0123456789_.[]") >= b - a)
-			snprintf(why, sizeof why, "the exporter's credential check refused it at %.*s (exit %d)", (int)(b - a), rs + a, ex);
+			snprintf(why, sizeof why, "the exporter's credential check refused it at %.*s (exit %d)%s%s", (int)(b - a), rs + a, ex,
+			         kind ? ": it holds " : "", kind ? kind : "");
 		else snprintf(why, sizeof why, "the exporter refused it (exit %d)", ex);
 		rc = -1;
 	}
@@ -7268,13 +6554,6 @@ static int profile_doc(struct sb *out)
 		         PROFILE_NAME, out->n, rows, held);
 	return 0;
 }
-/*@ ---- W1002 (TASKS #669): the agent API's experiments (agent.json, STATUS_SCHEMA §37) at the archive root, read at PACK time —
- * whatever the slow tier: `omng agent report` asks for a pack to hand over the experiments, and before W1002 the archive held them
- * only as slow-tick snapshots, i.e. not at all with the slow tier off, while the report said they were in it. The file as the agent API
- * last rendered it (every write verb and the boot step render it), through the stripper (tool `agent`: `old` / `new` / `note` /
- * `argv` are personal — kept only with consent; credential values were never in it), credentials blanked by json_blank. One file
- * read, no process. The slow tick no longer collects it (OMNG_SKIP): ONE way. Missing or refused = no member and one INDEX.txt
- * `agent=` line saying why; status `pack_agent` says whether the last pack holds it. */
 #define AGENT_NAME "agent.json"
 static char ag_note[240];
 static int agent_doc(struct sb *out)
@@ -7303,15 +6582,6 @@ static int agent_doc(struct sb *out)
 	         O.personal ? "personal fields KEPT (user consent): old and new values in" : "personal fields stripped, no consent: no old or new value", bl);
 	return 0;
 }
-/*@ ---- TASKS #701 (W1097): omci_ngd's frozen drop records (drops.json, STATUS_SCHEMA §40) at the archive root, read at PACK time —
- * whatever the slow tier and however long ago the drop was: each record (an exit from O5 or a host-link drop; the PLOAM messages
- * both ways, alarms, link events, the OMCI headers and the 5-s / minute samples from 60 s before to 120 s after, wall-clock
- * stamped) is kept apart from every ring by omci_ngd itself (its newest 4), so this one file is the evidence of a drop the
- * snapshots' rotation (~10 min of 5-s ticks) and the rings lost long ago. Through the stripper (tool `drops`: every field
- * diagnostic — no serial, ident or credential is ever copied into a record — so both consent modes keep it whole; a key the schema
- * does not name is dropped), credentials blanked by json_blank like every omci-ng document. One file read, no process. The slow
- * tick does not collect it (OMNG_SKIP): ONE way. Missing or refused = no member and one INDEX.txt `drops=` line saying why;
- * Its own cap: DROPS_MAX (omci_ngd's NGD_DROP_JSON_CAP is 320 KiB). */
 #define DROPS_NAME "drops.json"
 #define DROPS_MAX (384 * 1024)
 static char dr_note[240];
@@ -7345,18 +6615,6 @@ static int drops_doc(struct sb *out)
 	}
 	return 0;
 }
-/*@ ---- TASKS #711 (W1115): the stick's SPI flash part (flash_health.json, STATUS_SCHEMA §23) at the archive root — which part this
- * module carries and whether the kernel's quad-read set-up (kernel patch 918, DEVIATIONS F-SPICLK) has been measured on it. It is
- * read ONCE per logger process: the first pack runs `omng flash_health --json --scan none` (the part's status registers and unique
- * ID through the kernel's read-only debugfs door: a few command streams, no ECC scan) and every later pack reuses that document
- * (the part does not change while the module runs). Until W1115 the part reached a report only in BUILD.txt's spi-nor section,
- * which a pack made before BUILD.txt exists (the first minute, a LuCI download right after a start) lacks, and in the kernel's
- * boot probe line, which a long uptime rotates out of the log — a report then named no part at all. Through the stripper (tool
- * flash_health: `unique_id`, the part's factory ID, is personal — dropped without consent, kept with it; every other field is
- * diagnostic), then json_blank like every omci-ng document (with consent a 128-bit ID is 32 hex digits and is blanked by its >= 32-hex
- * rule; a 64-bit one stays). Exit 1 (a part without internal ECC, the W25Q128) still prints the whole document: kept. Not run on the
- * stop path (its budget is the stop's) unless already read. Missing or refused = no member and one INDEX.txt `flash=` line saying
- * why; collected = the line names the part and its JEDEC ID. */
 #define FLASH_NAME "flash_health.json"
 #define FLASH_MAX (32 * 1024)                                  /* omng flash_health's own output buffer (flash_health.c out[]) */
 static const char *fh_path = OMNG_PROGRAM_PATH;                 /* omng (--selftest: a fake, or '' = none) */
@@ -7412,15 +6670,6 @@ static int flash_doc(struct sb *out)
 	sb_add(out, fh_cache.s, fh_cache.n);
 	return 0;
 }
-/*@ ---- TASKS #871 (W1446 part RU): THE MODEL SECTION (model.json) at the archive root, made at PACK time — `omng agent model_report
- * --json` (omci-utils-ng, STATUS_SCHEMA §43): the model in force and its fidelity statement (persona.json's `fidelity`, with
- * `asked_unknown`: which of the model's unknown values this line's OLT read), the OLT's maker and version, the hours in O5, the
- * services, the OLT's requests by class and action — the document the module's "it works on my line" report posts publicly.
- * Nothing of the unit's identity is read into it. The OLT's version and equipment id are personal (as ME 131's version is in every
- * report without consent, W1126): omng adds them only with `--personal`, which the logger passes only with the owner's consent,
- * and the stripper (tool `model_report`: those two personal, the rest diagnostic, a key the schema does not name dropped) removes
- * them again in the other mode; json_blank as for every omci-ng document. So the two modes differ by exactly those two members. A child per pack (the document changes with the hours), never on the stop
- * path. Any failure = no member and one INDEX.txt `model=` line saying why. */
 #define MODEL_NAME "model.json"
 #define MODEL_MAX (64 * 1024)
 static const char *mr_path = OMNG_PROGRAM_PATH;                 /* omng (--selftest: a fake, or '' = none) */
@@ -7478,7 +6727,7 @@ static void index_build(struct sb *ix, const struct flist *files, const struct f
 	/* THE line the report is judged by (omng_report.h: gh_issue uploads, and a consent-off logger keeps, only an archive whose
 	   FIRST such line says PD_MASKED). Every line above is the logger's own text — nothing the owner types can start a line here */
 	sb_printf(ix, "\n" OMNG_REPORT_PD_KEY "\"%s\"\n", pd_header());
-	sb_printf(ix, "archive_never_included=\"%s\"\n", CRED_NOTICE);     /*@ D38 */
+	sb_printf(ix, "archive_never_included=\"%s\"\n", CRED_NOTICE);
 	if (excl->n) sb_printf(ix, "left_out_runs=%d (recorded with personal data; consent is off now, so they are not in this archive)\n", excl->n);
 	sb_puts(ix, "## runs (oldest first; a run's tag = the logger's start, UTC by the unit's clock, which may be wrong, + boot id)\n");
 	for (int d = 0; d < dirs->n; d++) {
@@ -7552,7 +6801,7 @@ static void index_build(struct sb *ix, const struct flist *files, const struct f
 	}
 	free(j.s);
 	/* what rotation deleted beyond the size cap: only when it deleted something for memory, put a pack off, or removed an
-	   earlier run's files — an archive without the line had none of the three */ /*@ W831 */
+	   earlier run's files — an archive without the line had none of the three */
 	if (pw_daemon && (R.mem_trims || R.pack_deferred || R.old_files))
 		sb_printf(ix, "memory yield_kb=%d trims=%ld trimmed_kb=%ld first_trim_up=%.1f last_trim_up=%.1f low_reads=%ld "
 		          "min_avail_kb=%ld pack_deferred=%ld older_run_files=%ld older_runs_removed=%ld requests=%ld given_kb=%ld\n",
@@ -7571,35 +6820,8 @@ static void index_build(struct sb *ix, const struct flist *files, const struct f
 	index_resets(ix, files, dirs, excl, skip);                 /* the OLT's MIB resets per run (the cause: assist.json) */
 	pd_mask(ix);
 }
-/*@ ---- the archive as SEGMENTS (W712 P6, r626). The tar stream is unchanged — README.md, INDEX.txt, the directories, every file
- * in path order, the 1024-byte end — and so is the archive: ONE gzip member that gunzip, 7-Zip, Python and zlib read. What changed
- * is how its deflate data is made. Until r625 every pack re-read and re-compressed the whole tree (~2.7 MB at the cap, ~233 M
- * instructions, W712 F9), although ~65 % of it had not changed since the last pack. Now the stream is cut into SEGMENTS — each
- * file member that is written once (a snapshot, BUILD.txt, PLAN.txt, CONSENT) is one segment; an append-only *.log is its header
- * plus PK_CHUNK-byte chunks; the head (README.md + INDEX.txt + the directories) and the end are one each — and each segment is an
- * independent run of deflate blocks ending on a byte boundary (Z_SYNC_FLUSH; the stream ends with an empty final block). A
- * segment is compressed with the previous segment's last 32 KB as its preset dictionary when that segment is STABLE (a file
- * member, a full log chunk — compression as good as one stream), else with none. The next pack COPIES a segment's compressed
- * bytes from the previous archive when its content is the same (key: path, inode, size, mtime, range — a log chunk below the
- * old end by path, inode and range: the logs only grow) and it was compressed with no dictionary or against the same
- * predecessor; it compresses the rest (new files, the successor of an evicted file, a log's new tail, the head). The gzip CRC is
- * crc32_combine() of the segments'.
- * ⛔ EVERY PACK IS CHECKED BEFORE IT REPLACES THE OLD ONE: the new archive is inflated whole (zlib checks the CRC and the size)
- * and compared byte for byte with the tar stream the tree gives; any difference, a write error, or a previous archive that is
- * not the one this process wrote (dev/inode/size/mtime) means a FULL repack through zlib's gz writer, exactly as before r626,
- * and the segment table is dropped. Two failed checks in a row turn the segmented writer off for the run (pack_verify_fail in
- * the status JSON counts them). */
 #define PK_CHUNK (64 * 1024)
 #define PK_IO (16 * 1024)
-/*@ W857: A SCHEDULED PACK GIVES WAY TO MEMORY. A pack writes a second archive into RAM and, on this core, takes seconds (DATA, the
-   bench spare, W857 §4: 5.8 s for a 4 MB tree, the first one of a run) — seconds in which the logger neither reads MemAvailable
-   nor answers a request (mem_service stays out of pack(): it walks the tree). So while a scheduled pack writes or checks its
-   archive it looks at memory once a second (pack_watch(), between segments), and gives up — the temporary archive deleted, the
-   previous report left as it was, the pack owed again (pack_owed, pack_aborts) — when a memory request waits, or MemAvailable
-   NOT COUNTING THE PACK'S OWN TEMPORARY (its size added back) is under the yield level or fell by more than MEM_BACK_KB since the
-   last look. The give-back then runs at the next wait point, within the second. An explicit pack (SIGUSR1: LuCI's download) never
-   gives up; the stop's last pack gives way once — the tree goes to the reserve and what is left is packed to its end (W881,
-   stop_last_word). */
 static int pk_abortable, pk_abort;
 static struct timespec pk_look_t;
 static long pk_look_prev = -1;
@@ -7642,9 +6864,22 @@ static uint64_t pk_fnv(uint64_t h, const void *p, size_t n)
 }
 static uint64_t pk_len(const struct pk_seg *g) { return g->mem ? g->memn : (g->has_hdr ? 512 : 0) + g->n + g->pad; }
 struct pk_rd { const struct pk_seg *g; int fd; uint64_t pos; };
-/* the next bytes of a segment's uncompressed content; a file that shrank reads as zeros (the size its header promised) */
+static ssize_t (*pk_pread)(int, void *, size_t, off_t) = pread;   /* --selftest: a file that fails to read */
+static int pk_rd_err;                                              /* this pack's first read error (an errno), 0 = none */
+static char pk_rd_why[640];                                        /* … and the file it was reading */
+static void pk_rd_fail(const struct pk_seg *g, int e)
+{
+	if (pk_rd_err) return;
+	pk_rd_err = e ? e : EIO;
+	snprintf(pk_rd_why, sizeof pk_rd_why, "%s: %s", g->path, strerror(pk_rd_err));
+}
+/* the next bytes of a segment's uncompressed content. A file that shrank since it was listed reads as zeros up to the size its
+   header promised, and so does one that is gone (a daemon's rotation while --pack-only reads); an interrupted or short read is
+   continued. Any other error returns 0 and sets pk_rd_err: the pack fails, never a member with zeros in place of its bytes
+   (the check reads through here too, so the same error in both passes would compare equal) */
 static size_t pk_read(struct pk_rd *r, char *buf, size_t want)
 {
+	if (pk_rd_err) return 0;
 	const struct pk_seg *g = r->g; size_t got = 0; uint64_t len = pk_len(g);
 	while (got < want && r->pos < len) {
 		uint64_t p = r->pos; size_t k;
@@ -7658,9 +6893,16 @@ static size_t pk_read(struct pk_rd *r, char *buf, size_t want)
 			}
 			else if (p < h + g->n) {
 				size_t fo = (size_t)(p - h); k = g->n - fo < want - got ? g->n - fo : want - got;
-				if (r->fd < 0) r->fd = open(g->path, O_RDONLY | O_CLOEXEC);
-				ssize_t x = r->fd >= 0 ? pread(r->fd, buf + got, k, g->off + (off_t)fo) : -1;
-				if (x > 0) k = (size_t)x; else memset(buf + got, 0, k);
+				if (r->fd < 0) {
+					do r->fd = open(g->path, O_RDONLY | O_CLOEXEC); while (r->fd < 0 && errno == EINTR);
+					if (r->fd < 0 && errno != ENOENT) { pk_rd_fail(g, errno); return 0; }
+				}
+				ssize_t x = -1;
+				if (r->fd >= 0) {
+					do x = pk_pread(r->fd, buf + got, k, g->off + (off_t)fo); while (x < 0 && errno == EINTR);
+					if (x < 0) { pk_rd_fail(g, errno); return 0; }
+				}
+				if (x > 0) k = (size_t)x; else memset(buf + got, 0, k);   /* 0: the file shrank; no descriptor: it is gone */
 			} else { k = (size_t)(len - p) < want - got ? (size_t)(len - p) : want - got; memset(buf + got, 0, k); }
 		}
 		got += k; r->pos += k;
@@ -7697,6 +6939,7 @@ static int pk_deflate(z_stream *zs, struct pk_out *o, struct pk_seg *g, const st
 		size_t got = 0, k;
 		while (got < dl && (k = pk_read(&d, dict + got, (size_t)(dl - got))) > 0) got += k;
 		pk_rd_close(&d);
+		if (pk_rd_err) return -1;
 		if (got && deflateSetDictionary(zs, (const Bytef *)dict, (uInt)got) != Z_OK) return -1;
 		g->dkey = prev->key;
 	}
@@ -7705,6 +6948,7 @@ static int pk_deflate(z_stream *zs, struct pk_out *o, struct pk_seg *g, const st
 	g->coff = o->at;
 	for (;;) {
 		size_t n = pk_read(&r, in, sizeof in);
+		if (pk_rd_err) { pk_rd_close(&r); return -1; }
 		crc = crc32(crc, (const Bytef *)in, (uInt)n); done += n;
 		int flush = done >= len ? Z_SYNC_FLUSH : Z_NO_FLUSH;
 		zs->next_in = (Bytef *)in; zs->avail_in = (uInt)n;
@@ -7782,8 +7026,9 @@ static int pk_verify(const char *path, const struct pk_seg *g, int ng)
 	char in[PK_IO], out[PK_IO], want[PK_IO];
 	int seg = 0, bad = 0, end = 0; struct pk_rd r = { ng ? &g[0] : NULL, -1, 0 };
 	while (!bad && !end) {
-		if (pack_watch()) { bad = 1; break; }              /* memory needed — the pack gives up */ /*@ W857 */
+		if (pack_watch()) { bad = 1; break; }              /* memory needed — the pack gives up */
 		ssize_t n = read(fd, in, sizeof in);
+		if (n < 0 && errno == EINTR) continue;
 		if (n < 0) { bad = 1; break; }
 		if (n == 0) { bad = 1; break; }                       /* the file ended before the gzip stream did */
 		zi.next_in = (Bytef *)in; zi.avail_in = (uInt)n;
@@ -7794,7 +7039,7 @@ static int pk_verify(const char *path, const struct pk_seg *g, int ng)
 			size_t have = sizeof out - zi.avail_out, at = 0;
 			while (at < have && !bad) {                        /* the same bytes the segments give, in order */
 				size_t k = 0;
-				while (seg < ng && !(k = pk_read(&r, want, have - at < sizeof want ? have - at : sizeof want))) {
+				while (seg < ng && !(k = pk_read(&r, want, have - at < sizeof want ? have - at : sizeof want)) && !pk_rd_err) {
 					pk_rd_close(&r); if (++seg < ng) { r.g = &g[seg]; r.pos = 0; }
 				}
 				if (!k || memcmp(want, out + at, k)) bad = 1;
@@ -7806,24 +7051,23 @@ static int pk_verify(const char *path, const struct pk_seg *g, int ng)
 	}
 	if (!bad) {                                                /* and nothing the segments hold is missing from it */
 		char c;
-		while (seg < ng) { if (pk_read(&r, &c, 1)) { bad = 1; break; } pk_rd_close(&r); if (++seg < ng) { r.g = &g[seg]; r.pos = 0; } }
+		while (seg < ng && !pk_rd_err) { if (pk_read(&r, &c, 1)) { bad = 1; break; } pk_rd_close(&r); if (++seg < ng) { r.g = &g[seg]; r.pos = 0; } }
 	}
 	pk_rd_close(&r);
 	inflateEnd(&zi); close(fd);
-	return bad ? -1 : 0;
+	return bad || pk_rd_err ? -1 : 0;
 }
-/*@ the full repack (the writer before r626): every segment's bytes through zlib's gz writer */
 static int pk_legacy(const char *tmp, const struct pk_seg *g, int ng)
 {
 	char mode[8]; snprintf(mode, sizeof mode, "wb%de", O.pack_level);
 	gzFile z = gzopen(tmp, mode); if (!z) return -1;
-	char buf[PK_IO];
-	for (int i = 0; i < ng && !pack_watch(); i++) {
+	char buf[PK_IO]; int werr = 0;
+	for (int i = 0; i < ng && !werr && !pk_rd_err && !pack_watch(); i++) {
 		struct pk_rd r = { &g[i], -1, 0 }; size_t k;
-		while ((k = pk_read(&r, buf, sizeof buf)) > 0) gzwrite(z, buf, (unsigned)k);
+		while (!werr && (k = pk_read(&r, buf, sizeof buf)) > 0) if (gzwrite(z, buf, (unsigned)k) != (int)k) werr = 1;
 		pk_rd_close(&r);
 	}
-	return gzclose(z) == Z_OK && !pk_abort ? 0 : -1;
+	return gzclose(z) == Z_OK && !werr && !pk_rd_err && !pk_abort ? 0 : -1;
 }
 static void pk_keep(const struct pk_seg *g, int ng)        /* the table of the archive just renamed into place */
 {
@@ -7839,14 +7083,6 @@ static void pk_keep(const struct pk_seg *g, int ng)        /* the table of the a
 	pk_prev_id.dev = st.st_dev; pk_prev_id.ino = st.st_ino; pk_prev_id.size = st.st_size;
 	pk_prev_id.mt = (long long)st.st_mtim.tv_sec * 1000000000LL + st.st_mtim.tv_nsec; pk_prev_id.ok = 1;
 }
-/*@ TASKS #570 (W724): pack() off the GPON island. The island (kernel patches 909/910, W707) pins this process to CPU0 at its
-   first driver ioctl and the pin lasts for the process's life, so every pack — the logger's one long CPU burst (W712: 169-317 M
-   instructions; live r626 2026-10-07: ~2 CPU-s per scheduled pack, the window with a pack 2.4 % of 2 CPUs vs 0.7 % without) —
-   ran on CPU0 beside omcid, omci_ngd, monitor and the drivers' threads. pack() never enters a driver, so it runs with the mask
-   the daemon had BEFORE its first driver call (island_mask_save(), in main() before the devices are opened) — restored only
-   when the current mask is exactly the island's {0}: a mask the user set (taskset, a cpuset, a later sched_setaffinity) is left
-   alone, as patch 910 leaves it. The next driver ioctl re-pins (gpon_island_enter: one migration; /proc/gpon_island
-   pinned_tasks counts it). GPON_ISLAND_CPU is 0 (gpon_island.h). A UP kernel, or a start mask of one CPU: nothing to do. */
 static cpu_set_t aff_start;
 static int aff_start_ok;
 static void island_mask_save(void) { CPU_ZERO(&aff_start); aff_start_ok = !sched_getaffinity(0, sizeof aff_start, &aff_start); }
@@ -7862,7 +7098,7 @@ static int island_release(void)
 
 static int pack_tree(void);
 /* no deletion for memory and no memory request served while a pack walks the tree and reads its files (mem_service); a
-   request waits for the pack's end — which is why the longest pack is in the status document (pack_ms_max) */ /*@ W857 */
+   request waits for the pack's end — which is why the longest pack is in the status document (pack_ms_max) */
 static int pack(void)
 {
 	struct timespec t0; clock_gettime(CLOCK_MONOTONIC, &t0);
@@ -7874,7 +7110,7 @@ static int pack(void)
 	mem_busy--;
 	long ms = ms_since(&t0);
 	if (ms > R.pack_ms_max) R.pack_ms_max = ms;
-	if (r == -2) { R.pack_aborts++; pack_owed = 1; r = -1; }   /* given way to memory — made at the first tick out of it */ /*@ W857 */
+	if (r == -2) { R.pack_aborts++; pack_owed = 1; r = -1; }   /* given way to memory — made at the first tick out of it */
 	pk_abort = 0;
 	return r;
 }
@@ -7882,17 +7118,16 @@ static int pack_tree(void)
 {
 	if (!O.pack || !*O.pack) return 0;
 	PW_DOING("pack: credentials");
-	if (cred_mode) cred_learn(1);              /* the backstop read of the credentials, once per pack (the logger's run only) */ /*@ W819 */
+	if (cred_mode) cred_learn(1);              /* the backstop read of the credentials, once per pack (the logger's run only) */
 	PW_DOING("pack: island release");
-	island_release();                          /* off CPU0 for the pack; the next driver ioctl re-pins */ /*@ #570 */
+	island_release();                          /* off CPU0 for the pack; the next driver ioctl re-pins */
 	PW_DOING("pack: tree");
 	/* pid-unique temporary: `--pack-only` (the LuCI page, logger stopped) and a daemon must never share one */
 	char tmp[512]; snprintf(tmp, sizeof tmp, "%s.%d.tmp", O.pack, (int)getpid());
-	pk_tmp_path = tmp;                                         /* pack_watch adds its size back (cleared in pack()) */ /*@ W857 */
+	pk_tmp_path = tmp;                                         /* pack_watch adds its size back (cleared in pack()) */
 	struct flist files = { 0 }, dirs = { 0 };
 	walk(O.dir, &files, &dirs);
-	{   /*@ W1433 AU2: the files of a run only (run_file) — each went through the masking pass as it was written; a file in the
-	       tree that is not the logger's is neither shipped nor listed */
+	{
 		int k = 0;
 		for (int i = 0; i < files.n; i++) {
 			const char *b = strrchr(files.v[i], '/');
@@ -7902,10 +7137,10 @@ static int pack_tree(void)
 		files.n = k;
 	}
 	qsort(files.v, (size_t)files.n, sizeof(char *), cmp_str); qsort(dirs.v, (size_t)dirs.n, sizeof(char *), cmp_str);
-	/* archive paths are relative to dir's PARENT (pon_watch.sh: tar czf … -C $(dirname dir) $(basename dir)) */
+	/* archive paths are relative to dir's PARENT: each member is named <basename of dir>/<file>, as `tar czf … -C $(dirname dir) $(basename dir)` names them */
 	const char *base = strrchr(O.dir, '/'); size_t skip = base ? (size_t)(base - O.dir) + 1 : 0;
 	struct stat st; char name[160];
-	/* without consent, a run recorded WITH it (or before the switch existed) is left out — see consent_purge() */ /*@ D12 */
+	/* without consent, a run recorded WITH it (or before the switch existed) is left out — see consent_purge() */
 	struct flist excl = { 0 };
 	if (!O.personal)
 		for (int i = 0; i < dirs.n; i++) {
@@ -7914,16 +7149,16 @@ static int pack_tree(void)
 		}
 	struct sb head = { 0 }, *z = &head;                       /* the archive's head: README.md, INDEX.txt, the directories */
 	int has_ag = 0, has_dr = 0;
-	{   /* the reader's guide and the index first, at the archive root */ /*@ W693 */
+	{   /* the reader's guide and the index first, at the archive root */
 		struct sb g = { 0 }, ix = { 0 }, as = { 0 }, sm = { 0 }, pf = { 0 }, lb = { 0 }, ag = { 0 }, dr = { 0 }, fh = { 0 }, md = { 0 };
-		int has_as = !assist_doc(&as);                         /* first, so INDEX.txt can say what became of it */ /*@ W948 */
-		int has_sm = !svcmap_doc(&sm);                         /* the Service Map, likewise */ /*@ TASKS #672 */
-		int has_pf = !profile_doc(&pf);                        /* the identity in force, as its export, likewise */ /*@ TASKS #734 */
-		int has_lb = !library_doc(&lb);                        /* the library the identity is chosen from, likewise */ /*@ TASKS #734 */
-		has_ag = !agent_doc(&ag);                              /* the agent API's experiments, likewise */ /*@ W1002 */
-		has_dr = !drops_doc(&dr);                              /* the frozen drop records, likewise */ /*@ TASKS #701 */
-		int has_fh = !flash_doc(&fh);                          /* the flash part (read once per run), likewise */ /*@ TASKS #711 */
-		int has_md = !model_doc(&md);                          /* the model section, likewise */ /*@ TASKS #871 */
+		int has_as = !assist_doc(&as);                         /* first, so INDEX.txt can say what became of it */
+		int has_sm = !svcmap_doc(&sm);                         /* the Service Map, likewise */
+		int has_pf = !profile_doc(&pf);                        /* the identity in force, as its export, likewise */
+		int has_lb = !library_doc(&lb);                        /* the library the identity is chosen from, likewise */
+		has_ag = !agent_doc(&ag);                              /* the agent API's experiments, likewise */
+		has_dr = !drops_doc(&dr);                              /* the frozen drop records, likewise */
+		int has_fh = !flash_doc(&fh);                          /* the flash part (read once per run), likewise */
+		int has_md = !model_doc(&md);                          /* the model section, likewise */
 		guide_text(&g); tar_mem(z, GUIDE_NAME, g.s, g.n);
 		index_build(&ix, &files, &dirs, &excl, skip); tar_mem(z, INDEX_NAME, ix.s ? ix.s : "", ix.n);
 		if (has_as) { pd_mask(&as); tar_mem(z, ASSIST_NAME, as.s, as.n); }
@@ -7973,19 +7208,25 @@ static int pack_tree(void)
 	}
 	g[ng].mem = zeros; g[ng].memn = sizeof zeros; g[ng].key = pk_fnv(14695981039346656037ULL, zeros, sizeof zeros); ng++;
 	int rc = -1, seg_ok = 0;
+	pk_rd_err = 0; pk_rd_why[0] = 0;
 	if (!pk_off && !pk_force_legacy) {
 		if (!pk_write(tmp, g, ng)) {
 			if (pk_tamper) pk_tamper();
 			seg_ok = !pk_verify(tmp, g, ng);
 		}
-		if (pk_abort) goto gave_way;                           /* not a failed check — memory was needed */ /*@ W857 */
-		if (!seg_ok) {                                         /* a failed check: the full repack below, and a fresh table */
+		if (pk_abort) goto gave_way;                           /* not a failed check — memory was needed */
+		if (seg_ok) { pk_fails = 0; rc = 0; }
+		else if (!pk_rd_err) {                                 /* a failed check: the full repack below, and a fresh table */
 			pk_verify_failed++; pk_fails++; npk_prev = 0;
 			if (pk_fails >= 2) pk_off = 1;
 			fprintf(stderr, "[pon_watch] the incremental report pack failed its check — full repack%s\n", pk_off ? " (incremental packing off for this run)" : "");
-		} else { pk_fails = 0; rc = 0; }
+		}   /* a file that could not be read is not the writer's failure: no repack (it reads the same file), the pack fails below */
 	}
-	if (!seg_ok) { pk_copied_kb = 0; rc = pk_legacy(tmp, g, ng); if (pk_abort) goto gave_way; }
+	if (!seg_ok && !pk_rd_err) { pk_copied_kb = 0; rc = pk_legacy(tmp, g, ng); if (pk_abort) goto gave_way; }
+	if (pk_rd_err) {
+		rc = -1;
+		fprintf(stderr, "[pon_watch] the report pack failed: cannot read %s — the previous report is kept\n", pk_rd_why);
+	}
 	if (!rc && rename(tmp, O.pack)) rc = -1;                  /* a concurrent scp never sees a torso */
 	if (rc) { unlink(tmp); R.pack_fail = 1; npk_prev = 0; }
 	else {
@@ -7997,7 +7238,7 @@ static int pack_tree(void)
 	free(g); free(head.s);
 	fl_free(&files); fl_free(&dirs); fl_free(&excl);
 	return rc ? -1 : 0;
-gave_way:                                                      /* the archive as it was; this pack owed again */ /*@ W857 */
+gave_way:                                                      /* the archive as it was; this pack owed again */
 	unlink(tmp);
 	free(g); free(head.s);
 	fl_free(&files); fl_free(&dirs); fl_free(&excl);
@@ -8007,8 +7248,6 @@ gave_way:                                                      /* the archive as
 /* ------------------------------------------------------------------ plan / build info */
 static void print_plan(FILE *f, const struct plan *p)
 {
-	/*@ W1440 TI: every count is what WILL run in this run; a part that is off counts 0, names what the plan holds, and the OFF
-	   lines say why (LT §6.1: proc_dumps '0' while this header counted proc=31) */
 	int proc_slow = plan_count(p, T_SLOW, K_PROC_ONU) + plan_count(p, T_SLOW, K_PROC_OPTIC);
 	int proc_chg = plan_count(p, T_CHANGE, K_PROC_ONU) + plan_count(p, T_CHANGE, K_PROC_OPTIC);
 	int core_n = plan_count(p, T_CORE, -1), slow_n = plan_count(p, T_SLOW, -1) - (O.proc ? 0 : proc_slow);
@@ -8019,7 +7258,7 @@ static void print_plan(FILE *f, const struct plan *p)
 	fprintf(f, "  CORE  onu=%d optic=%d regs=%d  + /proc/interrupts, netifs%s%s%s — every tick\n",
 	        plan_count(p, T_CORE, K_ONU), plan_count(p, T_CORE, K_OPTIC), plan_count(p, T_CORE, K_REG),
 	        O.proc ? ", the optic receive-path event counters" : "", O.dmesg ? ", the dmesg delta" : "", O.logread ? ", the logread delta" : "");
-	char sw[96];                                                  /* "every 0th tick" said nothing true with the tier off */ /*@ W1006 */
+	char sw[96];                                                  /* "every 0th tick" said nothing true with the tier off */
 	if (O.slow_every > 0) snprintf(sw, sizeof sw, "every %dth tick (sooner on an O5 reading while one in O5 is owed)", O.slow_every);
 	else snprintf(sw, sizeof sw, "once per dark stretch, after %ds of dark (the dark baseline)", (int)BASELINE_S);
 	fprintf(f, "  SLOW  onu=%d optic=%d regs=%d %s  + process table — %s\n",
@@ -8033,14 +7272,14 @@ static void print_plan(FILE *f, const struct plan *p)
 	if (!O.logread) fputs("  OFF   the syslog delta (--no-logread; the logger's setting logread_delta '0'): no syslog line is read\n", f);
 	fprintf(f, "  NEVER  passwords (gtcpg, gtccg, wolcg) and aes_dekey (GTC 0x040-0x04C): refused in every tier; log lines redacted;\n"
 	           "         credentials in the OMCI recording, the MIB dump, the omci-ng documents, UCI and the U-Boot env blanked (both modes);\n"
-	           "         serial -> vendor code + ********, LOID -> <loid>, the unit's own LOID / passwords -> <credential> (both modes)\n"
+	           "         serial -> vendor code + ********, LOID, passwords -> <loid>, <ploam-password> … (both modes)\n"
 	           "         %s\n", CRED_NOTICE);
 	if (omng_dir && *omng_dir)
 		fprintf(f, "  OMCI-MIB %s/omcid.json: the MIB key every slow tick (the running omcid's mib_state); on a settled key `%s --build`; mib.json collected into mib.log when it changes (%s)\n",
 		        omng_dir, mib_cli && *mib_cli ? mib_cli : "(no omci_mib)",
 		        O.personal ? "the stripper --keep-personal: personal values kept, secret ones removed (consent)" : "the stripper: the values classed diagnostic only (no consent)");
 	fprintf(f, "  %s%s\n", pd_header(), O.personal ? " — --collect-personal: MACs, IPs, host names recorded as read"
-	                                                  : " — MAC -> OUI:xx:xx:xx, IP -> role/<ip-N>, DUID/host names -> <…>");
+	                                                  : " — MAC -> OUI:xx:xx:xx#N, IP -> role/<kind-ip-N>, DUID/host names -> <…>");
 	if (omng_dir && *omng_dir)
 		fprintf(f, "  OMCI-NG %s/*.json every slow tick: %s\n", omng_dir, O.personal
 		        ? "only the stripper's output with --keep-personal (personal fields kept, secret ones removed: consent); a failure is a one-line note, never the raw file"
@@ -8052,11 +7291,9 @@ static void print_plan(FILE *f, const struct plan *p)
 	        O.pack && *O.pack ? O.pack : "none", O.pack_level, O.pack_every);
 	if (O.slow_every > 0)
 		fprintf(f, "  ⇒ %d ioctls every %ds, %d more every %ds; no process is started per core tick (a slow tick runs omci_trace and the per-minute omng steps; a settled MIB omci_mib).\n", core_n, O.interval, slow_n, O.interval * O.slow_every);
-	else   /* with the slow tier off its %d ioctls never run (this line said "every <interval>s") */ /*@ W993 */
+	else   /* with the slow tier off its %d ioctls never run (this line said "every <interval>s") */
 		fprintf(f, "  ⇒ %d ioctls every %ds; the slow tier (%d more, and the MIB and change tiers it carries) is off — it runs once per dark stretch after %ds of dark (the dark baseline), never while the fibre is lit; no process is started per core tick.\n", core_n, O.interval, slow_n, (int)BASELINE_S);
 }
-/*@ mark_off (PLAN.txt only, never --plan-dump: that is the plan as a plan file): an entry that does not run in this run — a /proc
-   entry with the /proc tier off, a latch entry without --latch — is written `# off: <entry>` (W1440 TI) */
 static int plan_entry_off(const struct entry *e)
 {
 	return (!O.proc && (e->kind == K_PROC_ONU || e->kind == K_PROC_OPTIC)) || (!O.latch && e->tier == T_LATCH);
@@ -8066,9 +7303,6 @@ static void dump_plan(FILE *f, const struct plan *p, int mark_off)
 	for (int i = 0; i < p->n; i++)
 		fprintf(f, "%s%s %s %s\n", mark_off && plan_entry_off(&p->e[i]) ? "# off: " : "", TIER_NAME[p->e[i].tier], KIND_NAME[p->e[i].kind], p->e[i].text);
 }
-/*@ PLAN.txt, once per run at its start: the plan as print_plan / dump_plan show it, through the masking pass every file of the report
-   takes and the logger's own writer (W1433 AU2: until then a plain fopen — a --plan-file is the owner's text, and its lines'
-   arguments are written as they stand) */
 static void plan_write(const char *dir, const struct plan *pl)
 {
 	char *m = NULL; size_t mn = 0;
@@ -8086,14 +7320,8 @@ static void plan_write(const char *dir, const struct plan *pl)
 }
 /* { title, command, filter }: filter "cred" = every NAME=VALUE line through cred_kv_filter() (credential names and >= 32-hex
    values blanked, in BOTH modes; a line of another shape left out) — the UCI configs and the whole U-Boot environment */
-/*@ (no "module md5s" since W1455 BI2: the GPON drivers are built into the kernel; /proc/version and both slots' slot_inspect
-   name the kernel that carries them) */
 static const char *const BUILD_CMDS[][3] = {
 		{ "uname -a", "uname -a", "" }, { "/proc/version", "cat /proc/version", "" }, { "/proc/cmdline", "cat /proc/cmdline", "" },
-		/*@ W911: each distinct file ONCE (most GPON names are links to /usr/sbin/omng — hashed once per name until then, ~12 M
-		   instructions each), then the links and what they name. W941: the names are the GPON packages' own file lists (apk's
-		   OMNG_APK_LISTS/<package>.list — omci-utils-ng*, gpon-*), every program they install in /usr/sbin, /usr/bin or
-		   /usr/libexec/omci-ng: a new program is listed with no list of ours to keep. No list (not an apk image) says so. */
 		{ "userland md5s", "L=$(cat " OMNG_APK_LISTS "/omci-utils-ng*.list " OMNG_APK_LISTS "/gpon-*.list 2>/dev/null | "
 		                   "grep -E '/usr/(s?bin|libexec/omci-ng)/' | sort -u); "
 		                   "set -- $(for f in $L; do readlink -f \"$f\"; done | sort -u); "
@@ -8106,27 +7334,19 @@ static const char *const BUILD_CMDS[][3] = {
 		{ "uci show network", "uci -q show network", "cred" },
 		/* LOGGER_COVERAGE_2026-10-01: once per run, everything static the unit can say about itself */
 		{ "fw_printenv (whole environment; credentials and calibration blanked)", "/usr/sbin/fw_printenv 2>/dev/null", "cred" },
-		/*@ TASKS #632: the two values omcid keeps in files instead of the env (W809 R3: olt_type; #632 (b): the OLT's emergency
-		   stop, "1" = the module stays off the PON across restarts until the OLT ends it) — diagnostic, kept in both modes */
 		{ "/etc/omci-ng state (the OLT type, the OLT's emergency stop)",
 		  "for f in /etc/omci-ng/olt_type /etc/omci-ng/ploam_emergency_stop_state; do if [ -r $f ]; then echo \"$f: $(cat $f)\"; "
 		  "else echo \"$f: absent\"; fi; done", "" },
-		/*@ the native bring-up reads sfp_pins, nmea, synce and synce_pins at every boot (config_onu boot, W904 F7) */
 		{ "uci show (gpon sfp_eeprom sfp_pins nmea synce synce_pins pon_watch system dhcp firewall uhttpd; credentials blanked)",
 		  "for c in gpon sfp_eeprom sfp_pins nmea synce synce_pins pon_watch system dhcp firewall uhttpd; do uci -q show $c; done", "cred" },
 		{ "release files", "for f in /etc/openwrt_release /etc/peterpon_release /etc/openwrt_version; do [ -r $f ] && { echo \"-- $f\"; cat $f; }; done", "" },
 		{ "installed packages", "apk list -I 2>/dev/null", "" },
 		{ "flash slots (omng slot_inspect, read-only)", "for m in $(sed -n 's/^\\(mtd[0-9]*\\):.*\"\\(linux\\|image0\\|image1\\)\"$/\\1/p' /proc/mtd); do echo \"-- /dev/$m\"; /usr/sbin/omng slot_inspect /dev/$m 2>&1; done", "" },
-		/* which stick this is — board family (U-Boot + its flash map), a physical EEPROM chip or the
-		   emulation (this boot's sfp_i2c -d yes check), the maker's factory marks. Read-only; its TEXT form carries only
-		   diagnostic values (vendor codes / OUI, never a serial, a MAC or the EEPROM text: sid_test.py d12.text_*), so no filter */ /*@ TASKS #640 (W847) */
 		{ "which module (omng stick_id, read-only)", "/usr/sbin/omng stick_id 2>&1", "" },
 		/* the SoC's pads as the kernel set them: each pin's function (`mux N`, pinconf-pins), who holds it (pinmux-pins), the
 		   GPIO ranges, and every GPIO line in use with its direction and level (debugfs). A GPIO request switches its pad to
 		   GPIO, so a pin a board's line needs (RX_LOS, a write protect, a module-present or tx_fault line) shows here as taken
 		   or not. Pin and line names only: nothing personal. Read once per run, a few KB; debugfs not mounted says so */
-		/*@ kernel patch 932 (TASKS #893): before it a request never switched a pad (port_scoping/BENCH_IO_REFERENCE.md, "The
-		   SoC pads"); the spare showed all three files on r702 */
 		{ "SoC pads and GPIO lines (debugfs: pinctrl pinconf-pins, pinmux-pins, gpio-ranges; gpio)",
 		  "n=0; for f in /sys/kernel/debug/pinctrl/*/pinconf-pins /sys/kernel/debug/pinctrl/*/pinmux-pins "
 		  "/sys/kernel/debug/pinctrl/*/gpio-ranges /sys/kernel/debug/gpio; do [ -r \"$f\" ] || continue; n=1; echo \"-- $f\"; "
@@ -8136,44 +7356,35 @@ static const char *const BUILD_CMDS[][3] = {
 		   6.12's ndisc_ifinfo_sysctl_change() logs "process `sysctl' is using deprecated sysctl" (kern.warn) on ANY access to
 		   those two, a READ included; their *_ms twins carry the same values and stay. busybox find walks /proc/sys in the
 		   same readdir order as sysctl -a, and a name given as a/b/c.d (slash before any dot) is used raw, so the lines are
-		   sysctl -a's, in its order. */ /*@ W684 (2026-10-04) */
+		   sysctl -a's, in its order. */
 		{ "sysctl -a (without the two deprecated ipv6 neigh aliases)",
 		  "cd /proc/sys && sysctl $(find . -type f ! -path './net/ipv6/neigh/*/base_reachable_time' ! -path './net/ipv6/neigh/*/retrans_time' | sed 's#^\\./##') 2>/dev/null", "cred" },
-		/*@ W954: the receive-path event counters since the optic driver loaded (DEVIATIONS B52), as BUILD.txt is written: a
-		   minute after the start (DEFER_START_S), later while memory is short */
 		{ "/proc/driver/optic/rx_events (receive-path events since the optic driver loaded)",
 		  "cat /proc/driver/optic/rx_events 2>/dev/null || echo '(not present: the optic driver has no receive-path event counters)'", "" },
 		{ "/var/run/omci-ng and /tmp", "ls -la /var/run/omci-ng /tmp 2>&1", "" },
 		/* the PREVIOUS boot's last kernel messages, kept in RAM across a watchdog reset by ramoops (DT reserved-memory
-		   0x3800000, 64 KiB: console-ramoops-0, plus dmesg-ramoops-N after an oops/panic) — empty after a power-up */ /*@ #565 (W725) */
+		   0x3800000, 64 KiB: console-ramoops-0, plus dmesg-ramoops-N after an oops/panic) — empty after a power-up */
 		{ "previous boot's kept kernel log (/sys/fs/pstore)",
 		  "for f in /sys/fs/pstore/*; do [ -f \"$f\" ] && { echo \"-- $f\"; cat \"$f\"; }; done 2>/dev/null; true", "" },
-		/*@ r632 (user 2026-10-08: "the logger should log the NOR chip so that we know what we are dealing with"): the part spi-nor
-		   probed (name, maker, JEDEC id) and its SFDP table — what the chip says it can do (fast/dual/quad reads, its quad-enable
-		   method) — and how the kernel reads it, through the GPON driver's register reader (never /dev/mem): EBUCC bit 0 = EBU
-		   50/100 MHz, SFTIME[3:0] = SCK_PER (2 = EBU/1), SFCON = the direct-read command (3Bh 1-1-2 = the memory-mapped path) */
 		{ "flash chip (spi-nor probe, SFDP) and how Linux reads it (EBUCC, SFTIME, SFCON)",
 		  "d=/sys/bus/spi/devices/spi0.0/spi-nor; for k in partname manufacturer jedec_id; do echo \"$k: $(cat $d/$k 2>/dev/null)\"; done; "
 		  "[ -r $d/sfdp ] && { echo \"sfdp ($(wc -c < $d/sfdp) bytes):\"; hexdump -C $d/sfdp; }; "
 		  "for a in 0x1ef000c4:EBUCC 0x18000084:SFTIME 0x18000080:SFCON; do echo \"${a#*:} $(" OMNG_BIN_ONU " onurg 32 ${a%:*} 2>/dev/null)\"; done", "" },
 };
-/* BUILD.txt: a fixed command list (the selftest passes its own), masked like a snapshot (pd_mask) */
 static void build_info_cmds(const char *path, const char *const (*cmds)[3], size_t n)
 {
 	struct sb b = { 0 }; char ts[32]; utc_now(ts, sizeof ts, "%Y-%m-%dT%H:%M:%SZ");
 	sb_printf(&b, "# pon_watch build info %s\n# %s\n# %s\n", ts, pd_header(), CRED_NOTICE);
 	for (size_t i = 0; i < n; i++) {
 		sb_printf(&b, "===== %s =====\n", cmds[i][0]);
-		if (!strcmp(cmds[i][2], "cred")) { struct sb t = { 0 }; sb_cmd(&t, cmds[i][1]); cred_kv_filter(&b, t.s ? t.s : ""); free(t.s); }
+		if (!O.proc && strstr(cmds[i][1], "/proc/driver/")) sb_puts(&b, "(not read: " PROC_OFF_WHY ")\n");
+		else if (!strcmp(cmds[i][2], "cred")) { struct sb t = { 0 }; sb_cmd(&t, cmds[i][1]); cred_kv_filter(&b, t.s ? t.s : ""); free(t.s); }
 		else sb_cmd(&b, cmds[i][1]);
 	}
 	pd_mask(&b);
 	write_file(path, b.s, b.n); free(b.s);
 }
 static void build_info(const char *path) { build_info_cmds(path, BUILD_CMDS, NELEM(BUILD_CMDS)); }
-/*@ ------------------------------------------------------------------ the deferred start work (W531 R4, DEFER_START_S above)
- * BUILD.txt and the first pack wait O.defer_s seconds after the daemon starts; every pack — scheduled, SIGUSR1, the clean stop —
- * goes through pack_report(), which writes BUILD.txt first if it is still owed, so no archive ever lacks it. */
 static void (*build_fn)(const char *) = build_info;            /* --selftest: a stub that writes a marker file */
 static int build_done = 1;                                     /* 1 = nothing owed (--pack-only, --once); the daemon sets 0 */
 static void build_ensure(void)
@@ -8184,12 +7395,6 @@ static void build_ensure(void)
 	build_fn(p); build_done = 1;
 }
 static int pack_report(void) { build_ensure(); return pack(); }
-/*@ the stop path's last word (W854: BUILD.txt first if still owed, within the budget, then the pack) and W881's memory rule around it:
-   memory is read at its wait points (stop_phase); the last pack gives way like a scheduled one (pack_watch: a reading under the
-   yield level — already at its first look, before it reads anything —, a steep fall, a request): it reads its whole tree for
-   seconds (DATA W881: the stops of a logger holding a 3 MB history took 12-19 s), and a burst must not wait for it — the tree
-   goes to the reserve (mem_leave above) and what is left is packed, that time to its end (the previous report stays until it is
-   written); after the last word the tree goes to the reserve in every case. */
 static void stop_last_word(void)
 {
 	stop_phase = 1;
@@ -8206,26 +7411,12 @@ static void stop_last_word(void)
 /* Is a pack due after this tick? `sched` = the regular schedule (a slow tick, every pack_every-th); `first_done` = a pack has
    been written by this daemon; `since_s` = seconds since the daemon started. The first pack waits for the deferral; a
    SIGUSR1 (`now`) never waits. */
-/*@ BUILD.txt is owed once the deferral has passed — on its own, not with the first pack (W854). Until W854 only a pack wrote it, and
-   a pack due while memory is low is put off (pack_gate): on r659 the bench spare's MemAvailable stayed under W831's reserve, so the first
-   pack never came, BUILD.txt was never written (a second tester's report had none), and every stop then ran BUILD.txt's ~24
-   commands and was SIGKILLed by procd 20 s later — also 90 s after a start. */
-/*@ W881: BUILD.txt's commands (~24: md5sums of the programs, both flash slots' slot_inspect, apk, sysctl, …) are a small
-   burst of their own — children and page-cache reads a fixed DEFER_START_S after every logger start (a boot, a restart, a respawn).
-   On a unit already short they land on top of whatever is running (DATA, W881 §3: the reset of `n1_f6000` round 1 began with
-   them; W857 §5: `…f` round 1, the largest draw of its 76 rounds, BUILD.txt 60 s after the logger's start). They now WAIT while
-   memory is short at the tick's reading (R.mem_dip: under the yield level, or falling), at most BUILD_WAIT_X times the deferral
-   (10 min at the default) — then they run whatever memory says (W854: every report has BUILD.txt; a stop still writes it when
-   owed). --mem-yield-kb 0 = no wait. */
 #define BUILD_WAIT_X 10
 static int build_due(double since_s)
 {
 	if (build_done || since_s < O.defer_s) return 0;
 	return !(O.mem_yield_kb > 0 && R.mem_dip) || since_s >= (double)O.defer_s * BUILD_WAIT_X;
 }
-/*@ W993 (W988 F1): what the first pack's line says about the refreshes — what the main loop's `sched` really does. Until W993 it
-   printed interval x (slow_every ? slow_every : 1) x pack_every, "every 25s" with the slow tier off, where no scheduled re-pack
-   runs at all (`sched` needs a slow tick). */
 static void pack_refresh_text(char *out, size_t n)
 {
 	if (O.slow_every > 0)
@@ -8240,8 +7431,6 @@ static int pack_due(int sched, int first_done, double since_s, int now)
 	return sched;
 }
 
-/*@ ------------------------------------------------------------------ selftest (offline; host builds only: -DPW_SELFTEST, W911 —
- * port_scoping/scripts/pw_hostbuild.py; the shipped binary carries none of it, ~45 KB of flash) */
 #ifdef PW_SELFTEST
 static int st_fail;
 static void st(int ok, const char *what) { printf("  %s %s\n", ok ? "ok  " : "FAIL", what); if (!ok) st_fail = 1; }
@@ -8254,9 +7443,6 @@ static int plan_errors(const char *text)
 	free(p.e);
 	return bad;
 }
-/*@ ---- D12 (#453): personal data. SYNTHETIC values only (D12 item 4): vendor code SYNT, OUI 02:1a:2b (locally administered),
-   192.0.2.0/24 and 2001:db8::/32 (documentation ranges). Path k plants its own serial/MAC/IPv4/IPv6 (…1k), so every
-   (path, class) pair is checked on its own: 1 CLI reply · 2 /proc dump · 3 kernel log · 4 syslog · 5 BUILD.txt. */
 static const char *st_cli(enum kind k, const char *cmd)
 {
 	(void)k;
@@ -8266,9 +7452,19 @@ static const char *st_cli(enum kind k, const char *cmd)
 }
 static void st_put(const char *path, const char *text) { write_file(path, text, strlen(text)); }
 static char *st_slurp(const char *path) { struct sb t = { 0 }; sb_file(&t, path); if (!t.s) { t.s = strdup(""); } return t.s; }
+/* every credential's name in `b` as the one word `w`: for the clauses that test WHERE a credential is masked (st_names tests which name) */
+static void st_oneword(struct sb *b, const char *w)
+{
+	static const char *const N[] = { "<loid>", "<loid-password>", "<ploam-password>", "<serial>", "<calibration>", "<credential>", "<blanked>" };
+	struct sb o = { 0 };
+	for (const char *p = b->s; p && *p; ) {
+		size_t l = 0;
+		for (size_t i = 0; i < NELEM(N) && !l; i++) if (!strncmp(p, N[i], strlen(N[i]))) l = strlen(N[i]);
+		if (l) { sb_puts(&o, w); p += l; } else sb_add(&o, p++, 1);
+	}
+	free(b->s); *b = o;
+}
 static int st_count(const char *hay, const char *needle) { int n = 0; size_t l = strlen(needle); for (const char *p = hay; l && (p = strstr(p, needle)); p += l) n++; return n; }
-/*@ one snapshot + BUILD.txt + status in the current mode, from the fixtures in td; the syslog lines go in as logd's blobs (the one
-   syslog source since W911: st_logd_msg, below) */
 static void st_logd_msg(struct sb *out, const char *msg, uint32_t prio, uint32_t src, uint64_t ms, int drop_time);
 static void st_pd_run(const char *td, const char *tag, const struct plan *pl, int kfd_w, int lr_w)
 {
@@ -8302,16 +7498,15 @@ static void st_personal(void)
 		snprintf(sn[k], sizeof sn[k], "SYNT5A6B7C1%d", k + 1); snprintf(mac[k], sizeof mac[k], "02:1a:2b:3c:4d:1%d", k + 1);
 		snprintf(ip4[k], sizeof ip4[k], "192.0.2.1%d", k + 1); snprintf(ip6[k], sizeof ip6[k], "2001:db8:0:1%d::1%d", k + 1, k + 1);
 	}
-	/* fixtures: the /proc dump (path 2) and the BUILD.txt command outputs (path 5, plus the keep-as-is controls) */
 	snprintf(procroot, sizeof procroot, "%s/procdrv", td); mkdir(procroot, 0755);
 	snprintf(p, sizeof p, "%s/onu", procroot); mkdir(p, 0755);
 	snprintf(p, sizeof p, "%s/onu/status", procroot);
 	st_put(p, "OMCI downstream = 0\nlan mac 02:1a:2b:3c:4d:12 sn SYNT5A6B7C12 peer 192.0.2.12 v6 2001:db8:0:12::12\n");
-	snprintf(p, sizeof p, "%s/onu/ssb", procroot);           /* the r582 shape: registers, then segment-memory words */
+	snprintf(p, sizeof p, "%s/onu/ssb", procroot);
 	st_put(p, "link\nctrl:  00000000 00000000 00000010 \nlen:     00000010 00000010 00000010 \nlsa table\n"
 	          "bf210000:  000000fc 021a2b3c 00000000 c0000211 33330000 00000000 \nbf210440:  00000000 00000000 5eed1e55 \n");
 	static const char *const bfix[5] = {
-		"Linux synth-host 6.12.94 #0 Thu Sep 10 13:56:04 2026 mips GNU/Linux\n",
+		"Linux synth-host 6.18.67 #0 Thu Sep 10 13:56:04 2026 mips GNU/Linux\n",
 		"rootfstype=squashfs ip=192.0.2.15:192.0.2.1:192.0.2.1:255.255.255.0:synth-host::off ethaddr=02:1a:2b:3c:4d:15 machtype=SFP\n",
 		"lct0      Link encap:Ethernet  HWaddr 02:1A:2B:3C:4D:15\n          inet addr:192.0.2.15  Bcast:192.0.2.255  Mask:255.255.255.0\n"
 		"          inet6 addr: 2001:db8:0:15::15/64 Scope:Global\n          inet6 addr: fe80::1a:2bff:fe3c:4d15/64 Scope:Link\n",
@@ -8325,7 +7520,6 @@ static void st_personal(void)
 	int perr = plan_parse(&pl, "core onu gtcsng\ncore onu lanssg\nslow proc-onu status\nslow proc-onu ssb\n", "selftest-pd", null ? null : stderr) + plan_validate(&pl, null ? null : stderr);
 	if (null) fclose(null);
 	int kp[2], lp[2];
-	/*@ (close-on-exec like the descriptors they stand for: /dev/kmsg, logd's stream — W1012's audit at every child start) */
 	if (perr || pipe2(kp, O_CLOEXEC) || pipe2(lp, O_CLOEXEC)) { st(0, "personal data: fixture plan or pipes (BROKEN PROBE)"); free(pl.e); O.slow_every = save_slow; return; }
 	fcntl(kp[0], F_SETFL, O_NONBLOCK); fcntl(lp[0], F_SETFL, O_NONBLOCK);
 	kmsg_fd = kp[0]; lr_fd = lp[0]; lr_raw.n = 0;
@@ -8334,11 +7528,11 @@ static void st_personal(void)
 	snprintf(run_dir, sizeof run_dir, "%s/RUN", td); runst_reset(0);
 	/* ---- consent OFF (the default): learn the unit as pd_learn() does on the unit, from the same fixtures */
 	O.personal = 0; pd_reset();
-	pd_learn_uci(bfix[3]); pd_learn_cmdline(bfix[1]); pd_learn_serial(st_cli(K_ONU, "gtcsng")); pd_learn_mac("02:1a:2b:3c:4d:15");
+	pd_learn_uci(bfix[3]); pd_learn_cmdline(bfix[1]); pd_learn_serial(st_cli(K_ONU, "gtcsng")); pd_learn_mac("02:1a:2b:3c:4d:15", "host");
 	snprintf(pd_host, sizeof pd_host, "synth-host");
 	mkdir(run_dir, 0755); memset(dl_full_for, 0, sizeof dl_full_for);
 	st_pd_run(td, "M", &pl, kp[1], lp[1]);
-	{   /*@ the delta streams' own files (2026-10-01): written, and masked exactly like the snapshot (consent OFF) */
+	{
 		char kl[800], sl[800]; snprintf(kl, sizeof kl, "%s/%s", run_dir, KLOG_NAME); snprintf(sl, sizeof sl, "%s/%s", run_dir, SLOG_NAME);
 		char *k = st_slurp(kl), *y = st_slurp(sl);
 		st(k && !strncmp(k, "# pon_watch tick=0 uptime=", 26) && strstr(k, "[onu] serial number: SYNT********") && !strcasestr(k, "5a6b7c13")
@@ -8370,13 +7564,13 @@ static void st_personal(void)
 		             !strcasestr(M, mac[k]) && !strcasestr(M, nic) && strcasestr(M, "02:1a:2b:xx:xx:xx"),
 		             !strstr(M, ip4[k]),
 		             !strstr(M, ip6[k]) };
-		/* the serial is a CREDENTIAL — with consent too only its vendor code is left */ /*@ D38 */
+		/* the serial is a CREDENTIAL — with consent too only its vendor code is left */
 		int b[4] = { !strcasestr(C, sn[k]) && strstr(C, "SYNT********") != NULL, strcasestr(C, mac[k]) != NULL, strstr(C, ip4[k]) != NULL,
 		             strstr(C, ip6[k]) != NULL };
 		static const char *const cls[4] = { "serial (and its 8 hex digits)", "MAC (and its NIC part)", "IPv4", "IPv6" };
 		for (int c = 0; c < 4; c++) {
 			snprintf(m, sizeof m, "personal OFF: %s — the planted %s is absent", pathname[k], cls[c]); st(a[c], m);
-			if (c == 0) snprintf(m, sizeof m, "personal ON:  %s — the planted serial keeps only its vendor code (D38: a credential)", pathname[k]);
+			if (c == 0) snprintf(m, sizeof m, "personal ON:  %s — the planted serial keeps only its vendor code (a credential)", pathname[k]);
 			else snprintf(m, sizeof m, "personal ON:  %s — the planted %s is present", pathname[k], cls[c]);
 			st(b[c], m);
 			pd_ok += a[c] + b[c]; pd_n += 2;
@@ -8384,14 +7578,14 @@ static void st_personal(void)
 	}
 	st(!strcasestr(sM, "2001:db8") && !strcasestr(bM, "2001:db8") && !strstr(sM, "192.0.2.") && !strstr(bM, "192.0.2.") && !strcasestr(sM, "5a6b7c1") && !strcasestr(bM, "5a6b7c1"),
 	   "personal OFF: no fragment of any planted address or serial is left anywhere (2001:db8 / 192.0.2. / 5a6b7c1)");
-	st(strstr(sM, "53594E54********") != NULL && strstr(bM, "021a2bxxxxxx") != NULL,
+	st(strstr(sM, "53594E54********") != NULL && strstr(bM, "021a2bxxxxxx#host") != NULL && strstr(sM, "53594E54********#own") != NULL,
 	   "personal OFF: the unit's own serial digits inside the 16-hex form and its own MAC as 12 hex are masked, prefix kept");
 	st(!strstr(sM, "synth-phone") && strstr(sM, "<client-name>") && !strstr(sM, "SYNTHLOID1") && strstr(sM, "<loid>")
 	   && !strstr(bM, "synth-host") && st_count(bM, "<hostname>") == 2 && !strstr(bM, "deadbeef") && strstr(bM, "<duid>"),
 	   "personal OFF: dnsmasq client name, LOID, uname/ip= host name and DUID become <client-name> <loid> <hostname> <duid>");
 	st(strstr(sC, "synth-phone") && !strstr(sC, "SYNTHLOID1") && strstr(sC, "<loid>") && strstr(bC, "synth-host") && strstr(bC, "deadbeef"),
-	   "personal ON: the client name, host name and DUID are recorded; the LOID is <loid> (D38: a credential, never included)");
-	{ /* IO4: the A0h vendor serial a user may set (uci a0_vendor_sn) and stock2's dead serial_no, in `uci show sfp_eeprom` */ /*@ W680 */
+	   "personal ON: the client name, host name and DUID are recorded; the LOID is <loid> (a credential, never included)");
+	{
 		static const char vs[] = "sfp_eeprom.default.a0_vendor_sn='SYNVSN7Q'\nsfp_eeprom.default.serial_no='SYNVSN8Q'\n"
 		                         "sfp_eeprom.default.a0_vendor_name='ACMEKEEP'\n[onu] serial_number=HWTC0000ABCD keep\n";
 		struct sb t = { 0 };
@@ -8428,7 +7622,7 @@ static void st_personal(void)
 				   && strstr(k.s, "device='lct0'") && strstr(k.s, "@rule[1].name='<owner-text>'") && strstr(k.s, "@redirect[0].name='<owner-text>'"),
 				   "personal OFF: descriptions, notes, names and client ids the owner typed become <owner-text>; zones, an empty value and OpenWrt's names stay");
 			} else st(strstr(t.s, K1) && st_count(k.s, "ZqText") == 6, "personal ON: the fingerprint and the owner's texts are recorded");
-			st(!strstr(k.s, "ZqKey") && strstr(k.s, "private_key=<blanked>") && strstr(k.s, "preshared_key=<blanked>"),
+			st(!strstr(k.s, "ZqKey") && strstr(k.s, mode ? "private_key=<blanked>" : "private_key=<key>") && strstr(k.s, mode ? "preshared_key=<blanked>" : "preshared_key=<key>"),
 			   "the network configuration's private and preshared keys are blanked, both modes");
 			free(t.s); free(k.s);
 		}
@@ -8454,25 +7648,22 @@ static void st_personal(void)
 	st(!strstr(sM, "SECRETPW") && !strstr(sC, "SECRETPW"), "credentials: password= values are redacted in BOTH modes (sb_redacted is independent of consent)");
 	st(cred_attr(247, 10, 0) && cred_attr(247, 2, 1) && !cred_attr(247, 3, 0) && cred_attr(250, 5, 0) && cred_attr(250, 6, 0)
 	   && cred_attr(65296, 2, 0) && cred_attr(65296, 3, 0) && cred_attr(65317, 4, 0) && cred_attr(256, 3, 0) && !cred_attr(131, 1, 0),
-	   "credentials: ZTE's (W681, #526 D12) — ME 247 attribute 10 (and an extended 247 message), the WHOLE of 250 / 65296 / 65317 — blanked; 247 a3 kept");
+	   "credentials: ZTE's — ME 247 attribute 10 (and an extended 247 message), the WHOLE of 250 / 65296 / 65317 — blanked; 247 a3 kept");
 	st(cred_attr(65323, 1, 0) && cred_attr(65323, 2, 0) && cred_attr(65323, 3, 0) && cred_attr(65323, 4, 0) && cred_attr(65323, 5, 0)
 	   && cred_attr(65323, 16, 0) && cred_attr(65323, 3, 1) && !cred_attr(65322, 2, 0) && !cred_attr(65329, 1, 0),
-	   "credentials: FiberHome's PPPoE configuration (W1439) — the WHOLE of ME 65323 (user names, passwords) blanked; 65322 / 65329 not");
+	   "credentials: FiberHome's PPPoE configuration — the WHOLE of ME 65323 (user names, passwords) blanked; 65322 / 65329 not");
 	st(cred_attr(65349, 1, 0) && cred_attr(65349, 8, 0) && cred_attr(65349, 15, 0) && cred_attr(65349, 16, 0) && cred_attr(65349, 2, 1)
 	   && !cred_attr(65348, 1, 0) && !cred_attr(65350, 1, 0),
-	   "credentials: FiberHome's class 65349 (W1439 part FHB: fifteen strings of unknown content) — the WHOLE class blanked; 65348 / 65350 not");
+	   "credentials: FiberHome's class 65349 (fifteen strings of unknown content) — the WHOLE class blanked; 65348 / 65350 not");
 	st(cred_attr(6, 3, 0) && cred_attr(6, 1, 1) && cred_attr(6, 15, 0) && !cred_attr(6, 1, 0) && !cred_attr(6, 4, 0) && !cred_attr(6, 5, 0)
 	   && !cred_attr(6, 9, 0) && !cred_attr(6, 14, 0),
-	   "credentials: the circuit pack's serial number (W813, ME 6 attribute 3 = the GTC serial) blanked, also past its 14 attributes and in an extended 6 message; its type / version / vendor id / equipment id kept");
+	   "credentials: the circuit pack's serial number (ME 6 attribute 3 = the GTC serial) blanked, also past its 14 attributes and in an extended 6 message; its type / version / vendor id / equipment id kept");
 	st(strstr(bM, "\n# " PD_MASKED "\n# " CRED_NOTICE "\n") && strstr(bC, "\n# " PD_INCLUDED "\n# " CRED_NOTICE "\n"),
-	   "header: BUILD.txt says in one sentence, in both modes, that the serial, the PLOAM password, the LOID and the LOID password are never included (D38)");
+	   "header: BUILD.txt says in one sentence, in both modes, that the serial, the PLOAM password, the LOID and the LOID password are never included");
 	st(strstr(bM, "\n# " PD_MASKED "\n") && strstr(bC, "\n# " PD_INCLUDED "\n") && strstr(jM, "\"personal\":0}")
 	   && strstr(jC, "\"personal\":1}"),
 	   "header: BUILD.txt says 'personal data: masked (no consent)' / 'included (user consent)', the status JSON personal 0 / 1");
-	{ /*@ D38: the unit's OWN credentials as configured (U-Boot env + /etc/config/gpon, read by cred_learn at start) never leave
-	     the unit, in clear, decoded or hex form, WITH consent too; a MAC (personal) stays with consent; the vendor default and
-	     a value of one repeated character teach nothing (they would rewrite every run of zeros). Every canary mixes letters and
-	     digits: a value of ordinary text's shape is masked only where it is printed as a credential (W1285, its own clause) */
+	{
 		static const char env[] = "nSerial=ZQTC1A2B3C4D\nnPassword=0x5a 0x51 0x50 0x57 0x44 0x43 0x41 0x4e 0x34 0x52\n"
 		                          "omci_loid=ZQLOIDCANARY77\nomci_lpwd=ZQLPWD88\nbootdelay=5\n"
 		                          "gpon.onu.ploam_password='0000000000'\ngpon.onu.omci_lpwd='0000'\n";
@@ -8486,17 +7677,14 @@ static void st_personal(void)
 			           && strstr(t.s, "g ZQTC********") && strstr(t.s, "h 5a515443********");
 			int kept = t.s && strstr(t.s, "j 0000000000") && strstr(t.s, "k bootdelay=5") && (mode ? strstr(t.s, "02:1a:2b:3c:4d:99") != NULL
 			                                                                                     : strstr(t.s, "02:1a:2b:xx:xx:xx") != NULL);
-			st(gone && kept, mode ? "credentials (D38) consent ON: the unit's LOID, LOID password and PLOAM password (clear, decoded, hex) and "
+			st(gone && kept, mode ? "credentials consent ON: the unit's LOID, LOID password and PLOAM password (clear, decoded, hex) and "
 			                        "its serial digits are gone, the serial keeps its vendor code; the MAC, zeros and other values are kept"
-			                      : "credentials (D38) consent OFF: the same credentials gone; the MAC masked as personal");
+			                      : "credentials consent OFF: the same credentials gone; the MAC masked as personal");
 			if (!(gone && kept)) printf("    got: %s", t.s ? t.s : "(null)\n");
 			free(t.s);
 		}
 	}
-	{ /*@ W1285 (TASKS #719): a learned credential with the shape of ordinary text — a word or a number (kytech's r674 learned
-	     three words; "<credential>.notice", "Forwarding<credential>TTL", "the <credential>'s consent") — is masked where it is
-	     printed AS a credential (a credential's name, then '=' / ':' or a quote) and nowhere else; its derived hex and every
-	     value of another shape still everywhere; FS.com's onu_ploam is learned, and blanked by name in UCI / env lines */
+	{
 		static const char env[] = "omci_loid=user\nomci_lpwd=Default\nnPassword=0x70 0x61 0x73 0x73 0x77 0x6f 0x72 0x64 0x00 0x00\n"
 		                          "onu_ploam=ZQFS9PLOAM\nonu_loid=10000\n";
 		static const char txt[] =
@@ -8513,42 +7701,39 @@ static void st_personal(void)
 			           && strstr(t.s, "Ip: Forwarding DefaultTTL InReceives ForwardingDefaultTTL userlocal\n")
 			           && strstr(t.s, "only with the user's consent; PLOAM password unchanged; vendor default; pid_max: default: 32768; max 10000 entries\n")
 			           && strstr(t.s, " K pwd=Defaults L\n");
-			int gone = t.s && strstr(t.s, "A \"omci_lpwd\":\"<credential>\" B fw_setenv omci_lpwd '<credential>' C Setting LOID Password: "
-			                              "<credential>. D ploam_password='<credential>' E secret=<credential> F\n")
-			           && strstr(t.s, "G free <credential> text H dump <credential> end J hex <credential> end K");
-			int kv = k.s && strstr(k.s, "onu_ploam=<blanked>\n") && strstr(k.s, "bootdelay=5\n");
-			st(kept && gone && kv, mode ? "credentials (W1285) consent ON: a learned word or number is masked only where it is printed as a "
+			/* (each called after the name it stands behind, whatever it was learned as: "password" is the PLOAM password here) */
+			int gone = t.s && strstr(t.s, mode ? "A \"omci_lpwd\":\"<credential>\" B fw_setenv omci_lpwd '<credential>' C Setting LOID Password: "
+			                              "<credential>. D ploam_password='<credential>' E secret=<credential> F\n"
+			                            : "A \"omci_lpwd\":\"<loid-password>\" B fw_setenv omci_lpwd '<loid-password>' C Setting LOID Password: "
+			                              "<password>. D ploam_password='<ploam-password>' E secret=<loid> F\n")
+			           && strstr(t.s, mode ? "G free <credential> text H dump <credential> end J hex <credential> end K"
+			                               : "G free <ploam-password> text H dump <ploam-password> end J hex <loid> end K");
+			int kv = k.s && strstr(k.s, mode ? "onu_ploam=<blanked>\n" : "onu_ploam=<ploam-password>\n") && strstr(k.s, "bootdelay=5\n");
+			st(kept && gone && kv, mode ? "credentials consent ON: a learned word or number is masked only where it is printed as a "
 			                              "credential — ordinary text keeps its words; its hex and other values masked everywhere; onu_ploam learned and blanked"
-			                            : "credentials (W1285) consent OFF: the same");
+			                            : "credentials consent OFF: the same");
 			if (!(kept && gone && kv)) printf("    got: %s    kv: %s", t.s ? t.s : "(null)\n", k.s ? k.s : "(null)\n");
 			free(t.s); free(k.s);
 		}
 	}
-	{ /*@ W1451 AL: gpon.onu.olt_image_sink (W1451 FWC, CRED_KEYS CK_VALUE) — where the module sends every firmware the OLT pushes;
-	     an ftp:// URL may hold a user and a password. Its UCI line reads <blanked> and its whole value is learned, so the URL is
-	     masked anywhere else (an agent trial's old / new value in agent.json, a log line) — in BOTH modes: consent lets personal
-	     data out, never a password. Synthetic values (ZQ…) */
+	{
 		static const char uci[] = "gpon.onu.olt_image_sink='ftp://zquser:ZQSINKPW9@192.0.2.7:2121/up/'\ngpon.onu.olt_fw_guard='1'\n";
 		static const char txt[] = "{\"target\":\"uci:gpon.onu.olt_image_sink\",\"old\":null,\"new\":\"ftp://zquser:ZQSINKPW9@192.0.2.7:2121/up/\"}\n";
 		for (int mode = 0; mode < 2; mode++) {
 			struct sb t = { 0 }, k = { 0 };
 			O.personal = mode; pd_reset(); cred_learn_kv(uci);
 			cred_kv_filter(&k, uci); sb_puts(&t, txt); pd_mask(&t);
-			int kv = k.s && strstr(k.s, "gpon.onu.olt_image_sink=<blanked>\n") && strstr(k.s, "gpon.onu.olt_fw_guard='1'\n");
+			int kv = k.s && strstr(k.s, mode ? "gpon.onu.olt_image_sink=<blanked>\n" : "gpon.onu.olt_image_sink=<firmware-url>\n") && strstr(k.s, "gpon.onu.olt_fw_guard='1'\n");
 			int gone = t.s && !strstr(t.s, "ZQSINKPW9") && !strstr(k.s ? k.s : "", "ZQSINKPW9")
 			           && strstr(t.s, "\"target\":\"uci:gpon.onu.olt_image_sink\"");
-			st(kv && gone, mode ? "credentials (W1451 AL) consent ON: gpon.onu.olt_image_sink's line reads <blanked> and its URL (an ftp "
+			st(kv && gone, mode ? "credentials consent ON: gpon.onu.olt_image_sink's line reads <blanked> and its URL (an ftp "
 			                      "password) is masked in any other text; the option's name and the next line are kept"
-			                    : "credentials (W1451 AL) consent OFF: the same");
+			                    : "credentials consent OFF: the same");
 			if (!(kv && gone)) printf("    got: %s    kv: %s", t.s ? t.s : "(null)\n", k.s ? k.s : "(null)\n");
 			free(t.s); free(k.s);
 		}
 	}
-	{ /*@ TASKS #791 (W1335): the IDENTITY values are learned like the credentials and masked, without consent only, as role
-	     placeholders wherever they occur — the owner's (PROFILE_FIELDS' personal rows, from their UCI homes) and the OLT's
-	     (omcid.json's `olt` members the SCHEMA classes personal: a member it classes diagnostic stays); a value of ordinary text's
-	     shape only where it is printed as a value; the hex of every value everywhere. D40: the 4-letter maker codes (the owner's
-	     vendor id, the OLT's) are diagnostic in both tables — learned by nobody, kept everywhere */
+	{
 		static const char uci[] = "gpon.onu=onu\ngpon.onu.vendor_id='ZQVN'\ngpon.onu.equipment_id='ZQEQ123'\n"
 		                          "gpon.onu.ont_version='ZQVNZQEQ123v1'\ngpon.onu.omcid_version='ZQSW9V1.2.3'\ngpon.onu.omcid_version2=''\n";
 		static const char schema[] = "{\"tools\":{\"omcid\":{\"olt\":{\"known\":\"bool|diagnostic\",\"vendor_id\":\"str?|diagnostic\","
@@ -8568,15 +7753,15 @@ static void st_personal(void)
 		for (int mode = 0; mode < 2; mode++) {
 			struct sb t = { 0 };
 			O.personal = mode; pd_reset(); cred_learn_kv(uci); cred_learn_kv("nSerial=ZQTC1A2B3C4D\n"); sb_puts(&t, txt); pd_mask(&t);
-			st(!strcmp(sn_vendor, "ZQTC"), "identity (D40): the learned serial's maker code is kept for INDEX.txt's serial_vendor= line");
+			st(!strcmp(sn_vendor, "ZQTC"), "identity: the learned serial's maker code is kept for INDEX.txt's serial_vendor= line");
 			int ok = dok && t.s && (mode ? !strcmp(t.s, txt)
 			    : strstr(t.s, "A [omcid] Patching MIB identity: vendor=ZQVN hw_ver=<ont_version> equip=<equipment_id> B\n")
 			      && strstr(t.s, "C gpon.onu.vendor_id='ZQVN' D gpon.onu.omcid_version='<sw_version_0>' E\n")
 			      && strstr(t.s, "F [omcid] the OLT's vendor id 5a514f56 is remembered G olt_vendor=ZQOV H \"vendor_id\":\"ZQOV\" I\n")
 			      && strstr(t.s, "J free <olt.equipment_id> and <olt.version> text K note ZQDIAGNOTE7 L a ZQVN word M the OLT last seen is ZQOV N\n"));
-			st(ok, mode ? "identity (#791) consent ON: the owner's and the OLT's identity values are kept as read"
-			            : "identity (#791) consent OFF: the owner's personal label values (PROFILE_FIELDS' report class, from UCI) and the OLT's personal members "
-			              "(omcid.json, by the schema's class) become role placeholders in any line, their hex too; the maker codes (D40: diagnostic "
+			st(ok, mode ? "identity consent ON: the owner's and the OLT's identity values are kept as read"
+			            : "identity consent OFF: the owner's personal label values (PROFILE_FIELDS' report class, from UCI) and the OLT's personal members "
+			              "(omcid.json, by the schema's class) become role placeholders in any line, their hex too; the maker codes (diagnostic "
 			              "in both tables) and a member the schema calls diagnostic stay");
 			if (!ok) printf("    got: %s", t.s ? t.s : "(null)\n");
 			free(t.s);
@@ -8586,32 +7771,28 @@ static void st_personal(void)
 			strip_schema = "/nonexistent/status_schema_v1.json";
 			O.personal = 0; pd_reset(); sb_puts(&t, txt); pd_mask(&t);
 			int ok = dok && t.s && strstr(t.s, "K note <olt.note> L") && strstr(t.s, "J free <olt.equipment_id> and");
-			st(ok, "identity (#791) without a readable schema every string member of omcid.json's `olt` is masked (fail closed)");
+			st(ok, "identity without a readable schema every string member of omcid.json's `olt` is masked (fail closed)");
 			if (!ok) printf("    got: %s", t.s ? t.s : "(null)\n");
 			free(t.s);
 		}
 		omng_dir = sod; strip_schema = ssch; pd_reset();
 		if (dok) { unlink(sp); unlink(dp); rmdir(dir); }
 	}
-	{ /*@ W1334 §5.6, §5.4.1's D12 table: a CUSTOM PROFILE in `uci show gpon` (BUILD.txt) — every option by its class: the label
-	     personal; a cell item by its PROFILE_FIELDS row's report (a diagnostic row's value kept; a personal row's — a common
-	     coordinate a hand edit can hold —, a coordinate no row has and an item with no '=' masked: fail closed); every other
-	     option diagnostic but one the list does not name; the section's name personal. Masked without consent only, as role
-	     placeholders; with consent as read */
+	{
 		static const char uci[] =
 			"gpon.onu=onu\ngpon.onu.persona='u_zqhouse'\n"
 			"gpon.u_zqhouse=profile\ngpon.u_zqhouse.label='Casa ZQLABEL77'\ngpon.u_zqhouse.base='auto'\n"
 			"gpon.u_zqhouse.cell='256.4=1' '257.3=4242' '7.0.5=ZQPRODCODE9' '257.1=ZQEQCELL5' '99.9=ZQNOROW3' 'ZQNOEQ8'\n"
 			"gpon.u_zqhouse.policy='unsupported=refuse' 'iop_mask=32'\ngpon.u_zqhouse.fact='+model.policy'\n"
 			"gpon.u_zqhouse.zq_new='ZQNEWOPT6'\n"
-			"gpon.u_zqspare=profile\ngpon.u_zqspare.base='auto'\n";       /* (G1b: a section gpon.onu.persona does not name) */
+			"gpon.u_zqspare=profile\ngpon.u_zqspare.base='auto'\n";       /* (a section gpon.onu.persona does not name) */
 		for (int mode = 0; mode < 2; mode++) {
 			struct sb t = { 0 }, k = { 0 };
 			O.personal = mode; pd_reset(); cred_learn_kv(uci); cred_kv_filter(&k, uci); sb_add(&t, k.s, k.n);
 			sb_puts(&t, "omcid: cells ZQEQCELL5 ZQNOROW3\n");    /* (a personal item's value in any text: learned, masked) */
 			pd_mask(&t);
-			/* G1b: an item THE validator refuses — a common cell (257.1), a coordinate no row has, an item with no '=' — is never
-			   quoted, in both modes */ /*@ F3 */
+			/* an item THE validator refuses — a common cell (257.1), a coordinate no row has, an item with no '=' — is never
+			   quoted, in both modes */
 			int ok = t.s && (mode ? strstr(t.s, "gpon.onu.persona='u_zqhouse'\ngpon.u_zqhouse=profile\ngpon.u_zqhouse.label='Casa ZQLABEL77'\n"
 			                  "gpon.u_zqhouse.base='auto'\n"
 			                  "gpon.u_zqhouse.cell='256.4=1' '257.3=4242' '7.0.5=ZQPRODCODE9' '<refused>' '<refused>' '<refused>'\n"
@@ -8626,19 +7807,16 @@ static void st_personal(void)
 			                  "gpon.<profile.name>=profile\ngpon.<profile.name>.base='auto'\n")
 			      && !strstr(t.s, "ZQLABEL") && !strstr(t.s, "ZQEQCELL") && !strstr(t.s, "ZQNOROW") && !strstr(t.s, "ZQNOEQ")
 			      && strstr(t.s, "omcid: cells <equipment_id> <profile.cell>\n") && !strstr(t.s, "zqhouse") && !strstr(t.s, "zqspare") && !strstr(t.s, "ZQNEWOPT"));
-			st(ok, mode ? "custom profile (W1334) consent ON: a profile section in `uci show gpon` as read, but the items THE validator "
+			st(ok, mode ? "custom profile consent ON: a profile section in `uci show gpon` as read, but the items THE validator "
 			              "refuses (a common cell, a coordinate no row has, an item with no '='): <refused>"
-			            : "custom profile (W1334) consent OFF: the label, the section's name and an option the registry does not name become "
+			            : "custom profile consent OFF: the label, the section's name and an option the registry does not name become "
 			              "placeholders by position, the refused items <refused>; a diagnostic row's cell item (256.4, 257.3, 7.0.5), base, "
 			              "policy and fact stay");
 			if (!ok) printf("    got: %s", t.s ? t.s : "(null)\n");
 			free(t.s); free(k.s);
 		}
 	}
-	{ /*@ W1446 ED1 (4), TASKS #871: THE UNIT'S OWN CARD VALUES (gpon.onu.unit_cell) are learned from `uci show gpon` and masked
-	     without consent as <unit_cell> wherever they stand — the uci line's own text, a log line, the hex of a value's bytes (a
-	     card serial with a zero byte inside: its hex) —; a circuit pack's vendor id (6.257.5, a maker code: D40) stays; with
-	     consent everything as read */
+	{
 		static const char uci[] = "gpon.onu=onu\ngpon.onu.unit_cell='5.257.5=ZQCARDEQUIP77' '6.257.3=ZQ\\x00\\x01CRDS' '6.257.5=ZQVN'\n";
 		static const char txt[] = "A omcid: card ZQCARDEQUIP77 B\nC upload 5A514341524445515549503737 D\nE serial 5a51000143524453 F\n"
 		                          "G vendor ZQVN H\n";
@@ -8651,9 +7829,9 @@ static void st_personal(void)
 			    : !strstr(t.s, "ZQCARDEQUIP") && !strcasestr(t.s, "5a514341524445515549503737") && !strcasestr(t.s, "5a51000143524453")
 			      && !strstr(t.s, "CRDS") && strstr(t.s, "A omcid: card <unit_cell> B\n") && strstr(t.s, "E serial <unit_cell> F\n")
 			      && strstr(t.s, "G vendor ZQVN H\n") && strstr(t.s, "'6.257.5=ZQVN'"));
-			st(ok, mode ? "unit card values (W1446 ED1) consent ON: gpon.onu.unit_cell and its values in any text as read"
-			            : "unit card values (W1446 ED1) consent OFF: every card value of gpon.onu.unit_cell becomes <unit_cell> — in the uci "
-			              "line, a log line, the hex of its bytes (a serial with a zero byte inside) —; the vendor id (D40) stays");
+			st(ok, mode ? "unit card values consent ON: gpon.onu.unit_cell and its values in any text as read"
+			            : "unit card values consent OFF: every card value of gpon.onu.unit_cell becomes <unit_cell> — in the uci "
+			              "line, a log line, the hex of its bytes (a serial with a zero byte inside) —; the vendor id stays");
 			if (!ok) printf("    got: %s", t.s ? t.s : "(null)\n");
 			free(t.s); free(k.s);
 		}
@@ -8661,7 +7839,7 @@ static void st_personal(void)
 	}
 	{ /* a custom profile's NAME is personal wherever it stands — gpon.onu.persona naming a section that is not there
 	     (a name the resolver cannot find is still the owner's text) is masked like a section's own name, in a status document's
-	     member and a log line too; a library model's name there stays (diagnostic) */ /*@ W1334 part G1b */
+	     member and a log line too; a library model's name there stays (diagnostic) */
 		static const char uci[] = "gpon.onu=onu\ngpon.onu.persona='u_zqgone'\n";
 		static const char lib[] = "gpon.onu=onu\ngpon.onu.persona='zq_lib_model'\n";
 		static const char txt[] = "{\"base\":{\"option\":{\"value\":\"u_zqgone\"}}} the custom profile u_zqgone is not in the "
@@ -8673,8 +7851,8 @@ static void st_personal(void)
 			int ok = t.s && (mode ? strstr(t.s, "u_zqgone") && strstr(t.s, "zq_lib_model")
 			    : strstr(t.s, "gpon.onu.persona='<profile.name>'\n") && strstr(t.s, "{\"base\":{\"option\":{\"value\":\"<profile.name>\"}}} "
 			                  "the custom profile <profile.name> is not in the configuration; zq_lib_model answers") && !strstr(t.s, "zqgone"));
-			st(ok, mode ? "custom profile (W1334) consent ON: gpon.onu.persona's custom profile name as read"
-			            : "custom profile (W1334) consent OFF: gpon.onu.persona naming a custom profile with no section is masked "
+			st(ok, mode ? "custom profile consent ON: gpon.onu.persona's custom profile name as read"
+			            : "custom profile consent OFF: gpon.onu.persona naming a custom profile with no section is masked "
 			              "(<profile.name>) in the UCI line, a document member and a log line; a library model's name stays");
 			if (!ok) printf("    got: %s", t.s ? t.s : "(null)\n");
 			free(t.s); free(k.s);
@@ -8685,7 +7863,7 @@ static void st_personal(void)
 	     is printed as a credential. The UCI line goes (cred_kv_filter), a status document's `label` / `value` / `hex` go (json_blank),
 	     the value is masked in any text (learned as a credential). The profile section comes BEFORE the credential's own option (both
 	     are read before either is used). Positive control: the same texts with another LOID — kept with consent, so the probe sees
-	     them */ /*@ W1334 (D38) */
+	     them */
 		static const char *const uci[2] = {
 			"gpon.u_zqcred=profile\ngpon.u_zqcred.label='my line 1234567890'\ngpon.u_zqcred.cell='7.0.5=1234567890' '256.4=2'\n"
 			"gpon.u_zq1234567890=profile\ngpon.u_zq1234567890.base='auto'\ngpon.onu=onu\ngpon.onu.omci_loid='1234567890'\n",
@@ -8704,12 +7882,13 @@ static void st_personal(void)
 				cred_kv_filter(&k, uci[ctl]); pd_mask(&k);
 				json_blank(doc, strlen(doc), &j, NULL); pd_mask(&j);
 				sb_puts(&t, txt); pd_mask(&t);
+				if (!mode) { st_oneword(&k, "<blanked>"); st_oneword(&j, "<blanked>"); st_oneword(&t, "<credential>"); }
 				int ok;
 				if (!ctl)
 					ok = k.s && j.s && t.s && !strstr(k.s, "1234567890") && !strstr(j.s, "1234567890") && !strstr(t.s, "1234567890")
 					     && !strcasestr(j.s, "31323334353637383930")
 					     && strstr(k.s, ".label='<blanked>'\n") && strstr(k.s, ".cell='<blanked>' '256.4=2'\n")
-					     && strstr(k.s, "gpon.<credential>=profile\ngpon.<credential>.base='auto'\n")
+					     && strstr(k.s, mode ? "gpon.<credential>=profile\ngpon.<credential>.base='auto'\n" : "gpon.<blanked>=profile\ngpon.<blanked>.base='auto'\n")
 					     && strstr(j.s, "\"label\":\"<blanked>\"") && strstr(j.s, "\"value\":\"<blanked>\",\"hex\":\"<blanked>\"")
 					     && strstr(j.s, "{\"value\":\"2\",\"hex\":\"02\"") && strstr(t.s, "custom profile <credential> is in force");
 				else if (mode)
@@ -8720,13 +7899,13 @@ static void st_personal(void)
 					ok = k.s && j.s && t.s && strstr(k.s, "gpon.<profile.name>.label='<profile.label>'\n")
 					     && strstr(k.s, "'7.0.5=1234567890' '256.4=2'\n") && strstr(j.s, "\"value\":\"1234567890\"")
 					     && strstr(t.s, "custom profile <profile.label> is in force");
-				st(ok, ctl ? (mode ? "custom profile (W1334) positive control, consent ON: the same label, cell, name and document with another "
+				st(ok, ctl ? (mode ? "custom profile positive control, consent ON: the same label, cell, name and document with another "
 				                     "LOID are kept as read"
-				                   : "custom profile (W1334) positive control, consent OFF: with another LOID the label and the names are "
+				                   : "custom profile positive control, consent OFF: with another LOID the label and the names are "
 				                     "personal placeholders, the cell value (a diagnostic row's) stays")
-				           : (mode ? "custom profile (W1334) consent ON: a credential typed into a label, a cell and a section's name — an "
+				           : (mode ? "custom profile consent ON: a credential typed into a label, a cell and a section's name — an "
 				                     "ordinary number — is blanked in the UCI lines, in a document's label / value / hex, and masked in any text"
-				                   : "custom profile (W1334) consent OFF: the same"));
+				                   : "custom profile consent OFF: the same"));
 				if (!ok) printf("    got: %s    %s\n    %s", k.s ? k.s : "(null)\n", j.s ? j.s : "(null)", t.s ? t.s : "(null)\n");
 				free(t.s); free(k.s); free(j.s);
 			}
@@ -8742,8 +7921,6 @@ static void st_personal(void)
 	   once consent is off; directories that are not ours are never touched */
 	{
 		char tree[600], pk[600]; snprintf(tree, sizeof tree, "%s/tree", td); mkdir(tree, 0755); snprintf(pk, sizeof pk, "%s/r.tgz", td);
-		/*@ (W1433 AU2) rd[0] holds every kind of a run's file, the step trace and a file mid-write included; rd[4] was recorded with
-		   consent and holds a file that is not the logger's, and so does the masked rd[1]: neither file is ever packed */
 		static const char *const rd[5] = { "20260925T101500Z-0000aaaa", "20260925T101600Z-0000bbbb", "20260925T101700Z-0000cccc", "keepme",
 		                                   "20260925T101800Z-0000dddd" };
 		static const char *const body[5] = { "PERSONALRUN\n", "MASKEDRUN\n", "LEGACYRUN\n", "NOTOURS\n", "HELDRUN\n" };
@@ -8782,9 +7959,6 @@ static void st_personal(void)
 			   "consent OFF: a consented run holding a file that is not the logger's loses its own files and keeps that file and its CONSENT mark (removed last), so it stays out of the report");
 			free(cv);
 		}
-		/*@ r684 part RV1 (review C F1): the REPORT FILE, judged by its own INDEX.txt (omng_report.h, gh_issue's judge): with
-		   consent off, an archive made WITH consent (what a consent logger writes as it stops) and a file that is not the
-		   logger's archive go; a no-consent archive stays (W881: until the next pack replaces it); with consent on nothing goes */
 		O.personal = 1; pack();
 		int on_kept = !report_purge() && !access(pk, F_OK);
 		O.personal = 0;
@@ -8800,8 +7974,6 @@ static void st_personal(void)
 		st(on_kept && cons_gone && masked_kept && on_kept2 && bad_gone && none_ok,
 		   "consent OFF: the report file goes unless its own INDEX.txt says it was made without consent (a consent archive, a "
 		   "file that is not the logger's archive); a no-consent archive stays; consent ON: nothing goes");
-		/* r684 part RV1b: a pack killed mid-write left <pack>.<pid>.tmp — a dead pid's and a live process's that is no pon_watch
-		   go, in both modes; this process's own, another name, and a non-numbered one stay */
 		{
 			long dead = 0; char pm[32] = ""; read_str("/proc/sys/kernel/pid_max", pm, sizeof pm); dead = atol(pm) + 7;
 			char t1[700], t2[700], t3[700], t4[700], t5[700];
@@ -8828,10 +8000,6 @@ static void st_personal(void)
 	snprintf(p, sizeof p, "rm -rf '%s'", td); if (system(p)) { /* best effort */ }
 	printf("  (personal data: %d of %d path x class x mode clauses hold)\n", pd_ok, pd_n);
 }
-/*@ ---- W891: logd's stream (the blobs logd writes into the pipe its `read` call returns) -> logread's lines. The blobs are built
-   here byte for byte as libubox's blob_buf builds logd's (log_fill_msg: msg, id, priority, source, time); the transport itself
-   (logd_open over the real libubus) is proved by pon_watch_logd_box.py, the line rule against logread.c by pon_watch_equiv.py;
-   the host build's libubus is pw_host/libubus.h, whose logd is unreachable unless PW_HOST_LOGD_CMD is set (unset here). */
 static void st_blob_attr(struct sb *b, int type, const char *name, const void *v, size_t vl)
 {
 	size_t nl = strlen(name), hl = (2 + nl + 1 + 3) & ~(size_t)3, raw = 4 + hl + vl;
@@ -8922,14 +8090,6 @@ static void st_logd(void)
 	if (otz) { setenv("TZ", otz, 1); free(otz); } else unsetenv("TZ");
 	tzset();
 }
-/*@ ---- D12 (#453 residual): the omci-ng status documents, through THE stripper (W911: the only one — libomng_strip.a in process)
-   with a small real schema the selftest writes. Each document carries its own marker (ZZPWPERSONAL<n>: no serial, MAC, IP or hex
-   shape, so pd_mask() cannot hide a leak). Proven here: without consent only the stripper's output is stored (personal, secret and
-   unknown keys gone), with consent its --keep-personal output; a document the schema does not know is raw with consent only; every
-   failure is a one-line note and never the raw file; THE COMPILE RULE (the schema compiled once per start, again only when the
-   schema file's identity or the consent mode changes — strip_compiles); the stripper re-run only for a document that changed. A
-   stand-in stripper (strip_hook, test builds only) proves pon_watch's side for an output the library never gives (a refusal
-   after printing, a line that is not one JSON object). The library's own rule is strip_uc_test.py --c-lib's (omci-utils-ng). */
 static int st_hook_bad(const char *tool, const char *path, int keep, struct sb *out)
 {
 	(void)keep;
@@ -8963,25 +8123,25 @@ static void st_omng(void)
 	for (int i = 0; i < 5; i++) { snprintf(p, sizeof p, "%s/%s", dir, files[i][0]); st_put(p, files[i][1]); }
 	snprintf(p, sizeof p, "%s/ngd.json.tmp", dir); st_put(p, "ZZPWPERSONAL6 a write in progress\n");
 	snprintf(p, sizeof p, "%s/state", dir); st_put(p, "ZZPWPERSONAL7 omci_ngd's restart memory\n");
-	snprintf(p, sizeof p, "%s/trace", dir); st_put(p, "OMTR ZZPWTRACERING the recorder's ring (holds credentials since #521)\n");
-	snprintf(p, sizeof p, "%s/omci.log", dir); st_put(p, "OMLG ZZPWTRACELOG omcid's OMCI log (#632 N2.6; holds credentials)\n");
+	snprintf(p, sizeof p, "%s/trace", dir); st_put(p, "OMTR ZZPWTRACERING the recorder's ring (holds credentials)\n");
+	snprintf(p, sizeof p, "%s/omci.log", dir); st_put(p, "OMLG ZZPWTRACELOG omcid's OMCI log (holds credentials)\n");
 	const char *sod = omng_dir, *ssch = strip_schema; int sper = O.personal;
 	omng_dir = dir; strip_schema = sch;
 	omng_strip_schema_free(sc_cur); sc_cur = NULL; sc_have = 0; strip_compiles = 0;
 	struct sb m = { 0 }, m2 = { 0 }, c = { 0 }, x = { 0 };
 	/* consent OFF */
-	int sse = O.slow_every; O.slow_every = 12;           /*@ the cache works with the slow tier on (W1021: off, it keeps nothing) */
+	int sse = O.slow_every; O.slow_every = 12;
 	O.personal = 0; omng_reset(); omng_strips = 0;
 	emit_omng(&m);
 	long strips1 = omng_strips;
 	emit_omng(&m2);                                      /* nothing changed: nothing is stripped again */
 	long strips2 = omng_strips - strips1;
-	{ /* the slow tier off — no text is kept (the next slow snapshot is a dark stretch away), so the next one strips again */ /*@ W1021 */
+	{ /* the slow tier off — no text is kept (the next slow snapshot is a dark stretch away), so the next one strips again */
 		O.slow_every = 0; omng_reset(); struct sb z = { 0 }, z2 = { 0 };
 		long z0 = omng_strips; emit_omng(&z); int kept = 0; for (int i = 0; i < nomc; i++) if (omc[i].text) kept++;
 		long z1 = omng_strips; emit_omng(&z2);
 		st(z1 - z0 == 4 && omng_strips - z1 == 4 && !kept && z.s && z2.s && !strcmp(z.s, z2.s),
-		   "omci-ng: with the slow tier off no document text is kept between slow snapshots (each strips anew, the same output) (W1021)");
+		   "omci-ng: with the slow tier off no document text is kept between slow snapshots (each strips anew, the same output)");
 		free(z.s); free(z2.s); O.slow_every = 12;
 	}
 	/* consent ON */
@@ -9010,9 +8170,9 @@ static void st_omng(void)
 	   !strcmp(omng_tool("live_inv.json"), "live_inv"),
 	   "omci-ng: live_now.json / live_inv.json map to their schema tools");
 	st(omng_tool("boot.json") && !strcmp(omng_tool("boot.json"), "boot") && !omng_skip("boot.json"),
-	   "omci-ng: boot.json (TASKS #657 B: the bring-up's steps) maps to its schema tool and is collected");
+	   "omci-ng: boot.json (the bring-up's steps) maps to its schema tool and is collected");
 	st(omng_tool("agent.json") && !strcmp(omng_tool("agent.json"), "agent") && NELEM(OMNG_TOOL) <= OMNG_MAX_FILES,
-	   "omci-ng: agent.json (TASKS #669: the agent API's experiments) maps to its schema tool; every tool fits the cache");
+	   "omci-ng: agent.json (the agent API's experiments) maps to its schema tool; every tool fits the cache");
 	st(omng_tool("cred_change.json") && !strcmp(omng_tool("cred_change.json"), "cred_change") && !omng_skip("cred_change.json"),
 	   "omci-ng: cred_change.json (did a credential change since the previous boot) maps to its schema tool and is collected");
 	st(omng_tool("uboot_env.json") && !strcmp(omng_tool("uboot_env.json"), "uboot_env") && !omng_skip("uboot_env.json"),
@@ -9059,12 +8219,12 @@ static void st_omng(void)
 		snprintf(p, sizeof p, "%s/monitor.json", dir); write_file(p, big.s, big.n); free(big.s);
 		omng_reset(); emit_omng(&g);
 		st(g.s && strstr(g.s, "== omci-ng monitor.json NOT COLLECTED: the stripper printed more than 65536 bytes"),
-		   "omci-ng: the stripper's output over the document's cap is a note (in process since W911: nothing is killed)");
+		   "omci-ng: the stripper's output over the document's cap is a note (in process since: nothing is killed)");
 		omng_reset(); stop_flag = 1; stop_phase = 0;
 		emit_omng(&h);
 		stop_flag = 0;
 		st(h.s && strstr(h.s, "== omci-ng monitor.json NOT COLLECTED: the stripper not run: the logger is stopping"),
-		   "omci-ng: a stop in a tick cuts the stripper where it cut a child (W854)");
+		   "omci-ng: a stop in a tick cuts the stripper where it cut a child");
 		free(g.s); free(h.s);
 		snprintf(p, sizeof p, "%s/monitor.json", dir); st_put(p, files[0][1]);
 	}
@@ -9079,7 +8239,7 @@ static void st_omng(void)
 		   "omci-ng consent OFF: an output that is not one JSON object line -> a note");
 		free(y.s);
 	}
-	{   /* mib.json (emit_mib's path, tool mib) through the same stripper, into mib.log's section */
+	{
 		snprintf(p, sizeof p, "%s/mib.json", dir); st_put(p, "{\"schema\":\"omci-ng/1\",\"tool\":\"mib\",\"mib\":{\"n\":7,\"who\":\"ZZPWPERSONAL9\"}}\n");
 		struct stat ms; stat(p, &ms);
 		struct sb t = { 0 }; char why[200] = ""; long bl = 0;
@@ -9112,16 +8272,6 @@ static void st_omng(void)
 	free(m.s); free(c.s); free(m2.s); free(x.s);
 	snprintf(p, sizeof p, "rm -rf '%s'", td); if (system(p)) { /* best effort */ }
 }
-/*@ ---- W1334 part G1b: omcid's identity documents in a report — persona.json and owner.json collected each by its own tool and
-   at its own bound (a document at the bound collected whole, one byte over a NOT COLLECTED line), every value by the class beside
-   it: a value the mode keeps keeps its hex too (an image hash, 32 hex digits: HEXOK_VALUE), a personal one goes without consent,
-   a 32-hex text with no class beside it is still blanked */
-/*@ ---- W1334 part G1b, after the second reader: A CREDENTIAL IS KNOWN BY ITS BYTES (F1: in BUILD.txt's `uci show`, a document's
-   member, any text — JSON's escapes, the identity grammar's \xHH, both), NO EXEMPTION SKIPS IT (F2: the hex of the serial's text,
-   of a password, of a key-length LOID in a kept-class `value`), A REFUSED TEXT IS NEVER QUOTED (F3: THE validator, both modes), a
-   custom profile's NAME and LABEL masked BY POSITION whatever their length and the name as a whole TOKEN elsewhere (u_id leaves
-   onu_id alone), a profile's list item by item (a hash costs no other cell), an INSTALLED model's own texts personal, GKF_PERSONA
-   by the library omcid loaded. Every value synthetic (ZQ…) */
 static void st_g1b_fix(void)
 {
 	static const char env[] = "omci_loid=ZQ LOIDBETA72\nonu_loid=ZQLOIDQ88\nomci_lpwd=ZQ\"LPW12\nonu_loid_password=ZQ\\LPW34\n"
@@ -9131,9 +8281,9 @@ static void st_g1b_fix(void)
 		HOK[] = "00112233445566778899aabbccddeeff";
 	char tmpl[] = "/tmp/pon_watch_g1b_selftest.XXXXXX";
 	const char *td = mkdtemp(tmpl);
-	if (!td) { st(0, "G1b: cannot create a selftest directory under /tmp (BROKEN PROBE)"); return; }
+	if (!td) { st(0, "identity: cannot create a selftest directory under /tmp (BROKEN PROBE)"); return; }
 	char lib[700]; snprintf(lib, sizeof lib, "%s/library.json", td);
-	st_put(lib, "{\"v\":1,\"devices\":[{\"name\":\"zq_model_a\",\"label\":\"ZQ Inst Label\","     /* (bare, as omcid writes it) */
+	st_put(lib, "{\"v\":1,\"devices\":[{\"name\":\"x_zqinst\",\"installed\":true},{\"name\":\"zq_model_a\",\"label\":\"ZQ Inst Label\","     /* (bare, as omcid writes it) */
 	            "\"oem\":\"ZQOEMTXT\",\"installed\":true},{\"name\":\"zq_model_b\",\"label\":\"Shipped Label\",\"oem\":\"Shipped Maker\","
 	            "\"installed\":false}]}\n");
 	const char *sod = omng_dir; int sper = O.personal;
@@ -9162,6 +8312,7 @@ static void st_g1b_fix(void)
 		cred_kv_filter(&k, uci.s); pd_mask(&k);
 		json_blank_x(doc.s, doc.n, &j, NULL, HEXOK_VALUE | HEXOK_DIAG | (mode ? HEXOK_PERSONAL : 0)); pd_mask(&j);
 		sb_puts(&x, txt); pd_mask(&x);
+		if (!mode) { st_oneword(&k, "<blanked>"); st_oneword(&j, "<blanked>"); st_oneword(&x, "<credential>"); }
 		int leak = 0;
 		for (size_t q = 0; q < NELEM(secrets); q++) if (strcasestr(k.s, secrets[q]) || strcasestr(j.s, secrets[q]) || strcasestr(x.s, secrets[q])) leak++;
 		char want[200];
@@ -9171,9 +8322,9 @@ static void st_g1b_fix(void)
 		         && strstr(j.s, "{\"id\":\"c\",\"in_force\":{\"class\":\"diagnostic\",\"value\":\"<blanked>\"}}")
 		         && strstr(j.s, "{\"id\":\"d\",\"in_force\":{\"class\":\"diagnostic\",\"value\":\"<blanked>\"}}")
 		         && strstr(x.s, "cell 7.0.5=<credential> refused; {\"v\":\"<credential>\"} <credential> <credential>;");
-		st(f1, mode ? "G1b F1 consent ON: a credential spelled in the identity grammar (\\x20, \\x5c, an escaped letter) or with a JSON "
+		st(f1, mode ? "spelled credentials, consent ON: a credential spelled in the identity grammar (\\x20, \\x5c, an escaped letter) or with a JSON "
 		              "escape (a quote) is blanked in BUILD.txt's item, a document's value and any text — known by its bytes"
-		            : "G1b F1 consent OFF: the same");
+		            : "spelled credentials, consent OFF: the same");
 		if (!mode) {    /* a long text dense with backslashes (an export of quotes): decoded in bounded windows, the spelled LOID found
 		                   at every offset of the text, and at each one around the first window's end (SPELL_MAXW: it starts at the
 		                   first backslash, offset 0) — with no backslash after it, only the overlap finds one cut there */
@@ -9185,50 +8336,50 @@ static void st_g1b_fix(void)
 				sb_puts(&d, "ZQ\\u0020LOIDBETA72");                  /* (a spelling no configuration line holds: learned nowhere) */
 				for (size_t q = 0; q < 1000; q++) sb_puts(&d, "zz");
 				pd_mask(&d);
-				wok = d.s && !strcasestr(d.s, "LOIDBETA72") && strstr(d.s, "<credential>");
+				wok = d.s && !strcasestr(d.s, "LOIDBETA72") && strstr(d.s, "<loid>");
 				if (!wok) printf("    the spelled LOID after %zu quotes stayed\n", reps);
 				free(d.s);
 			}
-			st(wok, "G1b F1 a long text: a text dense with backslashes is decoded in windows of SPELL_MAXW overlapping by SPELL_WIN "
+			st(wok, "spelled credentials, a long text: a text dense with backslashes is decoded in windows of SPELL_MAXW overlapping by SPELL_WIN "
 			        "(the views stay small) and a spelled credential at any offset around a window's end is masked");
 		}
 		snprintf(want, sizeof want, "{\"id\":\"h\",\"in_force\":{\"class\":\"diagnostic\",\"value\":\"%s\",\"hex\":\"%s\"}}", HOK, HOK);
 		int f2 = !leak && strstr(j.s, "{\"id\":\"e\",\"in_force\":{\"class\":\"diagnostic\",\"value\":\"<blanked>\",\"hex\":\"<blanked>\"}}")
 		         && strstr(j.s, "{\"id\":\"f\",\"in_force\":{\"class\":\"diagnostic\",\"value\":\"<blanked>\"}}")
 		         && strstr(j.s, "{\"id\":\"g\",\"in_force\":{\"class\":\"diagnostic\",\"value\":\"<blanked>\"}}") && strstr(j.s, want);
-		st(f2, mode ? "G1b F2 consent ON: a kept-class value holding the hex of the serial's text, of the PLOAM password or of a 16-byte "
+		st(f2, mode ? "credential hex, consent ON: a kept-class value holding the hex of the serial's text, of the PLOAM password or of a 16-byte "
 		              "LOID is blanked (no exemption skips the credential check); an image hash of nobody's bytes is kept"
-		            : "G1b F2 consent OFF: the same");
+		            : "credential hex, consent OFF: the same");
 		int f3 = strstr(k.s, "gpon.onu.omcc_version=<refused>\n") && strstr(k.s, "gpon.onu.ip_hosts='3'\n") && strstr(k.s, "gpon.onu.uni_type='veip'\n")
 		         && strstr(k.s, mode ? "gpon.u_id.base='<refused>'\n" : "gpon.<profile.name>.base='<refused>'\n")
 		         && strstr(k.s, mode ? "gpon.u_zqf.base='zq_model_a'\n" : "gpon.<profile.name>.base='zq_model_a'\n");
-		st(f3, mode ? "G1b F3 consent ON: a value THE validator refuses is <refused> (omcc_version, a base the library omcid loaded has "
+		st(f3, mode ? "refused values, consent ON: a value THE validator refuses is <refused> (omcc_version, a base the library omcid loaded has "
 		              "not), never quoted; a valid one is kept"
-		            : "G1b F3 consent OFF: the same");
+		            : "refused values, consent OFF: the same");
 		int nm = mode ? strstr(k.s, "gpon.u_zqf.label='Bob'\n") && strstr(k.s, "gpon.u_a=profile\n") && strstr(x.s, "onu_id=3 u_zqf u_a u_id\n")
 		              : strstr(k.s, "gpon.onu.persona='<profile.name>'\n") && strstr(k.s, "gpon.<profile.name>.label='<profile.label>'\n")
 		                && !strstr(k.s, "u_a") && !strstr(k.s, "Bob") && strstr(x.s, "onu_id=3 <profile.name> <profile.name> <profile.name>\n");
-		st(nm, mode ? "G1b names consent ON: a 1-letter custom profile name and a 3-byte label as read"
-		            : "G1b names consent OFF: a custom profile's name (u_a: 3 bytes) and label (Bob: 3) by position in BUILD.txt, the names "
+		st(nm, mode ? "profile names, consent ON: a 1-letter custom profile name and a 3-byte label as read"
+		            : "profile names, consent OFF: a custom profile's name (u_a: 3 bytes) and label (Bob: 3) by position in BUILD.txt, the names "
 		              "as whole tokens in any text — u_id leaves onu_id alone");
 		if (!f1 || !f2 || !f3 || !nm) printf("    got: %s    %s\n    %s", k.s, j.s, x.s);
 		free(k.s); free(j.s); free(x.s);
 	}
-	{   /* BY POSITION, before the configuration was learned (a config written since the last read): BUILD.txt's lines mask by
-	       themselves — the spelled credentials and the serial's hex per item, the names and the label by their place */
+	{
 		for (int mode = 0; mode < 2; mode++) {
 			struct sb k = { 0 };
 			O.personal = mode; pd_reset(); cred_learn_kv(env);
 			cred_kv_filter(&k, uci.s);
+			if (!mode) st_oneword(&k, "<blanked>");
 			char want[200];
 			snprintf(want, sizeof want, "'256.4=2' '<blanked>' '<blanked>' '<blanked>' '7.1.6=%s'\n", HOK);
 			int ok = k.s && strstr(k.s, want) && !strcasestr(k.s, "LOIDBETA72") && !strcasestr(k.s, "QLOIDQ88") &&
 			         (mode ? strstr(k.s, "gpon.u_a=profile\n") && strstr(k.s, "gpon.u_zqf.label='Bob'\n")
 			               : strstr(k.s, "gpon.<profile.name>.label='<profile.label>'\n") && !strstr(k.s, "u_a") && !strstr(k.s, "u_zqf")
 			                 && !strstr(k.s, "Bob"));
-			st(ok, mode ? "G1b by position, consent ON: a custom profile's line blanks a spelled credential and the serial's hex per item "
+			st(ok, mode ? "profile lines by position, consent ON: a custom profile's line blanks a spelled credential and the serial's hex per item "
 			              "before any learning; names and label as read"
-			            : "G1b by position, consent OFF: the same, and the names (any length) and the label by their place alone");
+			            : "profile lines by position, consent OFF: the same, and the names (any length) and the label by their place alone");
 			if (!ok) printf("    got: %s", k.s ? k.s : "(null)\n");
 			free(k.s);
 		}
@@ -9237,29 +8388,45 @@ static void st_g1b_fix(void)
 		struct sb k = { 0 };
 		O.personal = 1; omng_dir = "/nonexistent/omci-ng";
 		cred_kv_filter(&k, "gpon.onu.persona='zq_model_a'\n");
-		st(k.s && strstr(k.s, "gpon.onu.persona=<unjudged>\n") && !strstr(k.s, "zq_model_a"), "G1b (b) no library.json -> no device "
+		st(k.s && strstr(k.s, "gpon.onu.persona=<unjudged>\n") && !strstr(k.s, "zq_model_a"), "no library.json -> no device "
 		   "name known: a device name in gpon.onu.persona could not be checked — <unjudged>, never <refused>, never quoted");
 		free(k.s); omng_dir = td;
 		struct sb l = { 0 };
 		cred_kv_filter(&l, "gpon.onu.persona='zq_model_a'\n");
-		st(l.s && strstr(l.s, "gpon.onu.persona='zq_model_a'\n"), "G1b F3: with the library omcid loaded (library.json) its device name is taken");
+		st(l.s && strstr(l.s, "gpon.onu.persona='zq_model_a'\n"), "refused values: with the library omcid loaded (library.json) its device name is taken");
 		free(l.s);
 		for (int mode = 0; mode < 2; mode++) {          /* an installed model's label, which omcid's start lines print */
 			struct sb x = { 0 };
 			O.personal = mode; pd_reset(); persona_devices_learn();
-			sb_puts(&x, "[omcid] The device persona is ZQ Inst Label, chosen in the settings; Shipped Label answers\n"); pd_mask(&x);
-			int ok = x.s && (mode ? strstr(x.s, "ZQ Inst Label") != NULL : !strstr(x.s, "ZQ Inst") && strstr(x.s, "persona is <model.label>,"))
+			sb_puts(&x, "[omcid] The device persona is ZQ Inst Label, chosen in the settings; Shipped Label answers; x_zqinst of x_zqinst.json x_other\n"); pd_mask(&x);
+			int ok = x.s && (mode ? strstr(x.s, "ZQ Inst Label") != NULL : !strstr(x.s, "ZQ Inst") && strstr(x.s, "persona is <model.label>,") && strstr(x.s, "; <model.name> of <model.name>.json x_other\n"))
 			         && strstr(x.s, "Shipped Label answers");
-			st(ok, mode ? "G1b installed model consent ON: its label in omcid's line as read"
-			            : "G1b installed model consent OFF: an installed model's label (library.json: installed true) is masked in omcid's "
-			              "line (<model.label>); a shipped model's label stays");
+			st(ok, mode ? "installed model, consent ON: its label in omcid's line as read"
+			            : "installed model, consent OFF: an installed model's label (library.json: installed true) and its name are masked in "
+			              "omcid's line (<model.label>, <model.name>); a shipped model's label stays");
+			if (!ok) printf("    got: %s", x.s ? x.s : "(null)\n");
+			free(x.s);
+		}
+	}
+	{   /* a label that is a plain word, a number or three letters: as a whole word, wherever a line has it */
+		static const char env[] = "gpon.u_a=profile\ngpon.u_a.label='digimobil'\ngpon.u_b=profile\ngpon.u_b.label='20261229'\n"
+		                          "gpon.u_c=profile\ngpon.u_c.label='MEO'\ngpon.u_d=profile\ngpon.u_d.label='Nokia'\n";
+		static const char line[] = "omcid: active custom profile digimobil applied; Digimobil-2 20261229, 120261229 MEO: MEOX; Nokia G-010S-A\n";
+		for (int mode = 0; mode < 2; mode++) {
+			struct sb x = { 0 };
+			O.personal = mode; pd_reset(); cred_learn_kv(env);
+			sb_puts(&x, line); pd_mask(&x);
+			int ok = x.s && !strcmp(x.s, mode ? line : "omcid: active custom profile <profile.label> applied; <profile.label>-2 <profile.label>, 120261229 "
+			                                           "<profile.label>: MEOX; Nokia G-010S-A\n");
+			st(ok, mode ? "profile labels, consent ON: a line as read" : "profile labels, consent OFF: a word, a number and three letters are masked as "
+			              "whole words in a plain line; a longer word and a maker's name stay");
 			if (!ok) printf("    got: %s", x.s ? x.s : "(null)\n");
 			free(x.s);
 		}
 	}
 	{   /* an INSTALLED model's own texts: the schema's class `authored`, read by THE stripper by the document's own member
 	       (persona.base.local, a library entry's installed): personal without consent; the family's and the module's words under
-	       an installed model, and a shipped model's texts, kept */ /*@ W1432 §8 */
+	       an installed model, and a shipped model's texts, kept */
 		char sch[700]; snprintf(sch, sizeof sch, "%s/schema_auth.json", td);
 		st_put(sch, "{\"envelope\": {\"schema\": \"str|diagnostic\", \"tool\": \"str|diagnostic\"}, \"bare\": [\"library\"], \"tools\": {"
 		            "\"persona\": {\"__installed__\": \"base.local\", \"oem\": \"str?|authored\", \"base\": {\"local\": \"bool|diagnostic\"},"
@@ -9287,8 +8454,8 @@ static void st_g1b_fix(void)
 			                     : !strstr(as, "ZQWORDS") && !strstr(as, "ZQINF") && !strstr(as, "jane@") && strstr(as, "ZQFAMWORDS")
 			                       && strstr(as, "ZQMODWORDS") && strstr(bs, "ZQWORDS") && strstr(bs, "jane@example.org") && !strstr(cs, "ZQOEMTXT")
 			                       && !strstr(cs, "ZQOPERATOR") && strstr(cs, "Shipped Maker") && strstr(cs, "\"MEO\""));
-			st(ok, mode ? "G1b installed model consent ON: its own texts (oem, words, inferred, operators) kept"
-			            : "G1b installed model consent OFF: an installed model document's own texts go (persona.json of a local base: oem, "
+			st(ok, mode ? "installed model, consent ON: its own texts (oem, words, inferred, operators) kept"
+			            : "installed model, consent OFF: an installed model document's own texts go (persona.json of a local base: oem, "
 			              "a model half's words / inferred; library.json's installed entry: oem, operators) — the stripper by the schema's "
 			              "class `authored`; the family's and the module's words under it, and a shipped model's texts, stay");
 			if (!ok) printf("    got (rc %d): %s    %s    %s", r, as, bs, cs);
@@ -9300,8 +8467,6 @@ static void st_g1b_fix(void)
 	free(uci.s); free(doc.s);
 	char rm[800]; snprintf(rm, sizeof rm, "rm -rf '%s'", td); if (system(rm)) { /* best effort */ }
 }
-/*@ W1334 part G1b, after the re-attack: P1 (no text judged before the credentials are read), P2 (a learned credential in the
-   configuration's every value and in every JSON string), (a) a profile's name by position, (c) a hex spelling with separators */
 static void st_reattack(void)
 {
 	char tmpl[] = "/tmp/pon_watch_reattack.XXXXXX";
@@ -9319,7 +8484,7 @@ static void st_reattack(void)
 		struct sb x = { 0 }, j = { 0 };
 		sb_puts(&x, "export: to ZQ\\x20LOIDBETA72 and ZQ LOIDBETA72 end\n");
 		pd_mask(&x);
-		int p1 = x.s && !strstr(x.s, "LOIDBETA72") && strstr(x.s, "to <credential> and <credential> end");
+		int p1 = x.s && !strstr(x.s, "LOIDBETA72") && strstr(x.s, mode ? "to <credential> and <credential> end" : "to <loid> and <loid> end");
 		st(p1, mode ? "re-attack P1 consent ON: a report written with nothing learned (as --pack-only) reads the credentials first: "
 		              "the LOID, spelled and as it is, masked"
 		            : "re-attack P1 consent OFF: the same");
@@ -9330,6 +8495,7 @@ static void st_reattack(void)
 			"\"why\":\"pw 1234567890 loid\",\"n\":\"12345678901\",\"note\":\"ZQ\\u0020LOIDBETA72\",\"w\":\"the default route\","
 			"\"v\":\"Default\"}";
 		json_blank(doc, sizeof doc - 1, &j, NULL);
+		if (!mode) st_oneword(&j, "<blanked>");
 		int p2 = j.s && strstr(j.s, "\"to\":\"<blanked>\"") && strstr(j.s, "\"why\":\"<blanked>\"") && strstr(j.s, "\"note\":\"<blanked>\"")
 		         && strstr(j.s, "\"n\":\"12345678901\"") && strstr(j.s, "\"w\":\"the default route\"") && strstr(j.s, "\"v\":\"<blanked>\"");
 		st(p2, mode ? "re-attack P2 consent ON: a learned credential of ordinary text's shape (1234567890) in ANY string of a document "
@@ -9343,6 +8509,7 @@ static void st_reattack(void)
 		O.personal = mode; pd_reset(); report_learned = 0;
 		cred_kv_filter(&k, "gpon.onu.ont_version='1234567890'\ngpon.onu.mib_file='zq_1234567890.ini'\ngpon.onu.equipment_id='ZQ\\x20LOIDBETA72'\n"
 		               "gpon.onu.uni_type='veip'\nbootcmd=run zq 5a 51 50 57 31 32 33 34 35 36\n");
+		if (!mode) st_oneword(&k, "<blanked>");
 		int p2b = k.s && strstr(k.s, "gpon.onu.ont_version=<blanked>\n") && strstr(k.s, "gpon.onu.mib_file=<blanked>\n")
 		          && strstr(k.s, "gpon.onu.equipment_id=<blanked>\n") && strstr(k.s, "gpon.onu.uni_type='veip'\n") && strstr(k.s, "bootcmd=<blanked>\n");
 		st(p2b, mode ? "re-attack P2 consent ON: a value the owner configured holding a learned credential in any spelling — an ordinary "
@@ -9358,6 +8525,7 @@ static void st_reattack(void)
 		struct sb h = { 0 }, y = { 0 };
 		json_blank(hd, sizeof hd - 1, &h, NULL);
 		sb_puts(&y, "log: pw 5a-51-50-57-31-32-33-34-35-36 seen; 41 42 43 44 kept\n"); pd_mask(&y);
+		if (!mode) { st_oneword(&h, "<blanked>"); st_oneword(&y, "<credential>"); }
 		int pc = h.s && strstr(h.s, "\"a\":\"<blanked>\"") && strstr(h.s, "\"b\":\"<blanked>\"") && strstr(h.s, "\"c\":\"<blanked>\"")
 		         && strstr(h.s, "\"d\":\"de ad be ef 00 11\"") && strstr(h.s, "\"e\":\"<blanked>\"") && y.s && strstr(y.s, "log: pw <credential> seen; 41 42 43 44 kept\n");
 		st(pc, mode ? "re-attack (c) consent ON: a credential in hex pairs apart by one blank, colon or dash, each maybe 0x-prefixed (the "
@@ -9433,7 +8601,6 @@ static void st_identity_docs(void)
 		if (!ok) printf("    got: %s", s);
 		free(m.s);
 	}
-	/* THE BOUND: a persona.json whose stripped text is exactly the bound is collected; one byte more is NOT COLLECTED */ /*@ W1429 */
 	for (int over = 0; over < 2; over++) {
 		static const char head[] = "{\"schema\":\"omci-ng/1\",\"tool\":\"omcid\",\"persona\":{\"pad\":\"", tail[] = "\"}}\n";
 		size_t n = PERSONA_MAX_BYTES - (sizeof head - 1) - (sizeof tail - 1) + (size_t)over;
@@ -9460,8 +8627,6 @@ static void st_identity_docs(void)
 	free(pd.s);
 	snprintf(pp, sizeof pp, "rm -rf '%s'", td); if (system(pp)) { /* best effort */ }
 }
-/*@ ---- TASKS #583 (W740): the omcid stall capture is copied ONCE per capture (a new mtime/inode), whole, and an oversized
-   one is a NOT COLLECTED line; no capture = no line at all */
 static void st_stall(void)
 {
 	char tmpl[] = "/tmp/pon_watch_stall_selftest.XXXXXX";
@@ -9491,11 +8656,6 @@ static void st_stall(void)
 	omng_dir = save; stall_dev = 0; stall_ino = 0; stall_mt = -1;
 	snprintf(p, sizeof p, "rm -rf '%s'", td); if (system(p)) { /* best effort */ }
 }
-/*@ ---- #486 P6: the OMCI recording. A FAKE omci_trace (a shell script the selftest writes) prints the shapes the real one
-   prints (its first line, header lines, indented attribute lines: omci-utils-ng/src/trace/test/golden/trace.txt), logs its
-   argv, and plays a normal read, a ring re-created (its head back to 3), no ring (exit 2) and output without the first line.
-   Planted: ZZOTPERSONAL1 on an attribute line, ZZOTPERSONAL2 on a line of no known shape, a serial SYNT5A6B7C19 on a header
-   line, password=SECRETPW3 on an attribute line. */
 static void st_otrace(void)
 {
 	char tmpl[] = "/tmp/pon_watch_otrace_selftest.XXXXXX";
@@ -9534,7 +8694,7 @@ static void st_otrace(void)
 	   && strstr(m1.s, "\n#40 t=210s down OLT>ONU") && strstr(m1.s, "\n#42 t=212s up ONU>OLT") && strstr(m1.s, "# omci_trace: 3 record(s) shown"),
 	   "omci-trace consent OFF: the first read is --mask --last " PW_STR(OT_LAST) "; the first line and every message header line are kept");
 	st(m1.s && strstr(m1.s, "\n      attr 3 TP type = 11\n      attr 4 TP pointer = 0x0101\n"),
-	   "omci-trace consent OFF: a structural attribute survives (ME 47 TP type / pointer — D12 amended: keep structure)");
+	   "omci-trace consent OFF: a structural attribute survives (ME 47 TP type / pointer — keep structure)");
 	st(m1.s && !strstr(m1.s, "ZZOTPERSONAL") && !strstr(m1.s, "SECRETPW3") && strstr(m1.s, "\n      attr 2 Equipment id = [masked: personal, no consent]\n")
 	   && strstr(m1.s, "\n      attr 1 Vendor thing = [masked: personal, no consent]\n")
 	   && strstr(m1.s, "# omci-trace: 2 personal attribute value(s) masked (no consent)")
@@ -9601,8 +8761,7 @@ static void st_otrace(void)
 		free(x0); free(x1); free(l0); free(l1); free(l2);
 		O.dmesg = sd; O.logread = sl; O.proc = sp; O.slow_every = se; omng_dir = sod;
 	}
-	{   /*@ W1440 TI (LT §6.3: a read over 262,144 bytes was killed and the tick's whole round dropped): a LARGE round. A second fake
-	       prints records since+1 .. $N (N in the file `n`; 3 lines, ~170 bytes each), or for `gap` two records 5 after --since */
+	{
 		char fk2[600], nf[600], b2[1400], lg[700], srd[512];
 		snprintf(fk2, sizeof fk2, "%s/omci_trace_big", td); snprintf(nf, sizeof nf, "%s/n", td);
 		snprintf(b2, sizeof b2, "#!/bin/sh\necho \"$*\" >> '%s'\nN=$(cat '%s')\nif [ \"$2\" = --since ]; then s=$3; else s=0; fi\n"
@@ -9671,12 +8830,6 @@ static void st_otrace(void)
 	free(m1.s); free(m2.s); free(m3.s); free(c1.s); free(n1.s); free(n2.s); free(n3.s);
 	snprintf(p, sizeof p, "rm -rf '%s'", td); if (system(p)) { /* best effort */ }
 }
-/*@ ---- TASKS #737 (W1157): the logs omcid KEEPS for the boot. A fake omci-ng dir holds the three files' 64-byte headers (what
-   emit_kept reads in process); a FAKE omci_trace prints, per --file, the shapes the real one prints for them (the kept logs'
-   first lines, a header + attribute lines, `[hex: …]` lines: omci-utils-ng trace_cli_test.py keep.*). Planted: ZZKPERS (an
-   OLT-G equipment id: personal; its vendor id ZQKV beside it, a maker code: kept, D40), ZZKH1 (5a5a4b4831: the bytes of an IP host Set — personal; ME 134 is not in ME_STRUCT), the ME 148
-   Set's hex (a credential class, tagged [secret]: never), an ME 84 Set's hex (ME_STRUCT keeps all of 84: kept without consent),
-   an ANI-G Test request's test select 0x07 (kept in both modes: the reason the line exists). */
 static void st_kept_hdr(const char *dir, int i, uint32_t head, uint32_t state)
 {
 	uint32_t h[16] = { 0 };
@@ -9686,11 +8839,6 @@ static void st_kept_hdr(const char *dir, int i, uint32_t head, uint32_t state)
 	if (fd >= 0) { if (write(fd, h, sizeof h) != (ssize_t)sizeof h) { /* the check below fails */ } close(fd); }
 }
 
-/*@ W1446 part RP (TASKS #871): --scrub-omci over a FOREIGN session planted with identity values — the text the REAL
- * `omci_trace --mask --file … --hex` (omci-utils-ng r10-TX, MIPS, under qemu) printed for gh_issue's format-3 log of the planted
- * frames (W1446_parts/RP.md §3: synthetic canaries — a serial ZQPL… in ONU-G 256, a LOID / password in 65530, FiberHome's free text
- * 65349, the IP host 134's MAC 02:5e:11:22:33:44 and addresses 192.168.10.99 / .100 in a Get answer, two upload records and an OLT
- * Set). omci_trace blanked the credential classes; what is left for THIS export is the personal tier and the bytes. */
 static const char ST_SCRUB_TRACE[] =
 	"# omci_trace: 13 record(s) shown, 13 written since the ring was created (it holds the last 13), 0 skipped (being written or overwritten); recording ON; credentials MASKED\n"
 	"#1 t=0s down OLT>ONU tci=0x0001 MIB reset request class 2 (ONU data) inst 0x0000\n"
@@ -9780,6 +8928,85 @@ static void st_scrub(void)
 	char rm[700]; snprintf(rm, sizeof rm, "rm -rf '%s'", td); if (system(rm)) { /* a leftover temp dir: harmless */ }
 }
 
+/* THE NAMES (what a reader follows a value by), without consent: planted values of every kind, in the text forms the report's files hold
+   them in. None is left; one value has one name in all of them and in the files of a second process; what a name says is a kind, a number
+   or an equality the reader cannot test a guess with. */
+static void st_names(void)
+{
+	char tmpl[] = "/tmp/pon_watch_names_selftest.XXXXXX", nf[600], env[1200], cmd[700];
+	const char *td = mkdtemp(tmpl), *scmd = cred_learn_cmd, *sng = omng_dir; int sp = O.personal;
+	if (!td) { st(0, "names: cannot create a selftest directory under /tmp (BROKEN PROBE)"); return; }
+	snprintf(nf, sizeof nf, "%s/names", td); snprintf(env, sizeof env, "%s/env", td); snprintf(cmd, sizeof cmd, "cat '%s'", env);
+	st_put(env, "nSerial=ZQTC1A2B3C4D\nomci_loid=ZQLOID71\nomci_lpwd=ZQL\nnPassword=ZQPLOAM123\ngpon.onu.equipment_id='ZQEQUIP5'\n");
+	cred_learn_cmd = cmd; omng_dir = "/nonexistent"; O.personal = 0; pd_reset(); names_path = nf;
+	cred_learn(0); pd_learn_mac("02:5e:11:22:33:44", "host"); pd_learn_mac("02:5e:11:22:33:45", "lct0"); pd_role("4c0a8010a", "lct-ip");
+	struct sb a = { 0 }, b = { 0 }, k = { 0 }, o = { 0 }, f = { 0 };
+	sb_puts(&a, "mac 02:5e:11:22:33:44 025e11223345 02-5e-11-77-88-99 02:5E:11:77:88:99 02:5e:11:77:88:9a.\n"
+	            "ip 192.168.1.10 192.168.1.11 100.64.3.4 203.0.113.9 169.254.7.7 239.2.3.4 192.168.1.11 10.1.2.3 fe80::25e:11ff:fe22:3344.\n"
+	            "sn ZQTC1A2B3C4D 5A5154431A2B3C4D ABCD5566778A ABCD5566778B ABCD5566778A.\n"
+	            "cr ZQLOID71 ZQPLOAM123 5a51504c4f414d313233 omci_lpwd='ZQL' ZQEQUIP5.\n");
+	pd_mask(&a);
+	st(a.s && !strcmp(a.s, "mac 02:5e:11:xx:xx:xx#host 025e11xxxxxx#lct0 02-5e-11-xx-xx-xx#1 02:5E:11:xx:xx:xx#1 02:5e:11:xx:xx:xx#2.\n"
+	    "ip <lct-ip> <private-ip-1> <cgnat-ip-1> <public-ip-1> <linklocal-ip-1> <group-1> <private-ip-1> <private-ip-2> <ip6-1>.\n"
+	    "sn ZQTC********#own 5A515443********#own ABCD********#1 ABCD********#2 ABCD********#1.\n"
+	    "cr <loid> <ploam-password> <ploam-password> omci_lpwd='ZQL' <equipment_id>.\n"),
+	   "names: a MAC, an address by its kind, a serial, a credential and an identity text each read their name, the same value the same one");
+	if (a.s) printf("%s", strstr(a.s, "#host 025e11xxxxxx#lct0") ? "" : a.s);
+	/* the configuration's lines: which credential each is; the serial comparable with the one the module registers with */
+	cred_kv_filter(&k, "nSerial=ZQTC1A2B3C4D\ngpon.ploam.nSerial='ZQTC1A2B3C4E'\nonu_serial=5A5154431A2B3C4D\ngSerial=ZQTC1A2B3C4F\nomci_loid=ZQLOID71\n"
+	                   "omci_lpwd=ZQL\nnPassword=ZQPLOAM123\ngoi_config=aGVsbG8\n");
+	pd_mask(&k);
+	st(k.s && strstr(k.s, "nSerial=ZQTC********#own\ngpon.ploam.nSerial='ZQTC********#3'\nonu_serial=ZQTC********#own\ngSerial=ZQTC********#4\nomci_loid=<loid>\n"
+	                      "omci_lpwd=<loid-password>\nnPassword=<ploam-password>\ngoi_config=<calibration>\n"),
+	   "names: the configuration's lines say which credential each is, and whether the configured serial is the registered one");
+	/* the recording: what the OLT was answered, compared on the module (the LOID password is 3 characters: nothing says so) */
+	static const char *const tr[] = {
+		"# omci_trace: 4 record(s) shown, 4 written; credentials MASKED",
+		"#1 t=1s up ONU>OLT tci=0x0001 Get response class 256 (ONU-G) inst 0x0000 result 0 (success) mask 0xe060 [extended] [masked] [secret]",
+		"      attr 1 Vendor id = \"ZQTC\"", "      attr 2 Version = \"ZQVER7\"", "      attr 3 Serial number = [blanked: serial ZQTC********#own] [secret]",
+		"      attr 10 Logical ONU ID = [blanked: LOID, the configured one] [secret]", "      attr 11 Logical password = [blanked: LOID password, not the configured one] [secret]",
+		/* a recorder that did not mask what it tagged, or printed words that are not its own: the second layer */
+		"#2 t=2s up ONU>OLT tci=0x0002 Get response class 256 (ONU-G) inst 0x0000 result 0 (success) mask 0x2060 [secret]",
+		"      attr 3 Serial number = 414243445566778a [secret]", "      attr 10 Logical ONU ID = \"ZQLOID72\" [secret]", "      attr 11 Logical password = \"ZQL\" [secret]",
+		"      attr 3 Serial number = [blanked: serial ZQTC1A2B3C4D#own] [secret]", "      attr 10 Logical ONU ID = [blanked: LOID, ZQLOID71] [secret]",
+		"      attr 3 Serial number = [masked] [secret]",
+		"#3 t=3s down OLT>ONU tci=0x0003 Set request class 47 (MAC bridge port configuration data) inst 0x0001 mask 0x0040",
+		"      attr 10 Port MAC address = 025e11778899", "#4 t=4s up ONU>OLT tci=0x0004 Get response class 257 (ONU2-G) inst 0x0000 result 0 (success) mask 0x8000",
+		"      attr 1 Equipment id = \"ZQEQUIP5\"", "#5 t=5s down OLT>ONU tci=0x0005 Create request class 309 (Multicast operations profile) inst 0x0001",
+		"      attr 11 Querier IP address = c0a8010b", "#6 t=6s down OLT>ONU tci=0x0006 Set request class 329 (Virtual Ethernet interface point) inst 0x0001 mask 0x2000",
+		"      attr 3 Interdomain name = \"ZQNAME8\"" };
+	struct ot_ctx cx = { 0 };
+	for (size_t i = 0; i < NELEM(tr); i++) ot_filter_line(&cx, tr[i], &o);
+	pd_mask(&o);
+	st(o.s && strstr(o.s, "credentials MASKED\n#1 t=1s ") && strstr(o.s, "mask 0xe060 [extended] [masked] [secret]\n      attr 1 Vendor id = \"ZQTC\"\n"
+	    "      attr 2 Version = [masked: personal, no consent]\n      attr 3 Serial number = [blanked: serial ZQTC********#own]\n"
+	    "      attr 10 Logical ONU ID = [blanked: LOID, the configured one]\n      attr 11 Logical password = [blanked: LOID password, not the configured one]\n")
+	   && strstr(o.s, "      attr 3 Serial number = [blanked: serial]\n      attr 10 Logical ONU ID = [blanked: LOID]\n"
+	    "      attr 11 Logical password = [blanked: LOID password]\n      attr 3 Serial number = [blanked: serial]\n      attr 10 Logical ONU ID = [blanked: LOID]\n"
+	    "      attr 3 Serial number = [blanked: serial]\n"),
+	   "names: the recorder's words about a masked serial, LOID and LOID password are kept; a tagged value it did not mask is blanked whole");
+	st(o.s && strstr(o.s, "Port MAC address = [masked: 02:5e:11:xx:xx:xx#1]\n") && strstr(o.s, "Equipment id = [masked: <equipment_id>]\n")
+	   && strstr(o.s, "Querier IP address = [masked: <private-ip-1>]\n") && strstr(o.s, "Interdomain name = [masked: personal, no consent]\n"),
+	   "names: a personal value of the recording has the name the other files give it; one nothing else names keeps the general words");
+	pd_reset(); cred_learn(0);                            /* a second process of the same report: it knows the first one's names */
+	sb_puts(&b, "02:5e:11:77:88:9a 02:5e:11:77:88:9b 203.0.113.9 203.0.113.10 239.2.3.4 ABCD5566778B 02:5e:11:22:33:44\n"); pd_mask(&b);
+	st(b.s && !strcmp(b.s, "02:5e:11:xx:xx:xx#2 02:5e:11:xx:xx:xx#3 <public-ip-1> <public-ip-2> <group-1> ABCD********#2 02:5e:11:xx:xx:xx#host\n"),
+	   "names: the files of one report written by another process (the logger started again, --pack-only) give a value the name it has");
+	if (b.s) printf("%s", strstr(b.s, "<public-ip-2>") ? "" : b.s);
+	struct stat s6;
+	st(!stat(nf, &s6) && (s6.st_mode & 0777) == 0600, "names: the file that keeps them is readable by root alone");
+	sb_file(&f, nf);
+	st(f.s && !strstr(f.s, "ZQLOID") && !strstr(f.s, "ZQPLOAM"), "names: it holds no password and no LOID");
+	static const char *const gone[] = { "22:33:4", "223344", "223345", "77:88:9", "77-88-9", "192.168.1", "100.64.3", "203.0.113", "169.254.7", "239.2.3", "10.1.2",
+		"fe80", "1A2B3C4", "5566778", "ZQLOID", "ZQPLOAM", "ZQEQUIP", "ZQVER", "ZQNAME", "c0a8010", "5a514c", "aGVs", "\"ZQL\"" };
+	int left = 0;
+	for (size_t i = 0; i < NELEM(gone); i++)
+		if (strcasestr(a.s, gone[i]) || strcasestr(b.s, gone[i]) || strcasestr(k.s, gone[i]) || strcasestr(o.s, gone[i])) { left++; printf("    left: %s\n", gone[i]); }
+	st(!left, "names: no part of a planted value is left in any of these texts");
+	free(a.s); free(b.s); free(k.s); free(o.s); free(f.s);
+	names_path = NULL; pd_reset(); cred_learn_cmd = scmd; omng_dir = sng; O.personal = sp;
+	char rm[700]; snprintf(rm, sizeof rm, "rm -rf '%s'", td); if (system(rm)) { /* a leftover temp dir: harmless */ }
+}
 static void st_kept(void)
 {
 	char tmpl[] = "/tmp/pon_watch_kept_selftest.XXXXXX";
@@ -9835,7 +9062,7 @@ static void st_kept(void)
 	st(f1 && !strstr(f1, "ZZKPERS") && strstr(f1, "      attr 2 Equipment id = [masked: personal, no consent]") && strstr(f1, "1 personal attribute value(s) masked")
 	   && strstr(f1, "      attr 1 OLT vendor id = \"ZQKV\"")
 	   && strstr(f1, "inst 0x0000 SYNT********") && !strcasestr(f1, "5a6b7c19"),
-	   "omci-kept consent OFF: a pin's identity attribute (OLT-G equipment id) is masked like the trace's (ME_STRUCT), its vendor id (a maker code, D40) kept, and pd_mask runs over it (a serial)");
+	   "omci-kept consent OFF: a pin's identity attribute (OLT-G equipment id) is masked like the trace's (ME_STRUCT), its vendor id (a maker code) kept, and pd_mask runs over it (a serial)");
 	st(r1 && strstr(r1, "\n      [hex: 0013520a01078001070000") && strstr(r1, "\n      [hex: 0013320a0107800103") && strstr(r1, "\n      [hex: 0016480a0054000180000a0b0c")
 	   && !strstr(r1, "5a5a4b4831") && !strstr(r1, "0015480a0094") && !strstr(r1, "5a5a4b56") && !strstr(r1, "5a5a4b57")
 	   && strstr(r1, "# omci-kept: 4 message byte line(s) left out"),
@@ -9910,16 +9137,13 @@ static const char *st_cli_pon(enum kind k, const char *cmd)
 	if (!strcmp(cmd, "gtcpig")) return "errorcode=0 reach_extender_present=0 odn_class=1 olt_tx_power=4 pon_id=\"ZZPONID 1 2\"";
 	return NULL;
 }
-/*@ ---- LOGGER_COVERAGE_2026-10-01 + the 2026-10-01 credential policy (#521): the new sources, and that every credential is
-   blanked by pon_watch ITSELF in BOTH consent modes. Planted UNBLANKED credentials (as the sources will soon store them):
-   ZZCRED<n> in a fake omci_trace, a fake omci-ng document, a fake MIB (a running fake omcid's omcid.json + a fake omci_mib), UCI/env lines; identity in the MIB. */
 /* the credentials the unit holds DURING the run — a value written after the start (cred_refresh, both triggers),
-   the union with the old one, a padded hex PLOAM password, and a command's value logged before its write (sb_logline) */ /*@ W819 (D38) */
+   the union with the old one, a padded hex PLOAM password, and a command's value logged before its write (sb_logline) */
 static void st_cred_relearn(void)
 {
 	char tmpl[] = "/tmp/pon_watch_relearn_selftest.XXXXXX";
 	const char *td = mkdtemp(tmpl);
-	if (!td) { st(0, "credentials (W819): cannot create a selftest directory under /tmp (BROKEN PROBE)"); return; }
+	if (!td) { st(0, "credentials: cannot create a selftest directory under /tmp (BROKEN PROBE)"); return; }
 	char p[700], envf[600], cmd[700], mtd[600];
 	const char *scmd = cred_learn_cmd; int spers = O.personal;
 	snprintf(envf, sizeof envf, "%s/env.txt", td);
@@ -9941,10 +9165,10 @@ static void st_cred_relearn(void)
 		write_file(envf, envB, sizeof envB - 1); cred_learn(0);
 		struct sb t = { 0 }; sb_puts(&t, txt); pd_mask(&t);
 		int ok = RL_GONE(t.s);
-		st(ok, mode ? "credentials (W819) consent ON: a credential changed during the run — after a second read the OLD and the NEW "
+		st(ok, mode ? "credentials consent ON: a credential changed during the run — after a second read the OLD and the NEW "
 		              "LOID, LOID password and serial digits are all gone (the union), and a 0x00-padded hex PLOAM password's text "
 		              "and both its hex forms"
-		            : "credentials (W819) consent OFF: the same — old and new values gone after a second read");
+		            : "credentials consent OFF: the same — old and new values gone after a second read");
 		if (!ok) printf("    got: %s", t.s ? t.s : "(null)\n");
 		free(t.s);
 	}
@@ -9954,13 +9178,13 @@ static void st_cred_relearn(void)
 		cred_learn_kv("nPassword=0x5a 0x51 0x50 0x41 0x44 0x44 0x33 0x44 0x00 0x00\n");
 		struct sb t = { 0 }; sb_puts(&t, "x ZQPADD3D y 5a51504144443344 z\n"); pd_mask(&t);
 		st(t.s && !strstr(t.s, "ZQPADD3D") && !strstr(t.s, "5a51504144443344") && strstr(t.s, "x <credential> y <credential> z"),
-		   "credentials (W819): a hex PLOAM password padded with 0x00 — its text (ZQPADD3D) and its unpadded hex are learned and masked");
+		   "credentials: a hex PLOAM password padded with 0x00 — its text (ZQPADD3D) and its unpadded hex are learned and masked");
 		free(t.s);
 		/* an old value that is a prefix of the new one: the longer is masked first, so no tail survives */
 		pd_reset(); cred_learn_kv("omci_loid=ZQPRE1234\n"); cred_learn_kv("omci_loid=ZQPRE1234XY\n");
 		struct sb u = { 0 }; sb_puts(&u, "[ZQPRE1234XY] [ZQPRE1234]\n"); pd_mask(&u);
 		st(u.s && !strcmp(u.s, "[<credential>] [<credential>]\n"),
-		   "credentials (W819): an old value that is a prefix of the new one — both masked whole (longest first), no tail left");
+		   "credentials: an old value that is a prefix of the new one — both masked whole (longest first), no tail left");
 		free(u.s);
 	}
 	/* 3. the TRIGGER: watched files (a fake root: etc/config, tmp/.uci, etc/fw_env.config naming a file as the env copy) — a write to
@@ -9997,7 +9221,7 @@ static void st_cred_relearn(void)
 		struct sb t3 = { 0 }; sb_puts(&t3, "nothing\n"); pd_mask(&t3); free(t3.s);
 		int uci_ok = l3 > l2 && cred_learns > l3;
 		st(mode1 && quiet && env_ok && cfg_ok && uci_ok,
-		   "credentials (W819): the watch — a write to the env copy fw_env.config names, to etc/config/gpon or to tmp/.uci/gpon (once "
+		   "credentials: the watch — a write to the env copy fw_env.config names, to etc/config/gpon or to tmp/.uci/gpon (once "
 		   "that directory exists) makes the next file read the credentials again; a write to another package does not");
 		if (!(mode1 && quiet && env_ok && cfg_ok && uci_ok))
 			printf("    mode1=%d quiet=%d env=%d cfg=%d uci=%d (learns %ld %ld %ld %ld %ld)\n", mode1, quiet, env_ok, cfg_ok, uci_ok, l0, l1, l2, l3, cred_learns);
@@ -10011,7 +9235,7 @@ static void st_cred_relearn(void)
 		int nofile = cred_learns == m0;
 		cred_refresh(1);
 		st(mode2 && nofile && cred_learns == m0 + 1,
-		   "credentials (W819): nothing to watch (no fw_env.config) — the credentials are read again at every tick instead");
+		   "credentials: nothing to watch (no fw_env.config) — the credentials are read again at every tick instead");
 		cred_watch_stop();
 	}
 	/* 5. a command that WRITES a credential, logged before it runs: its value is masked by shape, with nothing learned */
@@ -10034,7 +9258,7 @@ static void st_cred_relearn(void)
 		         && strstr(o.s, "sfp_i2c -i9 -s \"<credential>\"'\n") && strstr(o.s, "sfp_i2c -i11 -X \"<credential>\"'\n")
 		         && strstr(o.s, "fw_setenv omci_loid '<credential>''\n") && strstr(o.s, "sfp_i2c -i9 -s \"\"'\n")
 		         && strstr(o.s, "-i6 -s \"KEEPEQUIP1\"") && strstr(o.s, "fw_setenv bootdelay '5''\n");
-		st(ok, "credentials (W819): config_onu's debug lines that WRITE a credential (sfp_i2c -i9/-i10/-i11 -s/-X, fw_setenv and uci set "
+		st(ok, "credentials: config_onu's debug lines that WRITE a credential (sfp_i2c -i9/-i10/-i11 -s/-X, fw_setenv and uci set "
 		       "of a credential name) have the value masked by shape before anything learned it; a clear, -i6 and bootdelay kept");
 		if (!ok) printf("    got: %s", o.s ? o.s : "(null)\n");
 		free(o.s);
@@ -10064,15 +9288,14 @@ static void st_cred(void)
 	const char *td = mkdtemp(tmpl);
 	if (!td) { st(0, "credentials: cannot create a selftest directory under /tmp (BROKEN PROBE)"); return; }
 	char p[1600];
-	/*@ 0. TASKS #764 (W1274): a GitHub token in any text, in both modes (cred_mask); a shorter or embedded one is no token */
 	{
 		struct sb b = { 0 };
 		sb_puts(&b, "auth: Bearer gho_16C7e42F292c6912E7710c838347Ae178B4a ok; ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 x; "
 			"gho_short; xgho_16C7e42F292c6912E7710c838347Ae178B4a; ghost_16C7e42F292c6912E7710c838347Ae178B4a");
 		cred_mask(&b);
-		st(b.s && strstr(b.s, "Bearer <credential> ok; <credential> x; gho_short; xgho_16C7") && !strstr(b.s, "gho_16C7e42F292c6912E7710c838347Ae178B4a ok")
+		st(b.s && strstr(b.s, "Bearer <token> ok; <token> x; gho_short; xgho_16C7") && !strstr(b.s, "gho_16C7e42F292c6912E7710c838347Ae178B4a ok")
 		   && strstr(b.s, "ghost_16C7"),
-		   "credentials: a GitHub token (gho_ / ghp_ / ghu_ / ghs_ / ghr_ + 30 or more) becomes <credential>; a short one, one inside a word, ghost_ stay");
+		   "credentials: a GitHub token (gho_ / ghp_ / ghu_ / ghs_ / ghr_ + 30 or more) is masked; a short one, one inside a word, ghost_ stay");
 		free(b.s);
 	}
 	/* 1. json_blank */
@@ -10091,8 +9314,6 @@ static void st_cred(void)
 		int all = 1; for (size_t i = 0; i < NELEM(bad); i++) { if (!json_blank(bad[i], strlen(bad[i]), &o, NULL)) all = 0; free(o.s); o.s = NULL; o.n = o.cap = 0; }
 		st(all, "credentials: json_blank refuses 6 malformed documents (the caller then stores a note: fail closed)");
 	}
-	/*@ 1b. W968: a secret PLOAM row keeps WHEN / HOW OFTEN / WHICH WAY, loses its VALUE; a credential smuggled into one of those
-	   members in another shape (a string count, a dir that is not ds / us, a hex mono_ms) is still blanked */
 	{
 		struct sb o = { 0 }; long bl = 0;
 		const char *ok = "{\"ploam\":[{\"mono_ms\":812577,\"last_ms\":812590,\"count\":3,\"dir\":\"us\",\"id\":2,"
@@ -10108,7 +9329,7 @@ static void st_cred(void)
 		   && strstr(o.s, "{\"mono_ms\":\"<blanked>\",\"last_ms\":-1.5e3,\"count\":\"<blanked>\",\"dir\":\"<blanked>\",\"onu_id\":[\"<blanked>\"],"
 		                  "\"secret\":true,\"id\":5,\"name\":\"Encryption_Key\",\"info\":\"<blanked>\",\"credential\":null}")
 		   && bl == 11,
-		   "credentials (W968): a secret PLOAM row keeps mono_ms / last_ms / count / dir / onu_id and loses info, ident and "
+		   "credentials: a secret PLOAM row keeps mono_ms / last_ms / count / dir / onu_id and loses info, ident and "
 		   "its credential; those members in any other shape (a string, a list, a dir not ds / us) are blanked");
 		free(o.s); o.s = NULL; o.n = o.cap = 0;
 	}
@@ -10119,23 +9340,23 @@ static void st_cred(void)
 		                   "gpon.onu.omci_loid='ZZCRED9'\ngpon.goi.goivalue='ZZCRED10'\ngoi_config=00112233445566778899aabbccddeeff0011\n"
 		                   "a.b.vendor_id='SPGA'\nnot a name value line ZZCRED11\nbootdelay=3\n");
 		st(o.s && !strstr(o.s, "ZZCRED") && !strstr(o.s, "0x5a 0x5a") && !strstr(o.s, "00112233445566778899") && strstr(o.s, "a.b.vendor_id='SPGA'\n")
-		   && strstr(o.s, "gpon.ploam.nPassword=<blanked>\n") && strstr(o.s, "bootdelay=3\n")
+		   && strstr(o.s, "gpon.ploam.nPassword=<ploam-password>\ngpon.onu.ploam_password=<ploam-password>\ngpon.onu.omci_lpwd=<loid-password>\n"
+		                  "gpon.onu.omci_loid=<loid>\ngpon.goi.goivalue=<calibration>\ngoi_config=<calibration>\n") && strstr(o.s, "bootdelay=3\n")
 		   && strstr(o.s, "# pon_watch: 6 credential/calibration value(s) blanked, 0 value(s) their option refuses not quoted, 0 value(s) that could not be checked (no device list) not quoted, 1 line(s)"),
 		   "credentials: UCI/env — nPassword, ploam_password, omci_lpwd, omci_loid, goivalue, a hex-run value blanked; a line of no NAME=VALUE shape left out");
 		free(o.s); o.s = NULL; o.n = o.cap = 0;
-		/* IO4: the stored EEPROM images WITHOUT a hex run (a real image's zero runs encode as 'AAAA…' and matched by
-		   accident), and look-alike names that are not them */ /*@ W680 */
+		/* the stored EEPROM images WITHOUT a hex run (a real image's zero runs encode as 'AAAA…' and matched by
+		   accident), and look-alike names that are not them */
 		cred_kv_filter(&o, "sfp_a2_info=begin-base64 644 sfp_a2_info @ZZCREDA2pw//////@====@\n"
 		                   "sfp_a0_low_128=begin-base64 644 sfp_a0_low_128 @ZZCREDA0sn//////@====@\nsfp_a0_low_1280=keep1\nx_sfp_a2_info=keep2\n"
 		                   "sfp_snapshot=U0ZQUwEDZZCREDSNAP\nsfp_snapshot2=keep3\n");
-		st(o.s && !strstr(o.s, "ZZCREDA") && !strstr(o.s, "ZZCREDSNAP") && strstr(o.s, "sfp_a2_info=<blanked>\n")
-		   && strstr(o.s, "sfp_a0_low_128=<blanked>\n") && strstr(o.s, "sfp_snapshot=<blanked>\n")
+		st(o.s && !strstr(o.s, "ZZCREDA") && !strstr(o.s, "ZZCREDSNAP") && strstr(o.s, "sfp_a2_info=<eeprom-image>\n")
+		   && strstr(o.s, "sfp_a0_low_128=<eeprom-image>\n") && strstr(o.s, "sfp_snapshot=<eeprom-image>\n")
 		   && strstr(o.s, "sfp_a0_low_1280=keep1\n") && strstr(o.s, "x_sfp_a2_info=keep2\n") && strstr(o.s, "sfp_snapshot2=keep3\n"),
-		   "credentials: env — the stored EEPROM images sfp_a2_info / sfp_a0_low_128 / sfp_snapshot are blanked by NAME (IO4, "
-		   "W1455 EE2), look-alike names kept");
+		   "credentials: env — the stored EEPROM images sfp_a2_info / sfp_a0_low_128 / sfp_snapshot are blanked by NAME, "
+		   "look-alike names kept");
 		free(o.s);
 	}
-	/*@ 3. the OMCI recording with UNBLANKED credentials (the #521 source), consent ON and OFF, snapshot + omci_trace.log */
 	char fake[700], body[4000];
 	snprintf(fake, sizeof fake, "%s/omci_trace", td);
 	snprintf(body, sizeof body, "#!/bin/sh\n"
@@ -10156,7 +9377,8 @@ static void st_cred(void)
 		"echo '#5 t=5s down OLT>ONU tci=0x8005 Set request class 65000 (vendor) inst 0x0000 mask 0x8000 [secret]'\n"
 		"echo '      attr 1 Vendor thing = \"ZZCRED27\"'\n"
 		"echo '#6 t=6s up ONU>OLT tci=0x8006 Get response class 256 (ONU-G) inst 0x0000 result 0 (success) mask 0x8000 [extended]'\n"
-		"echo '      attr 1 Vendor id = \"ZZCRED28\"'\n"
+		"echo '      attr 1 Vendor id = \"ZTEX\"'\n"
+		"echo '      attr 3 Serial number = \"ZZCRED28\"'\n"
 		"echo '#7 t=7s up ONU>OLT tci=0x8007 Get response class 999 inst 0x0000 result 0 (success) mask 0x8000'\n"
 		"echo '      attr 1 Pppoe password = \"ZZCRED29\"'\n"
 		"echo '#8 t=8s up ONU>OLT tci=0x8008 Get response class 134 (IP host config data) inst 0x0000 result 0 (success) mask 0x2000'\n"
@@ -10171,15 +9393,13 @@ static void st_cred(void)
 		"echo '      attr 3 Serial number = [masked] [secret]'\n"
 		"echo '      attr 5 Vendor id = \"ZTEC\"'\n"
 		/* FiberHome's PPPoE configuration (ME 65323), untagged and with no attribute names (a class omci_trace has no
-		   table for): only the class list blanks its user name and password */ /*@ W1439 */
+		   table for): only the class list blanks its user name and password */
 		"echo '#12 t=12s down OLT>ONU tci=0x800c Set request class 65323 inst 0x0001 mask 0x5000'\n"
 		"echo '      attr 2 = \"ZZCRED33\"'\n"
 		"echo '      attr 4 = \"ZZCRED34\"'\n"
-		/* FiberHome's class 65349 (strings of unknown content), untagged, no attribute names: the class list alone */ /*@ W1439 part FHB */
+		/* FiberHome's class 65349 (strings of unknown content), untagged, no attribute names: the class list alone */
 		"echo '#13 t=13s down OLT>ONU tci=0x800d Set request class 65349 inst 0x0001 mask 0x8000'\n"
 		"echo '      attr 1 = \"ZZCRED35\"'\n"
-		/*@ W1462 AO: an EXTENDED record (OMCC 0xB0) of a structure class: its values kept without consent as a baseline one's —
-		   the ME 171 row by the extended Set table, the upload limit (ME 280); the extended ONU-G (#6) stays blanked */
 		"echo '#14 t=14s down OLT>ONU tci=0x800e Set table request class 171 (Extended VLAN tagging operation configuration data) inst 0x0001 mask 0x0400 [extended]'\n"
 		"echo '      attr 6 Received frame VLAN tagging operation table = f8000000f8000000000f000000000328 = filter outer prio 15 vid 4096 tpid/dei 0, inner prio 15 vid 4096 tpid/dei 0, ethertype 0; treatment remove 0, outer prio 15 vid 0 tpid/dei 0, inner prio 0 vid 101 tpid/dei 0 (default rule for untagged frames)'\n"
 		"echo '#15 t=15s down OLT>ONU tci=0x800f Create request class 280 (GEM traffic descriptor) inst 0x0001 [extended]'\n"
@@ -10195,21 +9415,21 @@ static void st_cred(void)
 	st(on.s && !strstr(on.s, "ZZCRED") && strstr(on.s, "\n      attr 1 Vendor id = \"HWTC\"\n") && strstr(on.s, "\n      attr 3 Serial number = [blanked by pon_watch: credential]\n")
 	   && strstr(on.s, "\n      attr 11 Logical password = [blanked by pon_watch: credential]\n") && strstr(on.s, "\n      attr 1 OLT vendor id = \"ZTEG\"\n")
 	   && strstr(on.s, "\n      attr 1 LOID = [blanked by pon_watch: credential]\n") && strstr(on.s, "\n      attr 1 Pppoe password = [blanked by pon_watch: credential]\n")
-	   && strstr(on.s, "\n      attr 1 Vendor id = \"ZTEV\"\n") && !strcasestr(on.s, "5a5a43524544")
+	   && strstr(on.s, "\n      attr 1 Vendor id = \"ZTEV\"\n") && !strstr(on.s, "ZTEX") && !strcasestr(on.s, "5a5a43524544")
 	   && strstr(on.s, "\n      attr 4 Version = \"CPVER\"\n") && strstr(on.s, "\n      attr 5 Vendor id = \"ZTEC\"\n")
 	   && strstr(on.s, "\n      attr 3 ONT identifier = \"ZZPERS30\"\n")
 	   && strstr(on.s, "\n      attr 2 = [blanked by pon_watch: credential]\n") && strstr(on.s, "\n      attr 4 = [blanked by pon_watch: credential]\n")
 	   && strstr(on.s, "\n      attr 1 = [blanked by pon_watch: credential]\n"),
-	   "credentials: omci-trace consent ON — UNBLANKED source values blanked by pon_watch: ONU-G 3/11, all of 148 / 65530 (uploaded), an extended ONU-G, a ` [secret]` line, a vendor ME under a tagged header, a password-named attribute, the circuit pack's serial (W813, an upload the recorder did not tag), FiberHome's PPPoE user name and password (W1439, ME 65323, untagged, no attribute names) and its class 65349 (W1439 part FHB); vendor ids / the circuit pack's version kept (also in a tagged ONU-G / circuit pack message); D38: the IP host's ONT identifier (ME 134, personal) kept");
-	st(on.s && strstr(on.s, "# omci-trace: 14 credential attribute value(s) blanked by pon_watch, 2 line(s) of no known shape left out"),
+	   "credentials: omci-trace consent ON — UNBLANKED source values blanked by pon_watch: ONU-G 3/11, all of 148 / 65530 (uploaded), an extended ONU-G, a ` [secret]` line, a vendor ME under a tagged header, a password-named attribute, the circuit pack's serial (an upload the recorder did not tag), FiberHome's PPPoE user name and password (ME 65323, untagged, no attribute names) and its class 65349; vendor ids / the circuit pack's version kept (also in a tagged ONU-G / circuit pack message); the IP host's ONT identifier (ME 134, personal) kept");
+	st(on.s && strstr(on.s, "# omci-trace: 15 credential attribute value(s) blanked by pon_watch, 2 line(s) of no known shape left out"),
 	   "credentials: omci-trace consent ON — the blanked and the left-out lines are counted (a line before any header, an unknown line under ONU-G)");
-	st(off.s && !strstr(off.s, "ZZCRED") && !strstr(off.s, "ZZPERS30") && strstr(off.s, "\n#4 t=4s down OLT>ONU"),
+	st(off.s && !strstr(off.s, "ZZCRED") && !strcasestr(off.s, "5a5a43524544") && !strstr(off.s, "ZZPERS30") && strstr(off.s, "\n#4 t=4s down OLT>ONU"),
 	   "credentials: omci-trace consent OFF — header lines only, no planted credential, no personal value (the IP host's ONT identifier)");
 	st(off.s && strstr(off.s, "\n      attr 6 Received frame VLAN tagging operation table = f8000000f8000000000f000000000328 = filter")
-	   && strstr(off.s, "\n      attr 1 CIR = 167772125\n") && !strstr(off.s, "ZZPERS36") && !strstr(off.s, "ZZCRED28")
+	   && strstr(off.s, "\n      attr 1 CIR = 167772125\n") && !strstr(off.s, "ZZPERS36") && strstr(off.s, "\n      attr 1 Vendor id = \"ZTEX\"\n      attr 3 Serial number = [blanked: serial")
 	   && strstr(off.s, "\n      attr 1 Equipment id = [masked: personal, no consent]\n"),
-	   "credentials: omci-trace consent OFF — an EXTENDED record keeps what a baseline one of its class keeps (W1462 AO: the ME 171 "
-	   "row of an extended Set table, ME 280's CIR); an extended ONU2-G's equipment id masked by the table, an extended ONU-G blanked");
+	   "credentials: omci-trace consent OFF — an EXTENDED record keeps what a baseline one of its class keeps (the ME 171 "
+	   "row of an extended Set table, ME 280's CIR); an extended ONU2-G's equipment id masked by the table, an extended ONU-G's serial blanked, its vendor id kept");
 	free(on.s); free(off.s);
 	/* 4. omci-ng documents with an UNBLANKED credential: consent ON (raw) and OFF (a stripper that lets it through) */
 	{
@@ -10235,17 +9455,11 @@ static void st_cred(void)
 		free(a.s); free(c.s);
 		omng_dir = sod; strip_hook = NULL; omng_reset();
 	}
-	/* 5. the MIB: ONE source — omci_mib's mib.json, collected through the stripper into mib.log when it changes; the
-	   key (the RUNNING omcid's omcid.json mib_state — a fake omcid: a child whose argv[0] is "omcid") decides when the MIB settled,
-	   a settled key runs `omci_mib --build` once. The stripper is st_hook_leaky (the document as it is), so what reaches mib.log
-	   here is pon_watch's own blanking (the stripping RULE is omci-utils-ng's, proven there: test-common-strip-c / -uc and
-	   test-common-report-d12). */ /*@ TASKS #523 */
 	{
 		char cli[700], clil[700], clirc[700], src[700], dir[700], oj[800], b3[9000];
 		snprintf(cli, sizeof cli, "%s/omci_mib", td); snprintf(clil, sizeof clil, "%s/mibcli.argv", td); snprintf(clirc, sizeof clirc, "%s/mibcli.rc", td);
 		snprintf(src, sizeof src, "%s/mib_src.json", td); snprintf(dir, sizeof dir, "%s/omci-ng-mib", td); mkdir(dir, 0755);
 		snprintf(oj, sizeof oj, "%s/omcid.json", dir);
-		/* the fake producer: --build -> a NEW inode of <dir>/mib.json from mib_src.json (exit 0), or the exit code in mibcli.rc */
 		snprintf(b3, sizeof b3, "#!/bin/sh\necho \"$*\" >> '%s'\necho \"$OMNG_MEM_BACKGROUND\" > '%s/mibcli.bg'\n"
 			"rc=$(cat '%s' 2>/dev/null); [ -n \"$rc\" ] && [ \"$rc\" != 0 ] && exit $rc\n"
 			"cp '%s' '%s/mib.json.tmp' && mv '%s/mib.json.tmp' '%s/mib.json'\n", clil, td, clirc, src, dir, dir, dir);
@@ -10272,7 +9486,7 @@ static void st_cred(void)
 			"\"by\":\"olt\"}}},\"uptime_s\":1,\"updated_s\":1}\n", (int)(pid), (sync), (olt)); st_put(oj, d_); } while (0)
 		const char *H32A = "0123456789abcdef0123456789abcde1", *H32B = "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5b", *H56 = "00000000000000000000000000000000000000000000000000000001";
 		/* a 20-byte PERSONAL value (an equipment id's size: 40 hex digits) and two 20-byte secrets — one `"secret": true` on a
-		   personal value, one whose class IS "secret" — that a stripper which forgot them would hand on */ /*@ W753 */
+		   personal value, one whose class IS "secret" — that a stripper which forgot them would hand on */
 		const char *H40P = "4857544341424344454647484950515253545556", *H40S = "7365637265747365637265747365637265747365",
 		           *H40C = "6b65796b65796b65796b65796b65796b65796b65";
 		snprintf(b3, sizeof b3, "{\"schema\":\"omci-ng/1\",\"tool\":\"mib\",\"version\":\"v\",\"pid\":1,\"mib\":{\"mes\":["
@@ -10302,13 +9516,12 @@ static void st_cred(void)
 		st(L && strstr(L, H56) && strstr(L, "\"raw\":\"0123456789abcdef0123456789abcde1\"") && strstr(L, "\"rows\":[\"0123456789abcdef0123456789abcde1\",\"0123456789abcdef0123456789abcde1\"]")
 		   && !strstr(L, "ZZCRED") && !strstr(L, "5a5a43524544") && strstr(L, "\"md\":\"<blanked>\"") && strstr(L, "\"v\":\"ZZPERS\""),
 		   "omci-mib: a DIAGNOSTIC value's 32-hex raw / rows and an ME's alarm bitmap are kept (hexok); any other 32-hex string, a \"secret\":true value and a credential-named key are blanked");
-		/* with consent the exemption covers every value the stripper KEPT (--keep-personal: personal too), never a secret */ /*@ W753 */
+		/* with consent the exemption covers every value the stripper KEPT (--keep-personal: personal too), never a secret */
 		st(L && strstr(L, "\"2\":{\"class\":\"personal\",\"raw\":\"5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5b\"")
 		   && strstr(L, "\"1\":{\"class\":\"personal\",\"raw\":\"4857544341424344454647484950515253545556\"}")
 		   && !strstr(L, H40S) && !strstr(L, H40C) && strstr(L, "\"3\":{\"class\":\"secret\",\"rows\":[\"<blanked>\"]}"),
-		   "omci-mib consent ON: a consented PERSONAL value's 32- / 40-hex raw is kept (hexok follows the stripper's verdict, W753); a 40-hex secret (\"secret\":true or class \"secret\") never appears");
+		   "omci-mib consent ON: a consented PERSONAL value's 32- / 40-hex raw is kept (hexok follows the stripper's verdict); a 40-hex secret (\"secret\":true or class \"secret\") never appears");
 		free(L); free(C); free(S);
-		/* a rebuild the LuCI page started (a new mib.json, the key unchanged): collected once more, no build of ours */
 		{ char cmd[3200]; snprintf(cmd, sizeof cmd, "cp '%s' '%s/x.tmp' && mv '%s/x.tmp' '%s/mib.json'", src, dir, dir, dir); if (system(cmd)) {} }
 		emit_mib(&t4, 48);
 		st(t4.s && strstr(t4.s, "== omci-mib: mib.json collection 2 (changed): ") && mib_builds == 1, "omci-mib: a mib.json rebuilt by someone else (the LuCI page) is collected at the next slow tick, without a build");
@@ -10321,16 +9534,14 @@ static void st_cred(void)
 		st(t7.s && strstr(t7.s, "== omci-mib: mib.json collection 3 (sync=0x07 resets=0)") && mib_builds == 3 && S && !strstr(S, "--keep-personal") && strstr(S, "mib ")
 		   && L && strstr(L, "(tool mib; only the values classed diagnostic kept by omng_strip, no consent;"),
 		   "omci-mib consent OFF: the retry at the next slow tick builds and collects, through the stripper WITHOUT --keep-personal");
-		{   /* without consent the exemption is diagnostic-only — a personal value a stripper let through keeps no hex */ /*@ W753 */
+		{   /* without consent the exemption is diagnostic-only — a personal value a stripper let through keeps no hex */
 			const char *c3 = L ? strstr(L, "# omci-mib: collection 3 at") : NULL;
 			st(c3 && !strstr(c3, H32B) && !strstr(c3, H40P) && !strstr(c3, H40S) && !strstr(c3, H40C) && strstr(c3, "\"raw\":\"0123456789abcdef0123456789abcde1\"")
 			   && strstr(c3, "\"1\":{\"class\":\"personal\",\"raw\":\"<blanked>\"}"),
 			   "omci-mib consent OFF: a personal 32- / 40-hex raw is blanked (no consent: the exemption covers diagnostic values only); diagnostic hex kept");
 		}
 		free(S); free(L);
-		{   /*@ TASKS #706 (W1126): mib.log ENDS with the newest collection — one that does not fit drops the OLDEST whole ones (the
-			   jpatriarca r674 shape: 1, 2 written, 3 too big, 5 appended after the "full" line, 12 lost to the snapshot); one
-			   larger than the bound alone stays in its snapshot and leaves mib.log as it was */
+		{
 			int scap = O.cap_kb; O.cap_kb = 8;                       /* delta_log_max() = 1024 bytes */
 			unlink(lg); mib_drop_run[0] = 0;
 			char body[600]; int okp = 1;
@@ -10350,16 +9561,16 @@ static void st_cred(void)
 			   && strstr(M, "# mib.log: 2 older collection(s) dropped to keep the newest within 1024 bytes") == M
 			   && msz > 0 && msz <= 1024 && strstr(M, "# pon_watch tick=30 uptime=") && M[msz - 1] == '\n'
 			   && !strstr(c4 + 5, "COLL"),
-			   "omci-mib #706: mib.log keeps the NEWEST collection — 4 collections of ~375 B in a 1024 B mib.log: at the 3rd only the oldest "
+			   "omci-mib: mib.log keeps the NEWEST collection — 4 collections of ~375 B in a 1024 B mib.log: at the 3rd only the oldest "
 			   "goes, at the 4th the 2nd too (whole, one line says how many), the file ends with 4 and stays within the bound");
 			char big[1400]; memset(big, 'z', sizeof big - 1); big[sizeof big - 1] = 0; memcpy(big, "# omci-mib: collection 5 at tick 50 (x)\n", 40);
 			int rb = mib_log_put(50, big, strlen(big));
 			char *M2 = st_slurp(lg);
-			st(!rb && M && M2 && !strcmp(M, M2), "omci-mib #706: a collection larger than mib.log's bound by itself is refused (it stays in its snapshot) and mib.log is unchanged");
+			st(!rb && M && M2 && !strcmp(M, M2), "omci-mib: a collection larger than mib.log's bound by itself is refused (it stays in its snapshot) and mib.log is unchanged");
 			free(M); free(M2);
 			O.cap_kb = scap; unlink(lg); mib_drop_run[0] = 0;
 		}
-		{   /* omci_mib --build deferred (exit 5: mib.state says omcid's MIB was reset < 15 s ago) is retried next slow tick */ /*@ W760 */
+		{   /* omci_mib --build deferred (exit 5: mib.state says omcid's MIB was reset < 15 s ago) is retried next slow tick */
 			char dk[96]; snprintf(dk, sizeof dk, "%s", mib_done_key);
 			long nb = mib_builds;
 			struct sb td5 = { 0 };
@@ -10367,12 +9578,12 @@ static void st_cred(void)
 			int s5 = emit_mib(&td5, 91);
 			st(s5 && td5.s && strstr(td5.s, "omci_mib --build: omcid's MIB was reset moments ago — retried at the next slow tick")
 			   && !mib_done_key[0] && mib_builds == nb + 1,
-			   "omci-mib W760: omci_mib --build exit 5 (deferred: the MIB settling) leaves the key not done: the next slow tick builds again");
+			   "omci-mib: omci_mib --build exit 5 (deferred: the MIB settling) leaves the key not done: the next slow tick builds again");
 			st_put(clirc, "0\n"); snprintf(mib_done_key, sizeof mib_done_key, "%s", dk);
 			free(td5.s);
 		}
 		{   /* the build runs as a BACKGROUND run (OMNG_MEM_BACKGROUND=1 in its environment); exit 6 (not run: the
-			   unit short of memory) is one line and the key stays not done: the next slow tick tries again */ /*@ W1436 part MEM */
+			   unit short of memory) is one line and the key stays not done: the next slow tick tries again */
 			char dk[96]; snprintf(dk, sizeof dk, "%s", mib_done_key);
 			long nb = mib_builds;
 			struct sb td6 = { 0 };
@@ -10386,36 +9597,41 @@ static void st_cred(void)
 			   "omci-mib: omci_mib runs as a background run (OMNG_MEM_BACKGROUND=1); its exit 6 (the unit short of memory) is one line, "
 			   "nothing collected, the key not done: the next slow tick tries again");
 			free(bgv);
+			struct sb td7 = { 0 };
+			st_put(clirc, "7\n"); mib_done_key[0] = 0;
+			int s7 = emit_mib(&td7, 94);
+			st(s7 && td7.s && strstr(td7.s, "not run, another omci tool was running — retried at the next slow tick\n") &&
+			   !strstr(td7.s, "the build failed") && !mib_done_key[0],
+			   "omci-mib: exit 7 (another heavy tool ran) is one line, the key not done: the next slow tick tries again");
+			free(td7.s);
 			st_put(clirc, "0\n"); snprintf(mib_done_key, sizeof mib_done_key, "%s", dk);
 			free(td6.s);
 		}
-		{   /*@ TASKS #632 N1.5: the key is the RUNNING omcid's omcid.json mib_state; a document without mib_state (another writer),
-			   one whose pid is gone, or none at all is `no MIB key (omcid not running)` (W911: no pipe read instead) */
+		{
 			long d0 = mib_doc_keys;
 			mib_have_prev = 0;
 			struct sb k1 = { 0 }, k2 = { 0 }, k3 = { 0 }, k4 = { 0 };
 			ST_OMCID_DOC(kid[0], 14, 3);
 			emit_mib(&k1, 100);
 			st(k1.s && strstr(k1.s, "== omci-mib: key sync=0x0e resets=3 (changed since the last slow tick") && mib_doc_keys == d0 + 1,
-			   "omci-mib N1.5: the key from the running omcid's omcid.json mib_state (sync=0x0e resets=3)");
+			   "omci-mib: the key from the running omcid's omcid.json mib_state (sync=0x0e resets=3)");
 			char doc[700];
 			snprintf(doc, sizeof doc, "{\"schema\":\"omci-ng/1\",\"tool\":\"omcid\",\"version\":\"v\",\"pid\":%d,\"omcid\":{\"version\":1,"
 			         "\"interface\":{\"reload\":1}},\"uptime_s\":1,\"updated_s\":1}\n", (int)kid[1]);
 			st_put(oj, doc);
 			emit_mib(&k2, 101);
 			st(k2.s && strstr(k2.s, "== omci-mib: no MIB key (omcid not running)\n") && mib_doc_keys == d0 + 1 && !mib_have_prev,
-			   "omci-mib N1.5: an omcid.json without mib_state -> no MIB key (one line)");
+			   "omci-mib: an omcid.json without mib_state -> no MIB key (one line)");
 			ST_OMCID_DOC(kid[0], 14, 3);
 			kill(kid[0], SIGKILL); waitpid(kid[0], NULL, 0);
 			emit_mib(&k3, 102);
 			st(k3.s && strstr(k3.s, "== omci-mib: no MIB key (omcid not running)\n") && mib_doc_keys == d0 + 1,
-			   "omci-mib N1.5: a document whose omcid is gone (a dead pid) -> no MIB key");
+			   "omci-mib: a document whose omcid is gone (a dead pid) -> no MIB key");
 			unlink(oj);
 			emit_mib(&k4, 103);
 			st(k4.s && strstr(k4.s, "== omci-mib: no MIB key (omcid not running)\n"), "omci-mib: no omcid.json at all -> no MIB key");
 			free(k1.s); free(k2.s); free(k3.s); free(k4.s);
 		}
-		/* a stripper failure is ONE line, never the raw document; emit_omng never collects mib.json itself */
 		{ char f[800]; snprintf(f, sizeof f, "%s/mib.json.fail", dir); st_put(f, "x\n");
 		  char cmd[3200]; snprintf(cmd, sizeof cmd, "cp '%s' '%s/x.tmp' && mv '%s/x.tmp' '%s/mib.json'", src, dir, dir, dir); if (system(cmd)) {}
 		  struct sb t8 = { 0 }, t9 = { 0 }; emit_mib(&t8, 96); omng_reset(); emit_omng(&t9);
@@ -10433,7 +9649,7 @@ static void st_cred(void)
 			mib_have_prev = 0; mib_done_key[0] = 0; change_passes = 0; O.personal = 1; mibdoc_mt = -1;
 			char s0[800]; snprintf(s0, sizeof s0, "%s/snapc.txt", td);
 			char cl[800]; snprintf(cl, sizeof cl, "%s/%s", td, CHANGE_LOG_NAME); unlink(cl);
-			char pr[800], pg[900]; snprintf(pr, sizeof pr, "%s/procchg", td); mkdir(pr, 0755);   /* one active GEM, so the tick has a traffic section */ /*@ #662 */
+			char pr[800], pg[900]; snprintf(pr, sizeof pr, "%s/procchg", td); mkdir(pr, 0755);   /* one active GEM, so the tick has a traffic section */
 			snprintf(pg, sizeof pg, "%s/onu", pr); mkdir(pg, 0755); snprintf(pg, sizeof pg, "%s/onu/gpe_gem_port", pr);
 			st_put(pg, "GEM PORT ID  GEM PORT IDX  OMCI  MC  ENCRYPT  DIR\n        260            12     0   0        0    2\n");
 			const char *spr = proc_root; proc_root = pr;
@@ -10444,10 +9660,10 @@ static void st_cred(void)
 			   && strstr(xc, "# --- change tier, pass 1: the MIB settled on a new key\n") && strstr(xc, "MISSING gtcwg")
 			   && strstr(x1, "-> mib.log") && !strstr(x1, "\"class\":171"),
 			   "change tier: runs on the slow tick where the MIB settles (not before) into change.log, and the MIB collection goes to mib.log, not the snapshot");
-			{   /* the tick's traffic section (and whatever follows it up to the probe) is in the pass too, after its marker */ /*@ #662 */
+			{   /* the tick's traffic section (and whatever follows it up to the probe) is in the pass too, after its marker */
 				const char *mark = xc ? strstr(xc, "# the provisioned view at this pass") : NULL;
 				st(x1 && strstr(x1, "===== per-GEM traffic (gpegtcg <i>) =====") && mark && strstr(mark, "===== per-GEM traffic (gpegtcg <i>) =====\n"),
-				   "change tier (#662): change.log carries the tick's traffic / vlan_hw / mgmt_probe sections after the pass, and the snapshot keeps its own");
+				   "change tier: change.log carries the tick's traffic / vlan_hw / mgmt_probe sections after the pass, and the snapshot keeps its own");
 			}
 			free(xc); unlink(cl);
 			st(!change_due(0, 0, 1) && change_due(5, 1, 1) && !change_due(1, 0, 1) && change_due(1, 0, 0) && change_due(11, 0, 0) && !change_due(2, 0, 0),
@@ -10483,21 +9699,22 @@ static void st_cred(void)
 		struct sb a = { 0 }, c = { 0 };
 		O.personal = 0; emit_verb(&a, K_ONU, "gtcpig");
 		O.personal = 1; emit_verb(&c, K_ONU, "gtcpig");
-		st(a.s && strstr(a.s, "RAW gtcpig errorcode=0 reach_extender_present=0 odn_class=1 olt_tx_power=4 pon_id=<withheld>\n") && !strstr(a.s, "ZZPONID")
-		   && c.s && strstr(c.s, "pon_id=\"ZZPONID 1 2\""), "personal field: gtcpig pon_id is <withheld> without consent (quoted array included), recorded with it");
+		st(a.s && strstr(a.s, "RAW gtcpig errorcode=0 reach_extender_present=0 odn_class=1 olt_tx_power=4 pon_id=<pon-id-1>\n") && !strstr(a.s, "ZZPONID")
+		   && c.s && strstr(c.s, "pon_id=\"ZZPONID 1 2\""), "personal field: gtcpig pon_id is a number without consent (quoted array included), recorded with it");
 		free(a.s); free(c.s); cli_hook = sh;
 		char pr[700]; snprintf(pr, sizeof pr, "%s/procdrv", td); mkdir(pr, 0755); snprintf(p, sizeof p, "%s/onu", pr); mkdir(p, 0755);
 		snprintf(p, sizeof p, "%s/onu/gpe_shortfwdmac", pr); st_put(p, "no;mac_address\n0;021a2b3c4d77 ZZMACTABLE\n");
+		snprintf(p, sizeof p, "%s/onu/gpe_shortfwdmacalt", pr); st_put(p, "no;mac_address\n0;021a2b3c4d77 ZZMACTABLE\n");
 		snprintf(p, sizeof p, "%s/onu/tmu_eqt", pr); st_put(p, "queue table ok\n");
 		const char *spr = proc_root; proc_root = pr;
 		struct plan pl = { 0 }; FILE *null = fopen("/dev/null", "w");
-		plan_parse(&pl, "change proc-onu gpe_shortfwdmac\nchange proc-onu tmu_eqt\n", "selftest-proc", null ? null : stderr); if (null) fclose(null);
+		plan_parse(&pl, "change proc-onu gpe_shortfwdmacalt\nchange proc-onu tmu_eqt\n", "selftest-proc", null ? null : stderr); if (null) fclose(null);
 		struct sb m = { 0 }, k = { 0 };
 		O.personal = 0; emit_tier(&m, &pl, T_CHANGE, K_PROC_ONU);
 		O.personal = 1; emit_tier(&k, &pl, T_CHANGE, K_PROC_ONU);
-		st(m.s && !strstr(m.s, "ZZMACTABLE") && strstr(m.s, "/onu/gpe_shortfwdmac NOT COLLECTED: it holds learned/forwarded addresses") && strstr(m.s, "queue table ok\n# cost ")
+		st(m.s && !strstr(m.s, "ZZMACTABLE") && strstr(m.s, "/onu/gpe_shortfwdmacalt NOT COLLECTED: it holds learned/forwarded addresses") && strstr(m.s, "queue table ok\n# cost ")
 		   && k.s && strstr(k.s, "ZZMACTABLE"), "proc: an address table is read only with consent; a change-tier dump carries its `# cost` line (ms, bytes)");
-		{   /*@ W1451 TV: the multicast forwarding rows without consent: the group address withheld, every other column kept */
+		{
 			snprintf(p, sizeof p, "%s/onu/gpe_shortfwdipv4mc", pr);
 			st_put(p, "\nName:        ONU_GPE_SHORT_FWD_TABLE_IPV4_MC\nID:          9\n"
 			          "no;bridge_index;ip_address;fid;key_code;port_map;include_enable;msf_enable;igmp;source_filter_pointer;activity\n"
@@ -10507,10 +9724,27 @@ static void st_cred(void)
 			struct sb x = { 0 }, y = { 0 };
 			O.personal = 0; emit_tier(&x, &pm, T_SLOW, K_PROC_ONU);
 			O.personal = 1; emit_tier(&y, &pm, T_SLOW, K_PROC_ONU);
-			st(x.s && !strstr(x.s, "0xef020304") && strstr(x.s, "/onu/gpe_shortfwdipv4mc =====\n# column ip_address withheld")
-			   && strstr(x.s, "\n3;1;<withheld>;0;2;1;0;0;1;0;1\n") && strstr(x.s, "no;bridge_index;ip_address;fid;")
-			   && y.s && strstr(y.s, "3;1;0xef020304;0;2;1;") && !strstr(y.s, "withheld"),
-			   "proc: gpe_shortfwdipv4mc without consent keeps the row (bridge, FID, port map) with its group address <withheld>; raw with consent");
+			st(x.s && !strstr(x.s, "0xef020304") && strstr(x.s, "/onu/gpe_shortfwdipv4mc =====\n# column ip_address masked")
+			   && strstr(x.s, "\n3;1;<group-1>;0;2;1;0;0;1;0;1\n") && strstr(x.s, "no;bridge_index;ip_address;fid;")
+			   && y.s && strstr(y.s, "3;1;0xef020304;0;2;1;") && !strstr(y.s, "masked"),
+			   "proc: gpe_shortfwdipv4mc without consent keeps the row (bridge, FID, port map) with its group as a number; raw with consent");
+			free(x.s); free(y.s); free(pm.e);
+		}
+		{
+			snprintf(p, sizeof p, "%s/onu/gpe_shortfwdmac", pr);
+			st_put(p, "\nName:        ONU_GPE_SHORT_FWD_TABLE_MAC\nID:          10\n"
+			          "no;mac_address;bridge_index;bridge_port_index;key_code;fid;learning_time_stamp;activity;dynamic_enable;limitation\n"
+			          "25;0x021a2b9c4d71; ;2; ;1;68;1;1;1\n26;0x021a2b9c4d72; ; ; ;1;68;1;1;1\n27;0x021A2B9C4D71; ;3; ;2;68;1;1;1\n28;0x21a2b9c4d71; ;4; ;2;68;1;1;1\n");
+			struct plan pm = { 0 }; FILE *nl = fopen("/dev/null", "w");
+			plan_parse(&pm, "slow proc-onu gpe_shortfwdmac\n", "selftest-mac", nl ? nl : stderr); if (nl) fclose(nl);
+			struct sb x = { 0 }, y = { 0 };
+			O.personal = 0; emit_tier(&x, &pm, T_SLOW, K_PROC_ONU);
+			O.personal = 1; emit_tier(&y, &pm, T_SLOW, K_PROC_ONU);
+			const char *a = x.s ? strstr(x.s, "\n25;02:1a:2b:xx:xx:xx#") : NULL, *c = x.s ? strstr(x.s, "\n27;02:1A:2B:xx:xx:xx#") : NULL, *d = x.s ? strstr(x.s, "\n26;02:1a:2b:xx:xx:xx#") : NULL;
+			size_t w = a ? strcspn(a + 22, ";") : 0;
+			st(a && c && d && w && !strncmp(a + 22, c + 22, w + 1) && strncmp(a + 22, d + 22, w + 1) && strstr(a, "; ;2; ;1;68;1;1;1\n")
+			   && !strcasestr(x.s, "9c4d7") && strstr(x.s, "\n28;<withheld>; ;4;") && y.s && strstr(y.s, "25;0x021a2b9c4d71; ;2;"),
+			   "proc: gpe_shortfwdmac without consent keeps the row (bridge port, FID), its address by name: one address one name, two addresses two; raw with consent");
 			free(x.s); free(y.s); free(pm.e);
 		}
 		st(plan_errors("change proc-onu gpe_omci_dl_data\n") > 0 && plan_errors("core proc-onu tmu_eqt\n") > 0 && plan_errors("change proc-onu tmu_eqt\n") == 0
@@ -10586,7 +9820,6 @@ static void st_cred(void)
 	ot_path = save_ot; O.personal = save_personal; ot_have_since = 0; ot_since = 0;
 	snprintf(p, sizeof p, "rm -rf '%s'", td); if (system(p)) { /* best effort */ }
 }
-/*@ ---- W693 + W531 R4: the archive's root members (README.md, INDEX.txt) and the deferred start work. */
 struct st_member { char name[101]; size_t off, n; };
 static int st_untar(const char *path, struct sb *z, struct st_member *m, int max)    /* -> member count, -1 = unreadable */
 {
@@ -10649,7 +9882,7 @@ static void st_report(void)
 	st(strstr(ix, want) && strstr(ix, " state=ready ") && strstr(ix, " o5_first_up=52.0 ") && strstr(ix, " o5_losses=1 ") && strstr(ix, " tick=? "),
 	   "report: INDEX.txt carries the fibre timeline of the logger's status document (--pack-only: the file the daemon left)");
 	st(strstr(ix, sn_vendor[0] ? "\nserial_vendor=" : "\nserial_vendor=-\n") != NULL,
-	   "report: INDEX.txt names the serial's 4-letter maker code (serial_vendor=, D40: diagnostic), or - before any serial was learned");
+	   "report: INDEX.txt names the serial's 4-letter maker code (serial_vendor=, diagnostic), or - before any serial was learned");
 	free(ix); free(z.s); memset(&z, 0, sizeof z);
 	O.guide = "/nonexistent-selftest/README.md"; n = -1;
 	if (!pack()) n = st_untar(pk, &z, m, 32);
@@ -10657,21 +9890,20 @@ static void st_report(void)
 	st(n >= 2 && gt && gl > 0 && memchr(gt, '\n', gl) == gt + gl - 1 && memmem(gt, gl, "is not installed", 16),
 	   "report: a missing guide is a one-line README.md saying so, and the pack still succeeds");
 	free(z.s); memset(&z, 0, sizeof z);
-	/*@ W531 R4: the deferral */
 	st(DEFER_START_S >= 30 && O.defer_s == DEFER_START_S && !pack_due(1, 0, 0.4, 0) && !pack_due(1, 0, 59.9, 0) && pack_due(0, 0, 60.0, 0),
-	   "deferred start: tick 0 (a slow tick) does not pack; the first pack comes once the deferral has passed (W531 R4)");
+	   "deferred start: tick 0 (a slow tick) does not pack; the first pack comes once the deferral has passed");
 	st(pack_due(0, 0, 3.0, 1) && pack_due(1, 1, 300, 0) && !pack_due(0, 1, 300, 0),
 	   "deferred start: SIGUSR1 packs at once; after the first pack the regular schedule decides");
 	{ int sv = O.defer_s; O.defer_s = 0; int old = pack_due(1, 0, 0.4, 0); O.defer_s = sv;
 	  st(old, "deferred start: --defer-start 0 packs at tick 0 (the old behaviour)"); }
 	{ int sb = build_done; build_done = 0;
 	  int b1 = build_due(59.9), b2 = build_due(60.0); build_done = 1; int b3 = build_due(600); build_done = sb;
-	  st(!b1 && b2 && !b3, "deferred start: BUILD.txt is owed once the deferral has passed whether or not a pack is made then (W854: a pack put off for memory no longer holds it back), and only once"); }
+	  st(!b1 && b2 && !b3, "deferred start: BUILD.txt is owed once the deferral has passed whether or not a pack is made then (a pack put off for memory does not hold it back), and only once"); }
 	{ int sb = build_done, sd = R.mem_dip, sy = O.mem_yield_kb; build_done = 0; R.mem_dip = 1; O.mem_yield_kb = MEM_YIELD_KB;
 	  int w1 = build_due(60.0), w2 = build_due(60.0 * BUILD_WAIT_X - 0.1), w3 = build_due(60.0 * BUILD_WAIT_X);
 	  R.mem_dip = 0; int w4 = build_due(60.0); R.mem_dip = 1; O.mem_yield_kb = 0; int w5 = build_due(60.0);
 	  build_done = sb; R.mem_dip = sd; O.mem_yield_kb = sy;
-	  st(!w1 && !w2 && w3 && w4 && w5, "deferred start: BUILD.txt's commands wait while memory is short (W881) — at most "
+	  st(!w1 && !w2 && w3 && w4 && w5, "deferred start: BUILD.txt's commands wait while memory is short — at most "
 	     "BUILD_WAIT_X times the deferral, then they run; with memory back they run at once; --mem-yield-kb 0 does not wait"); }
 	snprintf(run_dir, sizeof run_dir, "%s/%s", tree, A); build_fn = st_build_stub; build_done = 0; O.guide = guide; n = -1;
 	if (!pack_report()) n = st_untar(pk, &z, m, 32);
@@ -10724,11 +9956,6 @@ static void st_gem(void)
 	O.dmesg = sd; O.logread = sl; O.proc = sp; O.slow_every = se; O.personal = spers;
 	snprintf(p, sizeof p, "rm -rf '%s'", td); if (system(p)) { /* best effort */ }
 }
-/*@ ---- per-bridge-port traffic (emit_bp_traffic, #604): a fake gpe_bridgeport dump in the REAL layout (Wacke's run2 change tier:
-   `no;bridge_index;…;tp_type;tp_pointer;dscp_table_pointer;egress_filter_mask;…`, blank fields = 0) lists ports 0 (a GEM ITP)
-   and 3 (the IP host: tp_type 0, tp_pointer 4, mask 959 = 0x3bf); the fake driver answers `gpebptcg 0` / `gpebptcg 3` in the
-   real wrapper's reply shape. A SLOW snapshot carries one line per listed port with its role and counters; a core-only one
-   none; a port whose getter answers nothing is `status=missing`. */
 static const char *st_bp_cli(enum kind k, const char *cmd)
 {
 	(void)k;
@@ -10736,6 +9963,8 @@ static const char *st_bp_cli(enum kind k, const char *cmd)
 		return "errorcode=0 index=0 learning_discard=0 ibp_good=11396 ibp_discard=14 ebp_good=14574 ebp_discard=0";
 	if (!strcmp(cmd, "gpebptcg 3"))
 		return "errorcode=0 index=3 learning_discard=0 ibp_good=584 ibp_discard=0 ebp_good=7 ebp_discard=2";
+	if (!strcmp(cmd, "gpe_sce_constants_get"))
+		return "errorcode=0 common_ip_handling_en=1 lrn_full_fwd=1 default_outer_pcp=0";
 	return NULL;
 }
 static void st_bp(void)
@@ -10765,7 +9994,7 @@ static void st_bp(void)
 	                "ebp_discard=0 learning_discard=0 errorcode=0\n")
 	   && strstr(a, "bp idx=3 role=ip-host tp_type=0 tp=4 egress_filter_mask=0x3bf ibp_good=584 ibp_discard=0 ebp_good=7 "
 	                "ebp_discard=2 learning_discard=0 errorcode=0\n")
-	   && strstr(a, "bp idx=5 role=lan tp_type=0 tp=0 status=missing\n")
+	   && strstr(a, "bp idx=5 role=lan tp_type=0 tp=0 status=missing\nfwd-table lrn_full_fwd=1\n")
 	   && b && !strstr(b, "per-bridge-port traffic"),
 	   "per-bridge-port traffic: a SLOW snapshot carries one gpebptcg line per port gpe_bridgeport lists (role from tp_type / "
 	   "tp_pointer — the IP host is 0/4 —, the egress filter mask, the five counters), a core-only one none");
@@ -10774,9 +10003,6 @@ static void st_bp(void)
 	O.dmesg = sd; O.logread = sl; O.proc = sp; O.slow_every = se; O.personal = spers;
 	snprintf(p, sizeof p, "rm -rf '%s'", td); if (system(p)) { /* best effort */ }
 }
-/*@ W1440 TI (LT §6.1): the /proc tier says what runs. A planned /proc entry this driver lacks is a `not present` line (it was skipped
-   in silence); with the tier off PLAN.txt counts 0 for it, names the planned entries `# off:` and says why in an OFF line, the
-   slow snapshot says it too — and --plan-dump (the plan as a plan file) is unchanged */
 static void st_proc_tier(void)
 {
 	char tmpl[] = "/tmp/pon_watch_proctier_selftest.XXXXXX";
@@ -10805,6 +10031,19 @@ static void st_proc_tier(void)
 	   && d0 && !strcmp(d0, "slow proc-onu here_table\nslow proc-onu gone_table\n"),
 	   "proc tier: PLAN.txt counts only what runs — with the tier off proc=0, its entries `# off:`, one OFF line saying why (it counted proc=31 off); --plan-dump unchanged");
 	free(h1); free(h0); free(d0);
+	{   /* ... and BUILD.txt reads none of the /proc/driver files then */
+		char bf[700], c1[800]; snprintf(bf, sizeof bf, "%s/BUILD.txt", td); snprintf(c1, sizeof c1, "cat %s/onu/here_table #/proc/driver/", td);
+		const char *const rows[2][3] = { { "a driver file", c1, "" }, { "another", "echo kept", "" } };
+		int ok = 1;
+		for (int on = 0; on < 2; on++) {
+			O.proc = on; build_info_cmds(bf, rows, 2);
+			char *x = st_slurp(bf);
+			ok = ok && !strstr(x, "row 1") == !on && !strstr(x, "(not read: the /proc tier is off") == on && strstr(x, "\nkept\n");
+			free(x);
+		}
+		O.proc = 0;
+		st(ok, "proc tier: with the tier off BUILD.txt reads no /proc/driver file and says so");
+	}
 	/* the slow snapshot with the tier off says so where the dumps would be */
 	{
 		const char *sod = omng_dir, *sot = ot_path; omng_dir = ""; ot_path = "";
@@ -10822,7 +10061,7 @@ static void st_proc_tier(void)
 	snprintf(p, sizeof p, "rm -rf '%s'", td); if (system(p)) { /* best effort */ }
 }
 /* SMP: the per-CPU busy figures, the CPU-list formatter, the table's LAST / ALLOWED columns, the `pinned` lines,
-   and the two files of ours (/proc/gpon_island, /proc/driver/sfp_i2c/stats) with their `not present` line */ /*@ #535, W707 */
+   and the two files of ours (/proc/gpon_island, /proc/driver/sfp_i2c/stats) with their `not present` line */
 static void st_cpu(void)
 {
 	/* (1) parse + busy on synthetic /proc/stat text: over the interval cpu0 ran 100 user jiffies, cpu1 idled 100 */
@@ -10916,9 +10155,6 @@ static void st_cpu(void)
 	snprintf(p, sizeof p, "rm -rf '%s'", td); if (system(p)) { /* best effort */ }
 }
 
-/*@ ---- W954: /proc/driver/optic/rx_events every tick — whole on a slow tick or when a count moved (dsm_reset's checks / min / max
-   moving alone is NOT a change), else one `counts unchanged since tick N` line; `not present` once and on slow ticks; and the step
-   trace carries the counters at the dump */
 static void st_rxev(void)
 {
 	char tmpl[] = "/tmp/pon_watch_rxev_selftest.XXXXXX";
@@ -10979,9 +10215,6 @@ static void st_rxev(void)
 	free(a.s); free(a2.s); free(a3.s); free(b0.s); free(b1.s); free(b2.s); free(b3.s); free(b4.s);
 	char c[800]; snprintf(c, sizeof c, "rm -rf '%s'", td); if (system(c)) { /* best effort */ }
 }
-/*@ ---- W712 P2 (r626): the change tier survives rotation (change.log) and a /proc file with NUL bytes is no longer cut at the
-   first one. Fixture: a COP-style table whose version string carries NUL separators, then a MAC (masked without consent: the
-   mask must SEE the text after the NUL), a second table, and a getter the fake driver does not answer (MISSING). */
 static long st_rawnul(const char *path)              /* raw NUL bytes in a file (st_slurp would escape them), -1 = unreadable */
 {
 	int fd = open(path, O_RDONLY); if (fd < 0) return -1;
@@ -11023,7 +10256,7 @@ static void st_change(void)
 	st(c[0] && !strncmp(c[0], "# pon_watch tick=12 uptime=", 27) && strstr(c[0], "# --- change tier, pass 1: no MIB key: periodic\n")
 	   && strstr(c[0], "vlan table ok\n# cost ") && strstr(c[0], "MISSING gtcwg"),
 	   "change.log: the pass in full — its header, every table with its `# cost` line, the getters (a MISSING one too)");
-	st(c[0] && nul[0] == 0 && strstr(c[0], "TOOL:Version 4.54\\0\\0\\0SYNTAFTERNUL lan 02:1a:2b:xx:xx:xx end\n") && !strstr(c[0], "3c:4d:55")
+	st(c[0] && nul[0] == 0 && strstr(c[0], "TOOL:Version 4.54\\0\\0\\0SYNTAFTERNUL lan 02:1a:2b:xx:xx:xx#1 end\n") && !strstr(c[0], "3c:4d:55")
 	   && c[1] && nul[1] == 0 && strstr(c[1], "TOOL:Version 4.54\\0\\0\\0SYNTAFTERNUL lan 02:1a:2b:3c:4d:55 end\n"),
 	   "NUL: a /proc table's NUL bytes are written as \\0 and the text after them is kept — masked without consent (the MAC), as read with it");
 	snprintf(run_dir, sizeof run_dir, "%s/RUN0", td); O.personal = 0; pd_reset();
@@ -11038,8 +10271,8 @@ static void st_change(void)
 	char *x3 = st_slurp(s0), *c3 = st_slurp(cl);
 	st(x3 && strstr(x3, "\n== change tier, pass 3: change.log is full or not writable — the pass is in this snapshot (kept from rotation)\n")
 	   && strstr(x3, "vlan table ok\n") && c3 && strstr(c3, "# change.log is full (256 bytes at most): from tick 252 on") && is_pin(252),
-	   "change.log: when it is full (min(1 MiB, cap/4)), the pass stays in its snapshot, as before r626, that snapshot is pinned "
-	   "(anime4000 2026-10-13: the second set-up's pass was rotated out), and the log says so once");
+	   "change.log: when it is full (min(1 MiB, cap/4)), the pass stays in its snapshot, that snapshot is pinned "
+	   "(else a second set-up's pass could be rotated out), and the log says so once");
 	run_dir[0] = 0; once_mode = 1; O.cap_kb = scap;
 	snprintf(once, sizeof once, "%s/once.txt", td); snapshot(&pl, 0, once); once_mode = 0;
 	char *xo = st_slurp(once);
@@ -11051,8 +10284,6 @@ static void st_change(void)
 	snprintf(p, sizeof p, "rm -rf '%s'", td); if (system(p)) { /* best effort */ }
 }
 
-/*@ ---- W712 P3 (r626): a spawned child holds none of the logger's descriptors (close_range, or the loop where it is absent), and
-   BUILD.txt's shell commands have a deadline that kills the command with its children, keeping what it printed */
 static int st_pid_dead(long pid)                     /* gone, or a zombie waiting for its reaper */
 {
 	char p[64], st_[512] = ""; snprintf(p, sizeof p, "/proc/%ld/stat", pid);
@@ -11060,9 +10291,6 @@ static int st_pid_dead(long pid)                     /* gone, or a zombie waitin
 	const char *rp = strrchr(st_, ')');
 	return !st_[0] || (rp && rp[1] == ' ' && rp[2] == 'Z');
 }
-/*@ ---- W911 (W904 F2): BUILD.txt's "userland md5s" hashes each distinct file ONCE and lists the links — run here as BUILD.txt runs it
-   (sb_cmd), on a fixture standing in for OMNG_APK_LISTS (W941): two GPON package lists naming two files and three links to one of
-   them (one link in both lists), a configuration file (not a program), and a list of another package whose program is left out */
 static void st_md5(void)
 {
 	char tmpl[] = "/tmp/pon_watch_md5_selftest.XXXXXX";
@@ -11145,10 +10373,6 @@ static void st_steptrace(void)
 	snprintf(run_dir, sizeof run_dir, "%s", srd);
 	snprintf(c, sizeof c, "rm -rf '%s'", td); if (system(c)) { /* best effort */ }
 }
-/*@ ---- W1433 AU2: the step trace and PLAN.txt take the masking pass and the logger's own writer like every file of the report. A
-   synthetic credential in a step's text (a plan line's argument as a driver command, a program's command line, a step) and in a
-   plan line: in neither consent mode; a personal value (a MAC, an address) only with consent — in the run's files AND in the packed
-   report. The trace is renamed into place: a hard link to the trace it replaces keeps the old text. */
 static int st_tgz(const char *pk, struct sb *z)
 {
 	gzFile g = gzopen(pk, "rb"); char buf[4096]; int r;
@@ -11213,19 +10437,6 @@ static void st_steptrace_mask(void)
 	snprintf(run_dir, sizeof run_dir, "%s", srd);
 	snprintf(c, sizeof c, "rm -rf '%s'", td); if (system(c)) { /* best effort */ }
 }
-/* ---- The board's own EEPROM chip never leaves in a report. Three files on a unit hold that chip's whole A0h, its vendor serial
-   included: the driver's copy (/proc/driver/sfp_i2c/chip_a0) and the chip write's two files (/etc/omci-ng/chip_a0.journal, the
-   chip as it was and as it is being written; /etc/omci-ng/chip_a0.original, its first content). The report treats them as it
-   treats the stored EEPROM images in the boot loader's settings: never, in either consent mode. Two halves:
-   (1) no reader of the logger names them: every command of BUILD.txt and every file of the slow tier names a file under
-       /etc/omci-ng only by its own name (no wildcard, no directory) and none named chip*, and /proc/driver/sfp_i2c only as its
-       stats view; a plan cannot reach them (a proc entry is a bare name under /proc/driver/onu or /optic);
-   (2) a report made on a fixture unit that holds all three (each with a marker of its own and the chip's serial) carries none of
-       their bytes in either mode, while what the logger does collect from beside them arrives: the stats view's chip lines, the
-       EEPROM monitor's chip_write object, BUILD.txt's /etc/omci-ng state and the pads. The SFP vendor serial of the monitor's
-       document stays the personal value it was: gone without consent, kept with it (the control that the probe reads the
-       report). */
-/*@ TASKS #893 b (port_scoping/sfp_chip_write/CONTRACT.md §5, §7); the pads: kernel patch 932 */
 static const char *const ST_CHIP_FILES[] = { "/proc/driver/sfp_i2c/chip_a0", "/etc/omci-ng/chip_a0.journal", "/etc/omci-ng/chip_a0.original" };
 static int st_chip_named(const char *s)            /* 1 = s could read one of ST_CHIP_FILES */
 {
@@ -11315,7 +10526,6 @@ static void st_chip_files(void)
 	snprintf(p, sizeof p, "%s/sfp_i2c.json", ngd);
 	st_put(p, "{\"schema\":\"omci-ng/1\",\"tool\":\"sfp_i2c\",\"sfp_i2c\":{\"chip_write\":{\"supported\":true,\"why_not\":null,\"armed\":true,"
 	          "\"state\":\"ok\",\"reason\":null,\"pages\":10,\"journal\":\"none\"},\"identity\":{\"vendor_sn\":\"ZQIDSN7777\"}}}\n");
-	/* BUILD.txt's rows that read under the three prefixes, moved onto the fixture */
 	const char *rows[NELEM(BUILD_CMDS)][3]; char *own[NELEM(BUILD_CMDS)]; size_t nr = 0;
 	for (size_t i = 0; i < NELEM(BUILD_CMDS); i++) {
 		const char *k = BUILD_CMDS[i][1];
@@ -11358,9 +10568,6 @@ static void st_chip_files(void)
 	snprintf(run_dir, sizeof run_dir, "%s", srd);
 	snprintf(c, sizeof c, "rm -rf '%s'", td); if (system(c)) { /* best effort */ }
 }
-/*@ ---- W1433 AU2: an allocation that fails, at every allocation of the paths below, one at a time (st_malloc …: the k-th allocation
-   of the logger's own code returns NULL, k = 1, 2, … until a run makes fewer): each run, in a child, must end with the logger's
-   out-of-memory exit (rc 2) or finish — never a signal (a NULL used). Until W1433 eleven sites went on with NULL. */
 static struct sb st_oom_b;
 static void st_oom_netifs(void) { emit_netifs(&st_oom_b); emit_netstat(&st_oom_b); }
 static void st_oom_ps(void) { emit_proc_table(&st_oom_b); }
@@ -11448,10 +10655,6 @@ static void st_oom_paths(void)
 	snprintf(run_dir, sizeof run_dir, "%s", srd); free(st_oom_b.s); memset(&st_oom_b, 0, sizeof st_oom_b);
 	snprintf(c, sizeof c, "rm -rf '%s'", td); if (system(c)) { /* best effort */ }
 }
-/*@ ---- W1006: the dark baseline with the slow tier OFF. (1) slow_due_at() driven tick by tick against track() as the daemon loop
-   does it: one slow snapshot per dark stretch, at dark_since + BASELINE_S, completing the baseline then; none on any lit tick, none
-   in a dark spell shorter than BASELINE_S, one again after a re-dark; the slow tier ON is unchanged (every Nth tick, lit or not).
-   (2) snapshot() itself: it decides from THIS tick's core rows (ploamsg / gtcsg) and writes the slow tier only on a dark one. */
 static const char *st_bl_ploam = "1", *st_bl_ds = "0";
 static const char *st_bl_cli(enum kind k, const char *cmd)
 {
@@ -11461,7 +10664,7 @@ static const char *st_bl_cli(enum kind k, const char *cmd)
 	if (!strcmp(cmd, "gtcsg")) { snprintf(r, sizeof r, "errorcode=0 onu_id=255 ds_state=%s", st_bl_ds); return r; }
 	return NULL;
 }
-static void st_w1006(void)
+static void st_dark_baseline(void)
 {
 	int se = O.slow_every; O.slow_every = 0;
 	struct verdict v; double t = 1000; long n = 0; int slow_n = 0, slow_lit = 0; long slow_at = -1;
@@ -11481,7 +10684,7 @@ static void st_w1006(void)
 	long light = n;
 	ST_BL_TICK("2", "1");
 	for (int k = 0; k < 3; k++) ST_BL_TICK(k < 2 ? "4" : "5", "3");
-	for (int round = 0; round < 20; round++) {                             /* lit, with an 18 s PLOAM loss every ~5 min (r517 shape) */
+	for (int round = 0; round < 20; round++) {
 		for (int k = 0; k < 4; k++) ST_BL_TICK("1", "0");
 		for (int k = 0; k < 60; k++) ST_BL_TICK("5", "3");
 	}
@@ -11507,16 +10710,16 @@ static void st_w1006(void)
 	st(slow_n == 0 && v.ready && !v.dark_ok, "dark baseline, slow tier off: a run that is lit throughout takes no slow snapshot at all");
 	O.slow_every = 12; runst_reset(0); n = 0; t = 0; slow_n = slow_lit = 0;
 	for (int k = 0; k < 120; k++) ST_BL_TICK(k < 60 ? "1" : "5", k < 60 ? "0" : "3");
-	st(slow_n == 10 && slow_lit == 5, "slow tier on (12): every 12th tick, lit or dark, as before W1006 (no extra dark one)");
+	st(slow_n == 10 && slow_lit == 5, "slow tier on (12): every 12th tick, lit or dark (no extra dark one)");
 #undef ST_BL_TICK
 	O.slow_every = 0;
 	/* (2) snapshot() wiring */
-	char tmpl[] = "/tmp/pon_watch_w1006_selftest.XXXXXX";
+	char tmpl[] = "/tmp/pon_watch_dark_baseline_selftest.XXXXXX";
 	const char *td = mkdtemp(tmpl);
 	if (!td) { st(0, "dark baseline: cannot create a selftest directory under /tmp (BROKEN PROBE)"); O.slow_every = se; snprintf(run_dir, sizeof run_dir, "%s", srd); return; }
 	const char *(*sh)(enum kind, const char *) = cli_hook; cli_hook = st_bl_cli;
 	struct plan pl = { 0 }; FILE *null = fopen("/dev/null", "w");
-	plan_parse(&pl, "core onu ploamsg\ncore onu gtcsg\n", "selftest-w1006", null ? null : stderr); if (null) fclose(null);
+	plan_parse(&pl, "core onu ploamsg\ncore onu gtcsg\n", "selftest-plan", null ? null : stderr); if (null) fclose(null);
 	int sd = O.dmesg, sl = O.logread, sp = O.proc; O.dmesg = O.logread = O.proc = 0;
 	char s0[700], c[800]; snprintf(s0, sizeof s0, "%s/snap.txt", td);
 	runst_reset(0); track(0, 0, 0, "1", "0");                              /* dark since uptime 0 */
@@ -11536,14 +10739,6 @@ static void st_w1006(void)
 	runst_reset(0); snprintf(run_dir, sizeof run_dir, "%s", srd);
 	snprintf(c, sizeof c, "rm -rf '%s'", td); if (system(c)) { /* best effort */ }
 }
-/*@ ---- W1174 (TASKS #626): a line whose O5 never settles must still give the report slow snapshots IN O5 — the grant record, the GTC
-   counters, BWMSTAT exist only there. (A) slow_due_at() + track() as the daemon loop drives them: a phase-locked line (O5 only on
-   ticks the 60-s schedule never reads: anime4000's r660 shape) gets in-O5 slow snapshots by the pull-forward, the first
-   O5_SLOW_PINS pinned; a line that holds O5 is pulled at most once; the bounds. (B) rotation's age order: a step trace goes with its
-   tick, before that tick's snapshot and after every older tick's. (C) a step trace holds the steps after the previous one's, and a
-   moved state + SIGUSR2 on one tick is one file. (D) the replay: anime4000's r679 per-tick PLOAM states (and the r660 phase lock)
-   through snapshot() / track() / st_check() / rotate() into a real directory under a cap the traces fill — the attempt's first
-   three in-O5 slow snapshots are in the tree at the end, each a slow snapshot reading O5. */
 static const char *st_o5_seq; static long st_o5_n;
 static const char *st_o5_cli(enum kind k, const char *cmd)
 {
@@ -11558,13 +10753,9 @@ static const char *st_o5_cli(enum kind k, const char *cmd)
 	if (!strcmp(cmd, "gtctcg")) return "errorcode=0 tx_gem_frames=0 tx_gem_idle_frames=0 bwmstat_plogap=17";
 	return NULL;
 }
-/*@ anime4000's OLT stick, r679 (2026-11-08 report): the PLOAM state of ticks 0-11 (snapshots 0000-0011) and 28-60 (the steptrace
-   headers' "now O<n>"); ticks 12-27 were rotated out of the report and are filled with ticks 28-43's states */
-static const char ST_R679[] = "355335555535" "3332555555555525" "333255555555552555335255555533355";
-/*@ r660 on the same stick, as TASKS #626 recorded it: one Deactivate burst a minute ending ~2 s before every slow tick — here O5
-   on offsets 8 and 9 of each 12-tick minute, never on a scheduled slow tick */
-static const char ST_R660[] = "333333335533";
-static void st_w1174(void)
+static const char ST_O5_FLAPPING[] = "355335555535" "3332555555555525" "333255555555552555335255555533355";
+static const char ST_O5_BURSTS[] = "333333335533";
+static void st_o5_unsettled(void)
 {
 	int se = O.slow_every; O.slow_every = 12;
 	char srd[sizeof run_dir]; snprintf(srd, sizeof srd, "%s", run_dir); snprintf(run_dir, sizeof run_dir, "/nonexistent-selftest");
@@ -11573,41 +10764,40 @@ static void st_w1174(void)
 		if (sl_) { slow_n++; if ((C) == '5') slow_o5++; if (sl_ == 2) pulls++; if (last >= 0 && n - last < 3) close_pair++; last = n; \
 		           long ix_ = slow_index(n, sl_); if (ix_ <= last_ix) idx_bad++; last_ix = ix_; } \
 		track(t, n, sl_, p_, "3"); n++; t += 5; } while (0)
-	/* (A1) the r660 phase lock: 20 minutes */
 	runst_reset(0);
-	for (int k = 0; k < 240; k++) ST_O5_TICK(ST_R660[k % 12]);
+	for (int k = 0; k < 240; k++) ST_O5_TICK(ST_O5_BURSTS[k % 12]);
 	int pinned = R.o5_slow == O5_SLOW_PINS; for (int i = 0; i < R.o5_slow; i++) pinned &= is_pin(R.o5_slow_t[i]);
 	st(slow_o5 >= 3 && pulls >= 1 && pinned && R.o5_slow_t[0] == 8 && close_pair == 0 && slow_n <= 240 / 12 + pulls + 1,
-	   "O5 slow (W1174): a line in O5 only between the minute's slow ticks gets slow snapshots IN O5 — the first O5 reading is pulled "
+	   "O5 slow: a line in O5 only between the minute's slow ticks gets slow snapshots IN O5 — the first O5 reading is pulled "
 	   "forward, the schedule restarts there, the attempt's first three are pinned; never two slow ticks under 3 ticks apart, at most one more per pull");
-	st(idx_bad == 0 && last_ix == slow_n - 1, "O5 slow (W1174): the slow index counts every slow tick once, a pulled-forward one too (never a repeat)");
+	st(idx_bad == 0 && last_ix == slow_n - 1, "O5 slow: the slow index counts every slow tick once, a pulled-forward one too (never a repeat)");
 	/* (A2) a line that holds O5 from tick 5: one pull at most, then every scheduled tick is in O5 and nothing is owed */
 	runst_reset(0); n = 0; t = 0; slow_n = slow_o5 = pulls = close_pair = 0; last = -1;
 	for (int k = 0; k < 600; k++) ST_O5_TICK(k < 5 ? '3' : '5');
 	st(pulls == 1 && slow_n == 600 / 12 + 1 && R.o5_slow == O5_SLOW_PINS && R.o5_slow_t[0] == 5 && R.o5_slow_t[1] == 17,
-	   "O5 slow (W1174): on a line that holds O5 only the first O5 reading is pulled forward (the schedule then reads O5 every minute)");
+	   "O5 slow: on a line that holds O5 only the first O5 reading is pulled forward (the schedule then reads O5 every minute)");
 	/* (A3) owed again: no O5 on a slow tick for O5_SLOW_REFRESH intervals — one pull, not pinned */
 	{
 		int p0 = pulls, o0 = R.o5_slow; long pins0 = npins;
 		for (int k = 0; k < 12 * O5_SLOW_REFRESH + 12; k++) ST_O5_TICK((n - R.slow_phase) % 12 == 0 ? '3' : '5');
 		st(pulls == p0 + 1 && R.o5_slow == o0 && npins == pins0,
-		   "O5 slow (W1174): after O5_SLOW_REFRESH slow intervals without one in O5, one is owed again (pulled, not pinned)");
+		   "O5 slow: after O5_SLOW_REFRESH slow intervals without one in O5, one is owed again (pulled, not pinned)");
 	}
 	/* (A5) an O5 reading right after a slow tick is not pulled: ticks 1-2 of each minute are O5, so is tick 7 */
 	runst_reset(0); n = 0; t = 0; slow_n = slow_o5 = pulls = close_pair = 0; last = -1; last_ix = -1;
 	for (int k = 0; k < 120; k++) ST_O5_TICK("355333353333"[k % 12]);
 	st(R.o5_slow_t[0] == 7 && pulls == 1 && close_pair == 0 && slow_o5 >= 3,
-	   "O5 slow (W1174): a pulled-forward tick comes at least 3 ticks after the last slow one (O5 at ticks 1-2 waits for tick 7)");
+	   "O5 slow: a pulled-forward tick comes at least 3 ticks after the last slow one (O5 at ticks 1-2 waits for tick 7)");
 	/* (A4) the slow tier off: never while lit, whatever O5 does */
 	O.slow_every = 0; runst_reset(0); n = 0; t = 0; slow_n = 0;
-	for (int k = 0; k < 240; k++) ST_O5_TICK(ST_R660[k % 12]);
-	st(slow_n == 0 && R.o5_slow == 0, "O5 slow (W1174): with the slow tier off (0) nothing is pulled forward — never a slow tick while lit");
+	for (int k = 0; k < 240; k++) ST_O5_TICK(ST_O5_BURSTS[k % 12]);
+	st(slow_n == 0 && R.o5_slow == 0, "O5 slow: with the slow tier off (0) nothing is pulled forward — never a slow tick while lit");
 	O.slow_every = 12;
 #undef ST_O5_TICK
 	/* (B) rotation: a step trace ages with its tick */
-	char tmpl[] = "/tmp/pon_watch_w1174_selftest.XXXXXX";
+	char tmpl[] = "/tmp/pon_watch_o5_unsettled_selftest.XXXXXX";
 	const char *td = mkdtemp(tmpl);
-	if (!td) { st(0, "O5 slow (W1174): cannot create a selftest directory under /tmp (BROKEN PROBE)"); O.slow_every = se; snprintf(run_dir, sizeof run_dir, "%s", srd); return; }
+	if (!td) { st(0, "O5 slow: cannot create a selftest directory under /tmp (BROKEN PROBE)"); O.slow_every = se; snprintf(run_dir, sizeof run_dir, "%s", srd); return; }
 	const char *save_dir = O.dir; int save_cap = O.cap_kb;
 	{
 		static char blk[8192]; char path[800];
@@ -11621,7 +10811,7 @@ static void st_w1174(void)
 		char want[1600]; int w = 0;
 		for (int k = 0; k < 6; k++) w += snprintf(want + w, sizeof want - (size_t)w, "%s/%s\n", run_dir, fx[k]);
 		st(tr.s && !strcmp(tr.s, want) && R.evicted == 3,
-		   "O5 slow (W1174): rotation's age order puts a step trace with its tick — 0010, the trace of 11, 0011, …, oldest tick first — not after every snapshot");
+		   "O5 slow: rotation's age order puts a step trace with its tick — 0010, the trace of 11, 0011, …, oldest tick first — not after every snapshot");
 		free(tr.s);
 		/* for memory (the yield level): a trace goes in the same order — it is not spared like BUILD/PLAN; the newest snapshot stays */
 		O.cap_kb = 1000000; tr.s = NULL; tr.n = tr.cap = 0;
@@ -11630,30 +10820,30 @@ static void st_w1174(void)
 		snprintf(path, sizeof path, "%s/BUILD.txt", run_dir); int bk = !access(path, F_OK);
 		snprintf(path, sizeof path, "%s/0014.txt", run_dir); int nk = !access(path, F_OK);
 		st(tr.s && !strcmp(tr.s, want) && bk && nk,
-		   "O5 slow (W1174): for memory a step trace is deleted in the same tick order (never spared like BUILD.txt); the newest snapshot stays");
+		   "O5 slow: for memory a step trace is deleted in the same tick order (never spared like BUILD.txt); the newest snapshot stays");
 		free(tr.s);
 		const char *v[] = { "/t/A/steptrace_0002.txt", "/t/A/0003.txt", "/t/A/BUILD.txt", "/t/A/0002.txt", "/t/A/steptrace_10000.txt", "/t/A/9999.txt" };
 		const char *wv[] = { "/t/A/steptrace_0002.txt", "/t/A/0002.txt", "/t/A/0003.txt", "/t/A/9999.txt", "/t/A/steptrace_10000.txt", "/t/A/BUILD.txt" };
 		char *ww[6]; for (int i = 0; i < 6; i++) ww[i] = (char *)v[i];
 		qsort(ww, 6, sizeof ww[0], cmp_age);
 		int okk = 1; for (int i = 0; i < 6; i++) if (strcmp(ww[i], wv[i])) okk = 0;
-		st(okk, "O5 slow (W1174): cmp_age (the reference order) agrees: a tick's trace before its snapshot, numeric, BUILD.txt last");
+		st(okk, "O5 slow: cmp_age (the reference order) agrees: a tick's trace before its snapshot, numeric, BUILD.txt last");
 	}
 	/* (C) the step trace: the steps after the previous trace's; one file for a moved state + SIGUSR2 */
 	{
 		snprintf(run_dir, sizeof run_dir, "%s/C", td); mkdir(run_dir, 0755);
 		unsigned long sdn = st_dumped_n; long sdt = st_dumped_tick;
-		st_add('S', "W1174-ONE", NULL); st_dump(1, "first");
-		st_add('S', "W1174-TWO", NULL); st_dump(2, "second");
+		st_add('S', "ST-MARK-ONE", NULL); st_dump(1, "first");
+		st_add('S', "ST-MARK-TWO", NULL); st_dump(2, "second");
 		char f1[800], f2[800]; snprintf(f1, sizeof f1, "%s/steptrace_0001.txt", run_dir); snprintf(f2, sizeof f2, "%s/steptrace_0002.txt", run_dir);
 		char *a = st_slurp(f1), *b = st_slurp(f2);
-		st(strstr(a, " S W1174-ONE\n") && strstr(b, " S W1174-TWO\n") && !strstr(b, "W1174-ONE")
+		st(strstr(a, " S ST-MARK-ONE\n") && strstr(b, " S ST-MARK-TWO\n") && !strstr(b, "ST-MARK-ONE")
 		   && strstr(b, "the steps after those of steptrace_0001.txt (the previous trace), at most the last 150 s"),
-		   "O5 slow (W1174): a step trace holds the steps after the previous trace's (named in its header), never a copy of them");
+		   "O5 slow: a step trace holds the steps after the previous trace's (named in its header), never a copy of them");
 		free(a); free(b);
 		const char *(*sh)(enum kind, const char *) = cli_hook; cli_hook = st_trace_cli;
 		struct plan pl = { 0 }; FILE *null = fopen("/dev/null", "w");
-		plan_parse(&pl, "core onu ploamsg\n", "selftest-w1174c", null ? null : stderr); if (null) fclose(null);
+		plan_parse(&pl, "core onu ploamsg\n", "selftest-o5-unsettled-c", null ? null : stderr); if (null) fclose(null);
 		int sd = O.dmesg, sl = O.logread; O.dmesg = O.logread = 0;
 		char s0[800]; snprintf(s0, sizeof s0, "%s/snap.txt", run_dir);
 		st_prev[0] = 0; st_el = "100"; snapshot(&pl, 3, s0); st_check(3);
@@ -11661,23 +10851,23 @@ static void st_w1174(void)
 		char f4[800]; snprintf(f4, sizeof f4, "%s/steptrace_0004.txt", run_dir);
 		char *c = st_slurp(f4);
 		st(strstr(c, "moved 100 -> 200 ms (now O5, before O4) + SIGUSR2 ·") && strstr(c, " S snapshot: core tier\n") && !st_dump_now,
-		   "O5 slow (W1174): a moved PLOAM state and SIGUSR2 on one tick write ONE trace with both reasons (a second would replace its steps)");
+		   "O5 slow: a moved PLOAM state and SIGUSR2 on one tick write ONE trace with both reasons (a second would replace its steps)");
 		free(c); free(pl.e); cli_hook = sh; O.dmesg = sd; O.logread = sl; st_prev[0] = 0;
 		st_dumped_n = sdn; st_dumped_tick = sdt;
 	}
 	/* (D) the replay */
 	for (int shape = 0; shape < 2; shape++) {
-		const char *seq = shape ? ST_R660 : ST_R679;
+		const char *seq = shape ? ST_O5_BURSTS : ST_O5_FLAPPING;
 		char rd[800]; snprintf(rd, sizeof rd, "%s/D%d", td, shape); mkdir(rd, 0755);
 		snprintf(run_dir, sizeof run_dir, "%s", rd); O.dir = rd; O.cap_kb = 2048;
 		const char *(*sh)(enum kind, const char *) = cli_hook; cli_hook = st_o5_cli; st_o5_seq = seq;
 		struct plan pl = { 0 }; FILE *null = fopen("/dev/null", "w");
-		plan_parse(&pl, "core onu ploamsg\ncore onu gtcsg\nslow onu gtctcg\n", "selftest-w1174d", null ? null : stderr); if (null) fclose(null);
+		plan_parse(&pl, "core onu ploamsg\ncore onu gtcsg\nslow onu gtctcg\n", "selftest-o5-unsettled-d", null ? null : stderr); if (null) fclose(null);
 		int sd = O.dmesg, sl = O.logread, sp = O.proc; O.dmesg = O.logread = O.proc = 0;
 		unsigned long sdn = st_dumped_n; long sdt = st_dumped_tick; st_dumped_tick = -1; st_dumped_n = st_n; st_prev[0] = 0;
 		runst_reset(0); t = 0;
 		int slow_in_o5 = 0, traces_written = 0;
-		static char pad[60000];                  /* each step trace carries ~60 KB more, as the r679 ones did (a busy logger's 150 s) */
+		static char pad[60000];
 		if (!pad[0]) memset(pad, 'x', sizeof pad - 1);
 		for (n = 0; n < 200; n++, t += 5) {
 			char b[900]; snprintf(b, sizeof b, "%s/%04ld.txt", rd, n);
@@ -11707,9 +10897,9 @@ static void st_w1174(void)
 		char nb[900]; snprintf(nb, sizeof nb, "%s/%04ld.txt", rd, n - 1);
 		ok &= j.s && strstr(j.s, want) && traces_written >= 150 && R.evicted > 0 && R.tree_kb <= O.cap_kb && !access(nb, F_OK);
 		free(j.s);
-		char m[300]; snprintf(m, sizeof m, "O5 slow (W1174): the %s replay — 200 ticks, a step trace on each moved state, under the cap — keeps "
+		char m[300]; snprintf(m, sizeof m, "O5 slow: the %s replay — 200 ticks, a step trace on each moved state, under the cap — keeps "
 		                     "the attempt's first three slow snapshots IN O5 (HEALTH PLOAM=5, the slow tier, its counters) and says so in the status",
-		                     shape ? "r660 phase-locked" : "r679 anime4000");
+		                     shape ? "phase-locked" : "recorded");
 		st(ok && slow_in_o5 >= 3, m);
 		free(pl.e); cli_hook = sh; O.dmesg = sd; O.logread = sl; O.proc = sp; st_prev[0] = 0;
 		st_dumped_n = sdn; st_dumped_tick = sdt;
@@ -11718,10 +10908,6 @@ static void st_w1174(void)
 	runst_reset(0); snprintf(run_dir, sizeof run_dir, "%s", srd);
 	char c[800]; snprintf(c, sizeof c, "rm -rf '%s'", td); if (system(c)) { /* best effort */ }
 }
-/*@ ---- W1012 / W1021: a child is started without a copy of the logger (pw_spawn: lib/proc's proc_spawn, posix_spawn), so its
-   properties are proven here one by one — fds 0-2 only and what they are, its own process group, its signals at their defaults,
-   its group killed by a stop — and every descriptor the logger holds at a start is close-on-exec (the one layer: posix_spawn
-   closes nothing): st_fd_audit runs inside EVERY pw_spawn of the selftest (fds 0-2 and the ones the selftest inherited aside). */
 static long st_fd_audits, st_fd_open_bad; static char st_fd_bad_what[200];
 static unsigned char st_fd_inherited[1024];                 /* open without close-on-exec when the selftest started: not the logger's */
 static void st_fd_scan(int record, char *const argv[])
@@ -11771,9 +10957,6 @@ static void st_cloexec(void)
 	const char *sle = getenv("PW_HOST_LOGD_CMD"); char *slec = sle ? strdup(sle) : NULL;
 	setenv("PW_HOST_LOGD_CMD", "echo one", 1); int lf = logd_open();                          /* logd's stream */
 	long bad0 = st_fd_open_bad; char why[200]; int to = 0; struct sb o = { 0 };
-	/*@ the SHELL's own descriptors (ls's are its own): `; :` keeps ls a forked child whatever /bin/sh is. A lone last command is
-	   exec'd in place by bash (and by the dash here), and ls then listed its own directory handle as fd 3 — a FAIL on a clean logger
-	   (W1259: Arch's /bin/sh is bash) */
 	char *argv[] = { "/bin/sh", "-c", "ls /proc/$$/fd; :", NULL };
 	int rc = run_capture(argv, &o, 4096, 5000, &to, why, sizeof why, "sh");                   /* + the capture pipe, at the start */
 	int opened = d1 >= 0 && d2 >= 0 && kf >= 0 && lrc == 0 && lock_fd >= 0 && lock_dir_fd >= 0 && cf >= 0 && yf >= 0 && lf >= 0;
@@ -11782,7 +10965,7 @@ static void st_cloexec(void)
 		printf("  (rc %d %s; audit %ld -> %ld; the child: %s)\n", rc, rc ? why : "", bad0, st_fd_open_bad, o.s ? o.s : "");
 	st(opened, "spawn: the selftest opened every descriptor the daemon keeps (driver handles, /dev/kmsg, both locks, both inotify watches, logd's stream) — else BROKEN PROBE");
 	st(opened && rc == 0 && st_fd_open_bad == bad0 && o.s && !strcmp(o.s, "0\n1\n2\n"),
-	   "spawn: every descriptor the logger holds when it starts a child is close-on-exec (driver handles, /dev/kmsg, both locks, both inotify watches, logd's stream, the capture pipe) and the child holds only 0-2 (W1012)");
+	   "spawn: every descriptor the logger holds when it starts a child is close-on-exec (driver handles, /dev/kmsg, both locks, both inotify watches, logd's stream, the capture pipe) and the child holds only 0-2");
 	free(o.s); free(b.s);
 	if (d1 >= 0) close(d1); if (d2 >= 0) close(d2);
 	if (kf >= 0) close(kf); kmsg_fd = skf; kmsg_path = skp;
@@ -11811,17 +10994,17 @@ static void st_spawn(void)
 	st(rc == 0 && o.s && strstr(o.s, "/fd/0 ") && strstr(o.s, "/fd/2"), "spawn: a child starts, prints and is reaped");
 	free(o.s);
 	{ /* the child starts clean — no signal blocked, none ignored — whatever the logger has:
-	     here SIGUSR2 blocked and SIGPIPE ignored around the start (the daemon ignores SIGPIPE) */ /*@ W1021 (TASKS #673's rule, lib/proc) */
+	     here SIGUSR2 blocked and SIGPIPE ignored around the start (the daemon ignores SIGPIPE) */
 		char *a1[] = { "/bin/sh", "-c", "grep -E '^Sig(Blk|Ign):' /proc/$$/status", NULL }; struct sb o1 = { 0 };
 		sigset_t u2, om; sigemptyset(&u2); sigaddset(&u2, SIGUSR2); sigprocmask(SIG_BLOCK, &u2, &om);
 		struct sigaction ign = { .sa_handler = SIG_IGN }, opi; sigemptyset(&ign.sa_mask); sigaction(SIGPIPE, &ign, &opi);
 		int r1 = run_capture(a1, &o1, 4096, 5000, &to, why, sizeof why, "sh");
 		sigaction(SIGPIPE, &opi, NULL); sigprocmask(SIG_SETMASK, &om, NULL);
 		st(r1 == 0 && o1.s && strstr(o1.s, "SigBlk:\t0000000000000000\n") && strstr(o1.s, "SigIgn:\t0000000000000000\n"),
-		   "spawn: the child starts with no signal blocked and none ignored, whatever the logger's mask and ignored signals (W1021)");
+		   "spawn: the child starts with no signal blocked and none ignored, whatever the logger's mask and ignored signals");
 		free(o1.s);
 	}
-	{ /* what 0-2 are — stdin and stderr /dev/null, stdout the capture pipe — as the fork() child had them */ /*@ W1012 */
+	{ /* what 0-2 are — stdin and stderr /dev/null, stdout the capture pipe — as the fork() child had them */
 		char *a2[] = { "/bin/sh", "-c", "readlink /proc/$$/fd/0 /proc/$$/fd/1 /proc/$$/fd/2", NULL }; struct sb o2 = { 0 };
 		/* the logger's own 0 and 2 are made files of the selftest's for the start (a selftest run with stdin on /dev/null
 		   could not tell an inherited stdin from the child's own /dev/null) */
@@ -11832,21 +11015,21 @@ static void st_spawn(void)
 		if (s0 >= 0) { dup2(s0, 0); close(s0); } if (s2 >= 0) { dup2(s2, 2); close(s2); }
 		r2 = x >= 0 && s0 >= 0 && s2 >= 0 ? r2 : -9;
 		st(r2 == 0 && o2.s && !strncmp(o2.s, "/dev/null\npipe:[", 16) && strstr(o2.s, "]\n/dev/null\n"),
-		   "spawn: the child's stdin and stderr are /dev/null and its stdout is the capture pipe (W1012)");
+		   "spawn: the child's stdin and stderr are /dev/null and its stdout is the capture pipe");
 		free(o2.s);
 	}
-	{ /* its own process group (the leader: pgrp == its pid), not the logger's; and the logger's child */ /*@ W1012 */
+	{ /* its own process group (the leader: pgrp == its pid), not the logger's; and the logger's child */
 		char *a3[] = { "/bin/sh", "-c", "echo $$; cat /proc/$$/stat", NULL }; struct sb o3 = { 0 };
 		int r3 = run_capture(a3, &o3, 4096, 5000, &to, why, sizeof why, "sh");
 		long cp = o3.s ? atol(o3.s) : 0, pp = 0, pg = 0; char stc = 0;
 		const char *rp = o3.s ? strrchr(o3.s, ')') : NULL;
 		if (rp && sscanf(rp + 1, " %c %ld %ld", &stc, &pp, &pg) != 3) pg = 0;
 		st(r3 == 0 && cp > 1 && pg == cp && pg != (long)getpgrp() && pp == (long)getpid(),
-		   "spawn: the child leads its own process group (the deadline kills its children with it), and its parent is the logger (W1012)");
+		   "spawn: the child leads its own process group (the deadline kills its children with it), and its parent is the logger");
 		free(o3.s);
 	}
 	{ /* a "logger" SIGTERMed while its child runs kills the child's whole group at once (run_capture's `cut`) — here the
-	     shell's own child, a `sleep 30` — and returns: no child outlives the logger's stop */ /*@ W1021 */
+	     shell's own child, a `sleep 30` — and returns: no child outlives the logger's stop */
 		char pf[700], cmd[800]; snprintf(pf, sizeof pf, "%s/child.pid", td); unlink(pf);
 		snprintf(cmd, sizeof cmd, "sleep 30 & echo $! > '%s'; wait", pf);
 		pid_t h = fork();
@@ -11867,7 +11050,7 @@ static void st_spawn(void)
 		for (int i = 0; gpid > 1 && i < 20 && !(dead = st_pid_dead(gpid)); i++) { struct timespec ts = { 0, 50000000 }; nanosleep(&ts, NULL); }
 		if (gpid > 1 && !dead) kill((pid_t)gpid, SIGKILL);
 		st(gpid > 1 && alive && hst >= 0 && WIFEXITED(hst) && WEXITSTATUS(hst) == 0 && kms < 2000 && dead,
-		   "spawn: a SIGTERM while a child runs kills the child's process group at once (its own child too) and run_capture returns `stopping` (W1021)");
+		   "spawn: a SIGTERM while a child runs kills the child's process group at once (its own child too) and run_capture returns `stopping`");
 	}
 	char bf[700], pidf[700], c2[800]; snprintf(bf, sizeof bf, "%s/BUILD.txt", td); snprintf(pidf, sizeof pidf, "%s/grandchild.pid", td);
 	snprintf(c2, sizeof c2, "sleep 30 & echo $! > '%s'; wait", pidf);
@@ -11890,11 +11073,6 @@ static void st_spawn(void)
 	snprintf(bf, sizeof bf, "rm -rf '%s'", td); if (system(bf)) { /* best effort */ }
 }
 
-/*@ ---- W712 P6 (r626): the incremental pack. Snapshot-like files (lines that repeat across files, so a preset dictionary is really
-   used) are packed, changed — new files, a log grown past a chunk, a file deleted in the MIDDLE (its successor's dictionary is
-   gone) — and packed again: the second pack must copy segments, pass its check, and hold the same tar stream as the full gz
-   writer (README.md / INDEX.txt: their time fields aside). A copy damaged after it is written must be caught by the check and
-   replaced by a full repack; two such failures in a row turn the segmented writer off. */
 static void st_textfile(const char *path, long size, unsigned long seed, const char *mode)
 {
 	FILE *f = fopen(path, mode); if (!f) return;
@@ -11944,7 +11122,46 @@ static void st_tamper_tmp(void)                     /* flip one byte in the midd
 	if (pread(fd, &c, 1, at) == 1) { c ^= 0x5a; if (pwrite(fd, &c, 1, at) != 1) { /* the clause sees it */ } }
 	close(fd);
 }
-/* island_release() hands back ONLY the island's {0} pin, and gives the start mask */ /*@ #570 (W724) */
+/* pk_pread for the pack's read-error clauses: the file with inode st_rd_ino fails every read (mode 1: EIO) or every other one
+   (mode 2: EINTR, the reads between them short) */
+static ino_t st_rd_ino;
+static int st_rd_mode, st_rd_n;
+static ssize_t st_pread(int fd, void *buf, size_t n, off_t at)
+{
+	struct stat s;
+	if (st_rd_mode && !fstat(fd, &s) && s.st_ino == st_rd_ino) {
+		if (st_rd_mode == 1) { errno = EIO; return -1; }
+		if (st_rd_n++ % 2 == 0) { errno = EINTR; return -1; }
+		if (n > 1000) n = 1000;
+	}
+	return pread(fd, buf, n, at);
+}
+/* the content of the tar member whose path ends with `tail` (its length in *len), NULL = none */
+static const char *st_tar_member(const struct sb *z, const char *tail, size_t *len)
+{
+	size_t tl = strlen(tail);
+	for (size_t o = 0; o + 512 <= z->n; ) {
+		const char *h = z->s + o;
+		if (!h[0]) break;
+		char sz[13]; memcpy(sz, h + 124, 12); sz[12] = 0;
+		size_t n = (size_t)strtoull(sz, NULL, 8), nl = strnlen(h, 100);
+		if (nl >= tl && !memcmp(h + nl - tl, tail, tl) && o + 512 + n <= z->n) { *len = n; return h + 512; }
+		o += 512 + (n + 511) / 512 * 512;
+	}
+	return NULL;
+}
+/* island_release() hands back ONLY the island's {0} pin, and gives the start mask */
+/* uptime_s() reads the clock /proc/uptime shows: between two readings of the file, and in whole hundredths as the file has it */
+static double st_proc_uptime(void) { double u = -1; FILE *f = fopen("/proc/uptime", "re"); if (f) { if (fscanf(f, "%lf", &u) != 1) u = -1; fclose(f); } return u; }
+static void st_uptime(void)
+{
+	int ok = 1, n = 0;
+	for (int i = 0; i < 200 && ok; i++, n++) {
+		double a = st_proc_uptime(), u = uptime_s(), b = st_proc_uptime();
+		ok = a > 0 && a <= u && u <= b && u == (double)(long long)(u * 100 + 0.5) / 100.0;
+	}
+	st(ok && n == 200, "uptime: the boot clock read directly equals /proc/uptime's reading (between two reads of the file, in hundredths)");
+}
 static void st_island(void)
 {
 	cpu_set_t mine, one, cur; CPU_ZERO(&mine);
@@ -12015,13 +11232,41 @@ static void st_pack(void)
 	snprintf(p, sizeof p, "%s/0032.txt", rd); st_textfile(p, 7300, 33, "wb"); pack();
 	pk_tamper = NULL; int off2 = pk_off; long f2 = pk_verify_failed; int r6 = pack();
 	st(ok7 && off2 && f2 == 3 && !r6 && !pk_copied_kb, "pack: two failed checks in a row turn the segmented writer off for the run (full gz packs from then on)");
+	/* a file that cannot be read fails the pack — the previous report stays and the reason names the file — whether its segment
+	   is compressed afresh or copied from the previous archive; an interrupted or short read is completed, never zero-filled */
+	free(pk_prev); pk_prev = NULL; npk_prev = 0; pk_off = pk_fails = 0; pk_verify_failed = 0;
+	pk_pread = st_pread; st_rd_mode = 0;
+	int r8 = pack(); struct stat s8; int h8 = !stat(pk, &s8); struct sb e8 = st_gunzip(pk);
+	snprintf(p, sizeof p, "%s/0040.txt", rd); st_textfile(p, 7300, 41, "wb");      /* a new file: a fresh segment */
+	struct stat sf; st_rd_ino = stat(p, &sf) ? 0 : sf.st_ino; st_rd_mode = 1; pk_rd_why[0] = 0;
+	int r9 = pack(); struct stat s9; struct sb e9 = st_gunzip(pk);
+	int kept9 = h8 && !stat(pk, &s9) && s9.st_ino == s8.st_ino && e9.n == e8.n && !memcmp(e9.s, e8.s, e8.n);
+	int why9 = strstr(pk_rd_why, "/0040.txt") && strstr(pk_rd_why, strerror(EIO));
+	st(!r8 && r9 == -1 && R.pack_fail && kept9 && why9,
+	   "pack: a new file that fails to read fails the pack: the previous report is kept and the reason names the file and the error");
+	free(e8.s); free(e9.s);
+	st_rd_mode = 0; int r10 = pack(); struct stat s10; int h10 = !stat(pk, &s10); struct sb e10 = st_gunzip(pk);
+	snprintf(p, sizeof p, "%s/0005.txt", rd);                 /* unchanged: its segment is copied, then read by the check */
+	st_rd_ino = stat(p, &sf) ? 0 : sf.st_ino; st_rd_mode = 1; pk_rd_why[0] = 0;
+	int r11 = pack(); struct stat s11; struct sb e11 = st_gunzip(pk);
+	int kept11 = h10 && !stat(pk, &s11) && s11.st_ino == s10.st_ino && e11.n == e10.n && !memcmp(e11.s, e10.s, e10.n);
+	st(!r10 && r11 == -1 && R.pack_fail && kept11 && strstr(pk_rd_why, "/0005.txt") && strstr(pk_rd_why, strerror(EIO)),
+	   "pack: a file whose segment is copied from the previous archive and then fails to read fails the pack: the previous report is kept, the reason said");
+	free(e10.s); free(e11.s);
+	snprintf(p, sizeof p, "%s/0041.txt", rd); st_textfile(p, 7300, 42, "wb");
+	st_rd_ino = stat(p, &sf) ? 0 : sf.st_ino; st_rd_mode = 2; st_rd_n = 0;
+	int r12 = pack(); int n12 = st_rd_n; st_rd_mode = 0;
+	struct sb e12 = st_gunzip(pk); size_t ml = 0; const char *m12 = st_tar_member(&e12, "/0041.txt", &ml);
+	char *f12 = st_slurp(p);
+	st(!r12 && n12 > 2 && m12 && f12 && ml == strlen(f12) && !memcmp(m12, f12, ml),
+	   "pack: a read interrupted (EINTR) and then short is retried until complete: the member holds the file's bytes");
+	free(e12.s); free(f12);
+	pk_pread = pread; st_rd_mode = 0;
 	free(pk_prev); pk_prev = NULL; npk_prev = 0; pk_off = pk_fails = 0; pk_verify_failed = 0; pk_copied_kb = 0;
 	O.dir = sd; O.pack = sp; O.guide = sg; O.status = ss; O.personal = spers;
 	snprintf(p, sizeof p, "rm -rf '%s'", td); if (system(p)) { /* best effort */ }
 }
 
-/*@ ---- W712 P5 (r626): only the rows HEALTH and the timeline read are kept for lookup; the HEALTH line is built as before and every
-   row is still written */
 static const char *st_health_cli(enum kind k, const char *cmd)
 {
 	(void)k;
@@ -12060,8 +11305,8 @@ static void st_health(void)
 	snprintf(s0, sizeof s0, "rm -rf '%s'", td); if (system(s0)) { /* best effort */ }
 }
 
-/* the stop within its budget, and the pins / dark baseline under memory trimming */ /*@ W854 */
-static void st_w854(void)
+/* the stop within its budget, and the pins / dark baseline under memory trimming */
+static void st_stop_budget(void)
 {
 	/* (1) a SIGTERM: no new child in a tick; a running one is stopped at once; the stop path's children get the budget */
 	char why[200]; int to = 0; struct sb o = { 0 };
@@ -12082,7 +11327,7 @@ static void st_w854(void)
 	signal(SIGTERM, old_term);
 	st(rc == -1 && stop_flag && took < 3000 && strstr(why, "was stopped: the logger is stopping"),
 	   "stop: a child running when the SIGTERM comes is stopped at once, not at its deadline");
-	char tmpl[] = "/tmp/pon_watch_w854_selftest.XXXXXX";
+	char tmpl[] = "/tmp/pon_watch_stop_budget_selftest.XXXXXX";
 	const char *td = mkdtemp(tmpl);
 	if (!td) { st(0, "stop: cannot create a selftest directory under /tmp (BROKEN PROBE)"); stop_flag = 0; return; }
 	char bf[700]; snprintf(bf, sizeof bf, "%s/BUILD.txt", td);
@@ -12149,10 +11394,10 @@ static void st_w854(void)
 	snprintf(bf, sizeof bf, "rm -rf '%s'", td); if (system(bf)) { /* best effort */ }
 }
 /* the reactive yield (a reading under the yield level gives the history back at once, at a wait point) and the memory-request
-   door (a request answered with what was given back; never a pin, the baseline, BUILD/PLAN, the newest snapshot or the logs) */ /*@ W857 */
-static void st_w857(void)
+   door (a request answered with what was given back; never a pin, the baseline, BUILD/PLAN, the newest snapshot or the logs) */
+static void st_mem_yield(void)
 {
-	char tmpl[] = "/tmp/pon_watch_w857_selftest.XXXXXX";
+	char tmpl[] = "/tmp/pon_watch_mem_yield_selftest.XXXXXX";
 	const char *td = mkdtemp(tmpl);
 	if (!td) { st(0, "yield: cannot create a selftest directory under /tmp (BROKEN PROBE)"); return; }
 	char rd[480], yd[480], mi[480], path[800];
@@ -12198,7 +11443,6 @@ static void st_w857(void)
 	   "yield: a request (temp + rename) wakes the daemon through inotify; the 2 oldest unpinned snapshots go, the answer carries "
 	   "the id, asked, freed and MemAvailable; the request is removed; an earlier answer and a foreign name are never read as one");
 	free(a);
-	/* (2) more than the history: the pin 0000, BUILD.txt, the logs and the newest (7) stay; freed = what there was */
 	snprintf(path, sizeof path, "%s/omcid.ack", yd); unlink(path);
 	{ char b[64]; snprintf(b, sizeof b, "pon_watch-yield 1 99 %ld\n", 100 * one); st_put(rqt, b); }
 	ren = !rename(rqt, rq); yp.revents = 0; woke = poll(&yp, 1, 2000) == 1;
@@ -12318,7 +11562,7 @@ static void st_w857(void)
 	snprintf(path, sizeof path, "rm -rf '%s'", td); if (system(path)) { /* best effort */ }
 }
 /* a stopping logger still reads memory (the stop path's wait points), and the tree it leaves holds the unit at the reserve —
-   before the last pack when a reading is already under the yield level, after it otherwise (the report keeps what it can) */ /*@ W881 */
+   before the last pack when a reading is already under the yield level, after it otherwise (the report keeps what it can) */
 static int st_tar_has(const struct sb *z, const char *tail)   /* 1 = a member path in the tar stream ends with `tail` */
 {
 	size_t tl = strlen(tail);
@@ -12333,9 +11577,9 @@ static int st_tar_has(const struct sb *z, const char *tail)   /* 1 = a member pa
 	}
 	return 0;
 }
-static void st_w881(void)
+static void st_stop_reserve(void)
 {
-	char tmpl[] = "/tmp/pon_watch_w881_selftest.XXXXXX";
+	char tmpl[] = "/tmp/pon_watch_stop_reserve_selftest.XXXXXX";
 	const char *td = mkdtemp(tmpl);
 	if (!td) { st(0, "stop: cannot create a selftest directory under /tmp (BROKEN PROBE)"); return; }
 	char tree[400], er[480], rd[480], mi[480], path[800], pk[600];
@@ -12401,8 +11645,6 @@ static void st_w881(void)
 	st(in3 && ST_GONE(er, "0003.txt") && ST_GONE(er, "0004.txt") && !ST_GONE(er, "0005.txt"),
 	   "stop: at a reading over the yield level the last pack is made first (it holds 0003 and 0004), then the 2 files under the "
 	   "reserve are deleted from the tree");
-	/* (4) the last word at a reading under the yield level: the tree goes to the reserve BEFORE the pack (the pack does not spend its
-	   seconds and its archive on history the unit cannot keep); the pin, the newest, BUILD.txt and PLAN.txt stay, in the report too */
 	for (int n = 10; n <= 12; n++) { snprintf(path, sizeof path, "%s/%04d.txt", er, n); write_file(path, blk, sizeof blk); }
 	mem_reset(); unlink(pk);
 	{ char b[64]; snprintf(b, sizeof b, "MemAvailable:      %ld kB\n", 20000 - one); st_put(mi, b); }
@@ -12437,10 +11679,6 @@ static void st_w881(void)
 	snprintf(run_dir, sizeof run_dir, "%s", save_run); runst_reset(0);
 	snprintf(path, sizeof path, "rm -rf '%s'", td); if (system(path)) { /* best effort */ }
 }
-/*@ ---- W948: INDEX.txt's `## mib resets` block. One run's omci_trace.log shaped like Micallan's line (W946): before each restart
-   the OLT reads ME 350 (answered 4) and then ONU2-G's OMCC version (answered 0); a reset the OLT sends twice in a row; an
-   overlapping read (records repeated); a ring re-created (sequence numbers back to 1). The block counts; it attributes nothing
-   (TASKS #697 / #701: the cause is the Connection assistant's finding, assist.json). */
 static void st_lines(struct sb *b, const char *const *l) { for (; *l; l++) { sb_puts(b, *l); sb_puts(b, "\n"); } }
 static void st_resets(void)
 {
@@ -12517,10 +11755,6 @@ static void st_resets(void)
 	O.dir = sd; O.pack = sp; O.guide = sg; O.status = ss; O.personal = spers;
 	snprintf(p, sizeof p, "rm -rf '%s'", td); if (system(p)) { /* best effort */ }
 }
-/*@ ---- W948: assist.json — a fake omci_assist prints a document with personal values (a stage / finding text, the OLT's vendor id,
-   a facts olt_vendor), a credential-named key and a key the schema does not name; a fixture schema classes them. */
-/*@ ---- TASKS #672 (W974): service_map.json — omcid's Service Map read at PACK time into the archive root through the stripper
- * (tool service_map): present in both consent modes, a key the schema does not name dropped, a missing file = one INDEX line */
 static void st_svcmap(void)
 {
 	char tmpl[] = "/tmp/pon_watch_svcmap_selftest.XXXXXX", p[700], tree[400], pk[600], guide[600], sch[600], ng[600], doc[700];
@@ -12573,9 +11807,6 @@ static void st_svcmap(void)
 	snprintf(p, sizeof p, "rm -rf '%s'", td); if (system(p)) { /* best effort */ }
 }
 
-/*@ ---- W1002: agent.json — the agent API's experiments read at PACK time into the archive root through the stripper (tool agent):
- * present whatever the slow tier, `old` / `new` (personal) only with consent, a key the schema does not name dropped, pack_agent
- * says so; a missing file = no member, one INDEX line, pack_agent 0 */
 static void st_agentdoc(void)
 {
 	char tmpl[] = "/tmp/pon_watch_agent_selftest.XXXXXX", p[700], tree[400], pk[600], guide[600], sch[600], ng[600], doc[700];
@@ -12630,9 +11861,6 @@ static void st_agentdoc(void)
 	snprintf(p, sizeof p, "rm -rf '%s'", td); if (system(p)) { /* best effort */ }
 }
 
-/*@ ---- TASKS #701 (W1097): drops.json — omci_ngd's frozen drop records read at PACK time into the archive root through the stripper
- * (tool drops): present whatever the slow tier and in BOTH consent modes whole (every field diagnostic), a key the schema does not
- * name dropped, INDEX.txt says so; a missing file = no member, one INDEX line */
 static void st_drops(void)
 {
 	char tmpl[] = "/tmp/pon_watch_drops_selftest.XXXXXX", p[700], tree[400], pk[600], guide[600], sch[600], ng[600], doc[700];
@@ -12685,10 +11913,6 @@ static void st_drops(void)
 	snprintf(p, sizeof p, "rm -rf '%s'", td); if (system(p)) { /* best effort */ }
 }
 
-/*@ ---- TASKS #711 (W1115): flash_health.json — the stick's SPI flash part, `omng flash_health --json --scan none` run ONCE per process
- * (the first pack; later packs reuse it), through the stripper (tool flash_health): consent OFF drops the part's unique ID, consent ON
- * keeps it, an unknown key goes in both; exit 1 (a part without ECC) still collected; INDEX.txt names the part and its JEDEC ID; a
- * program that is missing = no member and one INDEX line; not started on the stop path */
 static void fh_reset(void) { free(fh_cache.s); memset(&fh_cache, 0, sizeof fh_cache); fh_cache_mode = -1; fh_note[0] = 0; }
 static void st_flash(void)
 {
@@ -12758,11 +11982,6 @@ static void st_flash(void)
 	O.dir = sd; O.pack = sp; O.guide = sg; O.status = ss; O.personal = spers;
 	snprintf(p, sizeof p, "rm -rf '%s'", td); if (system(p)) { /* best effort */ }
 }
-/*@ ---- TASKS #871 (W1446 parts RU, RU2): model.json — `omng agent model_report --json [--personal]` (a fake here: the document's
- * shape, STATUS_SCHEMA §43) through the stripper (tool model_report, a bare document) in both consent modes: `--personal` asked
- * only with consent, and the two sections differ by exactly the OLT's version and equipment id (personal: the stripper drops them
- * without consent even when the program prints them); an unknown key dropped; no omng / a refusal = no member and the INDEX.txt
- * line; not started on the stop path */
 static void st_model(void)
 {
 	char tmpl[] = "/tmp/pon_watch_model_selftest.XXXXXX", p[700], tree[400], pk[600], guide[600], sch[600], fake[600], argl[600], mode[600];
@@ -12853,12 +12072,6 @@ static void st_model(void)
 	O.dir = sd; O.pack = sp; O.guide = sg; O.status = ss; O.personal = spers;
 	snprintf(p, sizeof p, "rm -rf '%s'", td); if (system(p)) { /* best effort */ }
 }
-/*@ ---- TASKS #734 (W1197): the identity at the archive root — profile.json (`omng profile export --json`, a fake here: the reply
- * shape of W1189 §1.8, library format 4) and library.json (through the stripper, tool library). Consent OFF: profile.json holds
- * `based_on` and the change rows of diagnostic fields ONLY (the vendor id's among them, D40) — no personal label value, no device entry or model, no line text, no unknown field or member, no malformed
- * stack row; consent ON: the export whole (a \u escape decoded), a credential-named key blanked all the same; a refusal by the
- * exporter's credential check = no member, the FIELD named in INDEX.txt, never a value; omcid down (exit 6) said so; not run on
- * the stop path; library.json in both modes, an unknown key dropped, never on the slow tick */
 static void st_identity(void)
 {
 	char tmpl[] = "/tmp/pon_watch_ident_selftest.XXXXXX", p[700], tree[400], pk[600], guide[600], sch[600], ng[600], fake[600],
@@ -12885,7 +12098,7 @@ static void st_identity(void)
 	/* the export (library format 4: the device entry and its model — the identity cells): label values (ZZLB*), the owner's
 	   line texts, an unknown field, an unknown member, an older exporter's stack_rows, a credential-named key, a base member the digest
 	   does not name — each a canary */
-	const char *exp = "{\"format\":4,\"kind\":\"export\",\"made_with\":\"r684\","
+	const char *exp = "{\"format\":4,\"kind\":\"export\",\"made_with\":\"dev\","
 	                  "\"device\":{\"name\":\"x_meo\",\"label\":\"x\",\"loid\":\"ZZLBLOIDKEY\",\"note\":\"caf\xc3\xa9\"},"
 	                  "\"model\":{\"cells\":{\"256.1\":{\"text\":\"ZZLBVENDOR\"},\"257.1\":{\"text\":\"ZZLBEQUIP\"},"
 	                  "\"257.2\":{\"v\":134}}},"
@@ -12928,13 +12141,13 @@ static void st_identity(void)
 			   !strstr(a, "\"device\"") && !strstr(a, "\"model\"") && !strstr(a, "\"cells\"") && !strstr(a, "\"line\"") &&
 			   strstr(ix, "\nprofile=profile.json bytes=") && strstr(ix, "no consent: based_on and 3 change row(s); 9 left out"),
 			   "identity: consent OFF — profile.json holds based_on and the change rows of fields whose value is diagnostic, the vendor "
-			   "id's among them (PROFILE_FIELDS' report column, D40); every personal label value, the device entry and its model, the line texts, an unknown field / member, a "
+			   "id's among them (PROFILE_FIELDS' report column); every personal label value, the device entry and its model, the line texts, an unknown field / member, a "
 			   "older exporter's stack_rows left out and counted, no stack_rows member written; INDEX.txt says so");
 		else
 			st(at && all && strstr(a, "caf\xc3\xa9") && !strstr(a, "ZZLBLOIDKEY") && strstr(a, "\"loid\":\"<blanked>\"") &&
 			   strstr(ix, "\nprofile=profile.json bytes=") && strstr(ix, "the export, whole: user consent; 1 credential"),
 			   "identity: consent ON — profile.json is the export whole (its \\u escapes decoded), a credential-named key blanked "
-			   "all the same (D38)");
+			   "all the same");
 		st(lt && strstr(l, "\"name\":\"fgw6\"") && strstr(l, "\"evidence\":\"model\"") && strstr(l, "\"maker\":\"PTIN\"") &&
 		   !strstr(l, "ZZLBUNKNOWN") && strstr(ix, "\nlibrary=library.json bytes="),
 		   pers ? "identity: consent ON — library.json at the archive root through the stripper"
@@ -12950,7 +12163,7 @@ static void st_identity(void)
 	   profile_field_diag("vendor_id", 9) && !profile_field_diag("equipment_id", 12) && !profile_field_diag("sw_version_1", 12) &&
 	   !profile_field_diag("credential.serial", 17) && !profile_field_diag("delivery.uvlan", 14) && !profile_field_diag("hardware.macs", 13) &&
 	   !profile_field_diag("zz", 2),
-	   "identity: the allow-list is PROFILE_FIELDS' report column — a diagnostic row travels, the vendor id's included (D40); no "
+	   "identity: the allow-list is PROFILE_FIELDS' report column — a diagnostic row travels, the vendor id's included; no "
 	   "personal label value, credential, delivery, hardware or unknown field");
 	/* the exporter refuses (its credential check, exit 4): no member, the field named, the value nowhere */
 	O.personal = 0;
@@ -12964,6 +12177,29 @@ static void st_identity(void)
 	     !strstr(ix, "ZZREFUSEDVALUE"),
 	     "identity: an export the exporter's credential check refuses = no profile.json; INDEX.txt names the field, never the value");
 	  free(ix); free(z.s); memset(&z, 0, sizeof z); }
+	/* the refusal's kind: named when it is one of the exporter's fixed sentences, never when it is anything else */
+	{ static const char *const rq[][2] = {
+		{ "this unit's own value: the GPON serial", ": it holds this unit's own value: the GPON serial\n" },
+		{ "what looks like a MAC address", ": it holds what looks like a MAC address\n" },
+		{ "this unit's own value: ZZKINDVALUE7", " (exit 4)\n" },
+		{ "this unit's own value: the GPON serial ZZKINDVALUE7", " (exit 4)\n" },
+	  };
+	  for (size_t q = 0; q < NELEM(rq); q++) {
+		struct sb rj = { 0 };
+		sb_puts(&rj, "{\"ok\":false,\"text\":null,\"refused\":{\"field\":\"model.cells.257.1.text\",\"why\":");
+		json_str(&rj, rq[q][0]);
+		sb_puts(&rj, ",\"advice\":\"change that value and try again\"}}\n");
+		st_put(reply, rj.s); free(rj.s); st_put(rcf, "4\n"); n = -1;
+		if (!pack()) n = st_untar(pk, &z, m, 32);
+		it = n > 0 ? st_member_text(&z, m, n, INDEX_NAME, &il) : NULL;
+		char *ix = it ? strndup(it, il) : strdup(""), want[200];
+		snprintf(want, sizeof want, "\nprofile=not collected: the exporter's credential check refused it at model.cells.257.1.text (exit 4)%s",
+		         q < 2 ? rq[q][1] : "\n");
+		st(n > 0 && !st_member_text(&z, m, n, PROFILE_NAME, &al) && strstr(ix, want) && !strstr(ix, "ZZKINDVALUE7"),
+		   q < 2 ? "identity: a refusal of a known kind = INDEX.txt names the field and the kind (the exporter's fixed sentence)"
+		         : "identity: a refusal whose reason is not one of the exporter's fixed sentences = the field alone, its text nowhere");
+		free(ix); free(z.s); memset(&z, 0, sizeof z);
+	  } }
 	st_put(reply, "{\"ok\":false,\"text\":null,\"refused\":null}\n"); st_put(rcf, "6\n"); n = -1;
 	if (!pack()) n = st_untar(pk, &z, m, 32);
 	it = n > 0 ? st_member_text(&z, m, n, INDEX_NAME, &il) : NULL;
@@ -13047,7 +12283,7 @@ static void st_assist(void)
 	   "assist: run as `omci_assist --json` once per pack (the documents as they are: the logger rebuilds nothing)");
 	free(args.s);
 	O.personal = 0;
-	/* "short" = the assistant run as a background run (OMNG_MEM_BACKGROUND=1) on a unit short of memory: exit 6 */ /*@ W1436 part MEM */
+	/* "short" = the assistant run as a background run (OMNG_MEM_BACKGROUND=1) on a unit short of memory: exit 6 */
 	static const char *const bad[4][2] = { { "fail\n", "assist=not collected: omci_assist refused it (exit 1)" },
 	                                       { "junk\n", "assist=not collected: the stripper refused it (exit 2)" },
 	                                       { "short\n", "assist=not collected: not run, the unit is short of memory (MemAvailable " },
@@ -13073,10 +12309,10 @@ static void st_assist(void)
 static int selftest(void)
 {
 	struct plan p = { 0 };
-	report_learned = 1;                               /*@ (W1334 part G1b P1: the clauses learn what they plant; st_reattack resets it) */
-	fh_path = "";                                     /* no host omng in a pack — st_flash() runs its own fake */ /*@ TASKS #711 */
-	mr_path = "";                                     /* likewise — st_model() runs its own fake */ /*@ TASKS #871 */
-	st_fd_scan(1, NULL);                              /* what the selftest inherited is not the logger's (the audit skips it) */ /*@ W1012 */
+	report_learned = 1;
+	fh_path = "";                                     /* no host omng in a pack — st_flash() runs its own fake */
+	mr_path = "";                                     /* likewise — st_model() runs its own fake */
+	st_fd_scan(1, NULL);                              /* what the selftest inherited is not the logger's (the audit skips it) */
 	st(plan_parse(&p, BUILTIN_PLAN, "built-in", stderr) == 0, "the built-in plan parses");
 	st(plan_validate(&p, stderr) == 0, "the built-in plan passes every safety rule");
 	{ int keys = 0; for (int i = 0; i < p.n; i++) { uint32_t a; if (p.e[i].kind == K_REG && !parse_reg(p.e[i].text, &a) && in_u32(NEVER_REGS, NELEM(NEVER_REGS), a)) keys++; if ((p.e[i].kind == K_ONU) && !strncmp(p.e[i].text, "gtcpg", 5)) keys++; }
@@ -13094,9 +12330,9 @@ static int selftest(void)
 	   "control: the read-effect registers (MRX3 pop, BWMB_RD, SXGMII RXERR, FSQM IMQ/OMQ alloc, RCNT dec) are refused; OFSC and RCNT are not");
 	st(plan_errors("slow reg 0xBD6006A8\n") > 0 && plan_errors("slow reg 0xBD6006E4\n") > 0 && plan_errors("slow reg 0xBD441028\n") > 0
 	   && plan_errors("slow reg 0xBD600324\n") > 0 && plan_errors("slow reg 0xBD600220\n") == 0 && plan_errors("slow reg 0xBD6006A0\n") == 0,
-	   "control: the LINK/MERGE/OCTRLC DATA0/DATA1 FIFO windows are refused (#562); the LEN register beside them is not");
+	   "control: the LINK/MERGE/OCTRLC DATA0/DATA1 FIFO windows are refused; the LEN register beside them is not");
 	st(plan_errors("change proc-onu merge\n") > 0 && plan_errors("change proc-optic merge\n") == 0,
-	   "control: /proc/driver/onu/merge (its dump pops two FIFO entries, #562) is refused, keyed to the onu driver");
+	   "control: /proc/driver/onu/merge (its dump pops two FIFO entries) is refused, keyed to the onu driver");
 	st(plan_errors("core onu gtcag\n") > 0, "control: gtcag outside the latch tier is refused");
 	st(plan_errors("slow onu gtcpg\n") > 0 && plan_errors("latch onu gtc_password_get\n") > 0, "control: the PLOAM password verb is refused (short and long form)");
 	st(plan_errors("slow onu gtccg\n") > 0 && plan_errors("core onu gtc_cfg_get\n") > 0 && plan_errors("slow onu wolcg 0\n") > 0 && plan_errors("slow onu wol_cfg_get 0\n") > 0,
@@ -13108,7 +12344,7 @@ static int selftest(void)
 	st(plan_errors("slow onu gpegcg 0 1 0\n") > 0, "control: gpegcg with reset_mask 1 is refused (by position)");
 	st(plan_errors("slow onu gpegcg 0 0 1\n") == 0, "control: gpegcg 0 0 1 (curr=1, reset_mask 0) is accepted");
 	st(plan_errors("slow proc-onu gtc\n") > 0, "control: /proc/driver/onu/gtc is refused");
-	st(plan_errors("slow proc-onu gtc_clear\n") > 0, "control: /proc/driver/onu/gtc_clear (r556: reading it CLEARS the GTC alarm latches) is refused");
+	st(plan_errors("slow proc-onu gtc_clear\n") > 0, "control: /proc/driver/onu/gtc_clear (reading it CLEARS the GTC alarm latches) is refused");
 	st(plan_errors("slow proc-optic gtc_clear\n") == 0, "control: the gtc_clear refusal is keyed to the onu driver, not to the bare name");
 	st(plan_errors("slow proc-optic ../../etc/shadow\n") > 0, "control: a proc path with '/' is refused");
 	const char *setters[] = { "bosate", "calmlf", "psmcs", "gtccr", "psmfd", "opticr", "bosaasc" };
@@ -13119,7 +12355,7 @@ static int selftest(void)
 	/* the row rule, and that usage text is MISSING rather than data */
 	struct sb b = { 0 }; nkv = 0;
 	int rows = emit_rows(&b, "goiesg", "goiesg", "errorcode=0 chip=2594 state_history=\"9 8 4 3 2 1 6 0 0 0\" mode=2 ");
-	st(rows == 4 && !strcmp(kv_get("goiesg", "chip"), "2594") && !strcmp(kv_get("goiesg", "state_history"), "\"9"), "a reply splits into the same rows pon_watch.sh produced (quoted arrays kept on the RAW line)");
+	st(rows == 4 && !strcmp(kv_get("goiesg", "chip"), "2594") && !strcmp(kv_get("goiesg", "state_history"), "\"9"), "a reply splits into one row per key=value token (a quoted array kept whole on the RAW line only)");
 	int has = 0; { char c[] = "Usage: ploamsg [no parameters]", *s2 = NULL; for (char *t = strtok_r(c, " \n", &s2); t; t = strtok_r(NULL, " \n", &s2)) if (is_row(t)) has = 1; }
 	st(!has, "usage text has no key=value row, so it is reported MISSING, not captured");
 	st(!is_row("=x") && !is_row("Key=1") && is_row("rx_offset=-4096"), "the row pattern is ^[a-z_0-9]+=");
@@ -13128,16 +12364,16 @@ static int selftest(void)
 	st(O.interval > 0 && O.slow_every >= 0 && O.cap_kb >= 0 && O.pack_level >= 0 && O.pack_level <= 9, "interval, slow_every, cap_kb and pack_level are in range");
 	size_t dl = strlen(O.dir);
 	st(!(O.pack && !strncmp(O.pack, O.dir, dl) && O.pack[dl] == '/'), "the pack file is outside the directory it packs");
-	{   /* the first pack's line says what the main loop does — a timed re-pack only with the slow tier on */ /*@ W993 (W988 F1) */
+	{   /* the first pack's line says what the main loop does — a timed re-pack only with the slow tier on */
 		int si = O.interval, ss = O.slow_every, sp = O.pack_every; char t0[128], t1[128];
 		O.interval = 5; O.pack_every = 5;
 		O.slow_every = 0; pack_refresh_text(t0, sizeof t0);
 		O.slow_every = 12; pack_refresh_text(t1, sizeof t1);
 		O.interval = si; O.slow_every = ss; O.pack_every = sp;
 		st(!strstr(t0, "every") && strstr(t0, "download") && !strcmp(t1, "refreshed every 300s"),
-		   "pack line: no timed refresh claimed with the slow tier off (the r667 line said 'every 25s'); 'every 300s' at 12 x 5 s, pack_every 5");
+		   "pack line: no timed refresh claimed with the slow tier off (not 'every 25s'); 'every 300s' at 12 x 5 s, pack_every 5");
 	}
-	/* rotation age order: numeric within a run, runs by tag, BUILD/PLAN after the snapshots of their run */ /*@ W427 */
+	/* rotation age order: numeric within a run, runs by tag, BUILD/PLAN after the snapshots of their run */
 	{ const char *v[] = { "/t/B/0000.txt", "/t/A/BUILD.txt", "/t/B/10000.txt", "/t/A/9999.txt", "/t/B/9999.txt", "/t/A/0001.txt" };
 	  const char *want[] = { "/t/A/0001.txt", "/t/A/9999.txt", "/t/A/BUILD.txt", "/t/B/0000.txt", "/t/B/9999.txt", "/t/B/10000.txt" };
 	  char *w[6]; for (int i = 0; i < 6; i++) w[i] = (char *)v[i];
@@ -13165,7 +12401,7 @@ static int selftest(void)
 		for (int k = 0; k < 3; k++, n++, t += 5) track(t, n, n % 12 == 0, k < 2 ? "4" : "5", "3");
 		readiness(&R, t - 5, &v);
 		st(v.state == R_O5_SETTLING && v.ready_at == light_t + DP3_S && is_pin(n - 1), "readiness: O5 is 'o5_settling' until light + 1200 s; the first O5 tick is pinned");
-		for (int k = 0; k < 4; k++, n++, t += 5) track(t, n, n % 12 == 0, "1", "0");   /* an 18 s PLOAM loss (r517 shape) */
+		for (int k = 0; k < 4; k++, n++, t += 5) track(t, n, n % 12 == 0, "1", "0");
 		for (int k = 0; k < 300; k++, n++, t += 5) track(t, n, n % 12 == 0, "5", "3");
 		readiness(&R, t - 5, &v);
 		st(v.state == R_READY && v.ready && R.attempts == 1 && R.o5_losses == 1 && R.o5_entries == 2,
@@ -13183,6 +12419,18 @@ static int selftest(void)
 		for (; n < 400; n++, t += 5) track(t, n, n % 12 == 0, "5", "3");          /* lit from the first tick */
 		readiness(&R, t - 5, &v);
 		st(v.ready && !v.dark_ok, "readiness: a run that starts lit is ready but flagged 'no dark baseline'");
+		{   /* an exit from O5 undone within one tick: O5 on both ticks, the change stamp moved */
+			static const char *const stp[] = { "1000", "1000", "1000", "8000", "8000", "", "8000", "12000", "12000" };
+			runst_reset(0);
+			for (long k = 0; k < (long)NELEM(stp); k++) { track_stamp = stp[k]; track(k * 5.0, k, 0, "5", "3"); }
+			track_stamp = NULL;
+			st(R.o5_losses == 2 && R.o5_entries == 3,
+			   "readiness: two exits from O5 each undone within a tick (the PLOAM change stamp moved, the state read O5) = 2 losses, "
+			   "3 entries; a tick without a stamp counts nothing");
+			runst_reset(0);
+			for (long k = 0; k < 4; k++) track(k * 5.0, k, 0, "5", "3");
+			st(R.o5_losses == 0 && R.o5_entries == 1, "readiness: no stamp read (NULL) = the state alone decides");
+		}
 		runst_reset(0);
 		for (long k = 0; k < 200; k++) track((double)k, k, 0, k % 2 ? "5" : "1", k % 2 ? "3" : "0");
 		st(npins <= MAX_PINS && is_pin(0), "pins: bounded at MAX_PINS, 0000 never dropped");
@@ -13227,8 +12475,6 @@ static int selftest(void)
 			O.cap_kb = 40; rotate();
 			st(R.tree_kb <= 40 && !R.pins_honoured, "rotate: pins that would take more than half the cap are not honoured — the cap is a hard bound");
 			snprintf(path, sizeof path, "rm -rf '%s'", td); if (system(path)) { /* best effort */ }
-			/*@ W712 P4: one walk, one sort — the deletions in cmp_age's order, exactly: the older run's snapshots by NUMBER (9999
-			   before 10000), then its BUILD.txt (a .txt after its snapshots), then the current run's oldest unpinned one; logs never */
 			char tmpl2[] = "/tmp/pon_watch_rot_selftest.XXXXXX";
 			const char *t2 = mkdtemp(tmpl2);
 			if (t2) {
@@ -13244,8 +12490,6 @@ static int selftest(void)
 				O.dir = t2; snprintf(run_dir, sizeof run_dir, "%s/20261002T000000Z-0000bbbb", t2); runst_reset(0); pin(0); R.tick = 2;
 				long kb0 = walk(t2, NULL, NULL); O.cap_kb = (int)(kb0 * 3 / 8);       /* 8 equal files: keep 3 */
 				rot_trace = &tr; rotate(); rot_trace = NULL;
-				/*@ W831: the older run's kernel.log goes once its snapshots are gone, BEFORE this run's oldest unpinned snapshot
-				   (until W831 it was never deleted, and this run's 0001 went instead); the emptied directory goes with it */
 				char want[1200]; snprintf(want, sizeof want, "%s/%s\n%s/%s\n%s/%s\n%s/%s\n%s/%s\n", t2, fx[0], t2, fx[1], t2, fx[2], t2, fx[3], t2, fx[4]);
 				snprintf(path, sizeof path, "%s/20261001T000000Z-0000aaaa", t2);
 				st(tr.s && !strcmp(tr.s, want) && R.tree_kb == kb0 * 3 / 8 && R.evicted == 0 && R.evicted_max_tick == -1 && R.old_files == 1
@@ -13256,7 +12500,7 @@ static int selftest(void)
 				snprintf(path, sizeof path, "rm -rf '%s'", t2); if (system(path)) { /* best effort */ }
 			} else st(0, "rotate: cannot create a selftest directory under /tmp (BROKEN PROBE)");
 			/* earlier runs' own files in their order, CONSENT last, foreign files kept; this run's logs never;
-			   for memory: the shortfall deleted beyond the cap, the newest snapshot kept, counted */ /*@ W831 (TASKS #636) */
+			   for memory: the shortfall deleted beyond the cap, the newest snapshot kept, counted */
 			char tmpl3[] = "/tmp/pon_watch_mem_selftest.XXXXXX";
 			const char *t3 = mkdtemp(tmpl3);
 			if (t3) {
@@ -13318,7 +12562,7 @@ static int selftest(void)
 				O.mem_yield_kb = 20000;
 				st(av == 17184 && mem_deficit(av, 0) == 2816 && mem_deficit(20000, 0) == 0 && mem_deficit(-1, 0) == 0 &&
 				   mem_deficit(5000, 0) == 15000 && mem_deficit(12000, 1000) == 8000 && (O.mem_yield_kb = 0, mem_deficit(100, 0) == 0),
-				   "memory: MemAvailable is read from /proc/meminfo; the shortfall is the yield level - the READING (W857: not the rest level), none unread or off");
+				   "memory: MemAvailable is read from /proc/meminfo; the shortfall is the yield level - the READING (not the rest level), none unread or off");
 				O.mem_yield_kb = 20000;
 				st(mem_deficit(15000, 11000) == MEM_FLOOR_KB + 11000 - 15000 && mem_deficit(15000, 20000 - MEM_FLOOR_KB) == 5000 &&
 				   mem_deficit(30000, 25000) == MEM_FLOOR_KB + 25000 - 30000,
@@ -13356,7 +12600,7 @@ static int selftest(void)
 		runst_reset(0); run_dir[0] = 0;
 	}
 	st(!(O.status && !strncmp(O.status, O.dir, dl) && O.status[dl] == '/'), "the status file is outside the directory it describes");
-	st(!O.personal, "personal data is OFF unless --collect-personal is given (D12: consent is explicit)");
+	st(!O.personal, "personal data is OFF unless --collect-personal is given (consent is explicit)");
 	const char *smc = mib_cli, *ssr = sys_root, *sub = ubus_path;   /* hermetic: no MIB build, no host /proc, no ubus */
 	mib_cli = ""; sys_root = "/nonexistent-selftest"; ubus_path = "";
 	const char *sap = as_path; as_path = "";                   /* hermetic: no assistant (st_assist runs its fake) */
@@ -13368,44 +12612,46 @@ static int selftest(void)
 	st_identity_docs();
 	st_g1b_fix();
 	st_reattack();
-	st_logd();                                  /* logd's stream -> logread's lines */ /*@ W891 */
+	st_logd();                                  /* logd's stream -> logread's lines */
 	st_stall();
 	st_otrace();
 	st_kept();
+	st_names();
 	st_scrub();
 	st_report();
-	st_resets();                                /* INDEX.txt's `## mib resets` block */ /*@ W948 */
-	st_assist();                                /* assist.json, the Connection assistant's document, stripped */ /*@ W948 */
-	st_svcmap();                                /* service_map.json, omcid's Service Map, at the archive root */ /*@ TASKS #672 */
-	st_agentdoc();                              /* agent.json, the agent API's experiments, at the archive root */ /*@ W1002 */
-	st_drops();                                 /* drops.json, omci_ngd's frozen drop records, at the archive root */ /*@ TASKS #701 */
-	st_flash();                                 /* flash_health.json, the stick's SPI flash part, at the archive root */ /*@ TASKS #711 */
-	st_model();                                 /* model.json, the model section, at the archive root */ /*@ TASKS #871 */
-	st_identity();                              /* profile.json (the identity's export) and library.json, at the archive root */ /*@ TASKS #734 */
+	st_resets();                                /* INDEX.txt's `## mib resets` block */
+	st_assist();                                /* assist.json, the Connection assistant's document, stripped */
+	st_svcmap();                                /* service_map.json, omcid's Service Map, at the archive root */
+	st_agentdoc();                              /* agent.json, the agent API's experiments, at the archive root */
+	st_drops();                                 /* drops.json, omci_ngd's frozen drop records, at the archive root */
+	st_flash();                                 /* flash_health.json, the stick's SPI flash part, at the archive root */
+	st_model();                                 /* model.json, the model section, at the archive root */
+	st_identity();                              /* profile.json (the identity's export) and library.json, at the archive root */
 	{ const char *sod = omng_dir, *sot = ot_path; omng_dir = ""; ot_path = ""; st_gem(); omng_dir = sod; ot_path = sot; }   /* per-GEM traffic: no omci-ng dir, no trace */
-	{ const char *sod = omng_dir, *sot = ot_path; omng_dir = ""; ot_path = ""; st_bp(); omng_dir = sod; ot_path = sot; }    /* per-bridge-port traffic */ /*@ #604 */
-	st_cpu();                                   /* SMP: per-CPU busy, affinity, the island's and the EEPROM engine's files */ /*@ #535 */
-	st_proc_tier();                             /*@ W1440 TI: an absent /proc entry said; the tier off counted 0, marked, said why */
-	st_rxev();                                  /* mod_optic's receive-path event counters, every tick + the step trace */ /*@ W954 */
-	st_island();                                /* pack() off the island's CPU0 pin */ /*@ #570 (W724) */
-	{ const char *sod = omng_dir, *sot = ot_path; omng_dir = ""; ot_path = ""; st_change(); omng_dir = sod; ot_path = sot; }   /*@ W712 P2 */
+	{ const char *sod = omng_dir, *sot = ot_path; omng_dir = ""; ot_path = ""; st_bp(); omng_dir = sod; ot_path = sot; }    /* per-bridge-port traffic */
+	st_cpu();                                   /* SMP: per-CPU busy, affinity, the island's and the EEPROM engine's files */
+	st_proc_tier();
+	st_rxev();                                  /* mod_optic's receive-path event counters, every tick + the step trace */
+	st_uptime();                                /* the boot clock read as /proc/uptime shows it */
+	st_island();                                /* pack() off the island's CPU0 pin */
+	{ const char *sod = omng_dir, *sot = ot_path; omng_dir = ""; ot_path = ""; st_change(); omng_dir = sod; ot_path = sot; }
 	st_steptrace();                             /* the step trace: written on a PLOAM state change and on SIGUSR2 */
-	st_steptrace_mask();                        /*@ W1433 AU2: the step trace and PLAN.txt masked and written like every file */
-	st_oom_paths();                             /*@ W1433 AU2: an allocation failing anywhere on these paths: rc 2, never a NULL used */
-	st_w1006();                                 /* the dark baseline's one slow snapshot with the slow tier off; none while lit */ /*@ W1006 */
-	st_w1174();                                 /* slow snapshots IN O5 on a line whose O5 never settles; traces age with their tick */ /*@ W1174 */
-	st_spawn();                                 /*@ the child's start (posix_spawn, W1021), its stop, deadlines on BUILD.txt's commands */
-	st_cloexec();                               /* every descriptor the daemon keeps is close-on-exec */ /*@ W1012 */
-	st_md5();                                   /* BUILD.txt's program md5s, each file once */ /*@ W911 */
-	st_chip_files();                            /* the board chip's content never in a report; the pads in BUILD.txt */
-	st_w854();                                  /* the stop budget; pins and the dark baseline under memory trimming */ /*@ W854 */
-	st_w857();                                  /* the reactive yield and the memory-request door */ /*@ W857 */
-	st_w881();                                  /* a stopping logger reads memory; the tree it leaves holds the reserve */ /*@ W881 */
-	st_pack();                                  /*@ W712 P6: the incremental pack, its check and its fallback */
-	{ const char *sod = omng_dir, *sot = ot_path; omng_dir = ""; ot_path = ""; st_health(); omng_dir = sod; ot_path = sot; }   /*@ W712 P5 */
-	{ /* every child start's audit (st_fd_audit, inside each start of the selftest) — last, when every start is counted */ /*@ W1012 */
+	st_steptrace_mask();
+	st_oom_paths();
+	st_dark_baseline();                                 /* the dark baseline's one slow snapshot with the slow tier off; none while lit */
+	st_o5_unsettled();                                 /* slow snapshots IN O5 on a line whose O5 never settles; traces age with their tick */
+	st_spawn();
+	st_cloexec();                               /* every descriptor the daemon keeps is close-on-exec */
+	st_md5();
+	st_chip_files();
+	st_stop_budget();                                  /* the stop budget; pins and the dark baseline under memory trimming */
+	st_mem_yield();                                  /* the reactive yield and the memory-request door */
+	st_stop_reserve();                                  /* a stopping logger reads memory; the tree it leaves holds the reserve */
+	st_pack();
+	{ const char *sod = omng_dir, *sot = ot_path; omng_dir = ""; ot_path = ""; st_health(); omng_dir = sod; ot_path = sot; }
+	{ /* every child start's audit (st_fd_audit, inside each start of the selftest) — last, when every start is counted */
 		if (st_fd_open_bad) printf("  (first: %s)\n", st_fd_bad_what);
-		char m[160]; snprintf(m, sizeof m, "spawn: at every child start of the selftest (%ld) the logger held no descriptor without close-on-exec (W1012)", st_fd_audits);
+		char m[160]; snprintf(m, sizeof m, "spawn: at every child start of the selftest (%ld) the logger held no descriptor without close-on-exec", st_fd_audits);
 		st(st_fd_audits >= 20 && !st_fd_open_bad, m);
 	}
 	mib_cli = smc; sys_root = ssr; ubus_path = sub; as_path = sap; pe_path = spe;
@@ -13418,11 +12664,6 @@ static int selftest(void)
 /* ------------------------------------------------------------------ main */
 static void on_usr1(int s) { (void)s; pack_now = 1; }
 static void on_usr2(int s) { (void)s; st_dump_now = 1; }
-/*@ the step trace's file (above): the ring's steps since the previous trace, at most the last ST_KEEP_MS, oldest first. W1174 (TASKS
-   #626): every trace held the whole last 150 s, so on a line whose PLOAM state moves every tick (anime4000's OLT stick) consecutive
-   traces repeated ~29/30 of each other — ~60 KB of ~70 a trace; the traces of a run now JOIN into one unbroken record (the header
-   names the previous one), and a trace after a quiet spell still holds the full 150 s. rx_events / lof_events stay whole: a state
-   at the dump. */
 static void st_dump(long tick, const char *why)
 {
 	if (!run_dir[0]) return;
@@ -13445,29 +12686,23 @@ static void st_dump(long tick, const char *why)
 		if (now - e->ms > ST_KEEP_MS) continue;
 		sb_printf(&f, "%u.%03u cpu%u %c %s\n", e->ms / 1000, e->ms % 1000, e->cpu, e->ev, e->txt);
 	}
-	/* mod_optic's receive-path event counters at the dump — each kind's newest events, on this trace's clock (ms) */ /*@ W954 */
+	/* mod_optic's receive-path event counters at the dump — each kind's newest events, on this trace's clock (ms) */
 	char rp[600]; snprintf(rp, sizeof rp, "%s/optic/rx_events", proc_root);
-	struct sb r = { 0 }; sb_file(&r, rp);
+	struct sb r = { 0 }; if (O.proc) sb_file(&r, rp);
 	if (r.s) {
 		sb_printf(&f, "# rx_events at the dump (%s: counts since the optic driver loaded, times in ms on this trace's clock):\n", rp);
 		char *save = NULL;
 		for (char *ln = strtok_r(r.s, "\n", &save); ln; ln = strtok_r(NULL, "\n", &save)) sb_printf(&f, "# %s\n", ln);
 	}
 	free(r.s);
-	/*@ mod_onu's loss-of-frame events at the dump (DEVIATIONS B53): the gtc_ds hard IRQ's first sight of a loss of frame, each
-	   downstream PLOAM it drained and each PLOAM state change, one line each, oldest first, in seconds on this trace's clock */
 	char lp[600]; snprintf(lp, sizeof lp, "%s/onu/lof_events", proc_root);
-	struct sb l = { 0 }; sb_file(&l, lp);
+	struct sb l = { 0 }; if (O.proc) sb_file(&l, lp);
 	if (l.s) {
 		sb_printf(&f, "# lof_events at the dump (%s: the gtc_ds interrupt's own stamps, seconds on this trace's clock):\n", lp);
 		char *save = NULL;
 		for (char *ln = strtok_r(l.s, "\n", &save); ln; ln = strtok_r(NULL, "\n", &save)) sb_printf(&f, "# %s\n", ln);
 	}
 	free(l.s);
-	/*@ W1433 AU2: the masking pass every file of the report takes (pd_mask: the credentials in both modes, the personal data
-	   without consent), then the logger's own writer (a temporary renamed into place: a pack never reads half a trace). A step's
-	   text is the logger's own (a step name, a driver command, a program's command line), but a driver command carries a plan
-	   line's arguments as written — and a --plan-file is the owner's text. Not written: its steps go to the next trace. */
 	pd_mask(&f);
 	if (write_file(p, f.s, f.n)) {
 		fprintf(stderr, "[pon_watch] cannot write %s: %s\n", p, strerror(errno));
@@ -13485,7 +12720,7 @@ static void st_check(long n)
 		char w[176]; snprintf(w, sizeof w, "the PLOAM state's entry time moved %s -> %s ms (now O%s, before O%s)%s", st_prev, el,
 		                     kv_get("ploamsg", "curr_state"), kv_get("ploamsg", "previous_state"), usr2 ? " + SIGUSR2" : "");
 		st_dump(n, w);
-	} else if (usr2) st_dump(n, "SIGUSR2");            /* one file per tick: a second dump would replace the first's steps */ /*@ W1174 */
+	} else if (usr2) st_dump(n, "SIGUSR2");            /* one file per tick: a second dump would replace the first's steps */
 	if (*el) snprintf(st_prev, sizeof st_prev, "%s", el);
 }
 static void usage(FILE *f)
@@ -13520,7 +12755,7 @@ static void usage(FILE *f)
 	      "      --schema PATH       the stripper's schema (/usr/share/omci-ng/status_schema_v1.json; the stripper is built in)\n"
 	      "      --omci-trace PATH   the OMCI recording's reader (" OMNG_BIN_OMCI_TRACE "; '' = off), run every slow tick:\n"
       "                          what was recorded since the last read (the first time the last " PW_STR(OT_LAST) " messages);\n"
-      "                          run with --mask (every byte omci_trace marks secret is blanked before it prints),\n"
+      "                          every line it marks secret is blanked,\n"
       "                          credentials blanked again by pon_watch (both modes); without --collect-personal the\n"
       "                          service structure is kept and identity / address values are masked (ME_STRUCT)\n"
 	      "      --omci-mib PATH     the MIB's producer (/usr/bin/omci_mib; '' = no build): the MIB's ONE source is\n"
@@ -13543,17 +12778,12 @@ static void usage(FILE *f)
 	      "                          library.json (the identity library, through the stripper: tool library)\n"
 	      "      --pack-only         re-pack --dir into --pack once and exit; touches no device (for a STOPPED logger)\n"
 	      "      --scrub-omci FILE   print FILE (an OMCI log: this unit's, or another ONT's) as a report made\n"
-	      "                          WITHOUT personal data exports it (omci_trace --mask --hex, the line filter, pd_mask); touches no\n"
+	      "                          WITHOUT personal data exports it (omci_trace --hex, the line filter, pd_mask); touches no\n"
 	      "                          device, runs beside a running logger; with --pcap: its messages\n"
 	      "                          as a pcap file for Wireshark, the same values masked\n"
 	      "      --onu-dev PATH | --optic-dev PATH   device nodes (/dev/onu0, /dev/optic0)\n"
 	      "  exit: 0 ok · 1 snapshot incomplete (--once) · 2 BROKEN PROBE · 3 refused (unsafe plan / bad option)\n", f);
 }
-/* A value out of range. Every mode but the daemon refuses it (exit 3), as before. The DAEMON is what procd runs from UCI, and
-   procd respawns a refused start every 5 s with the same command line — on r659 `uci set pon_watch.main.interval=0` kept the logger
-   down, one refusal line every 5 s, and survived its own correction (reload_service restarted only a RUNNING logger). So the
-   daemon logs the refusal as one plain line and runs with the value it had before the option (the built-in one), and the init's
-   reload restarts a crash-looping instance too (pon_watch.init). */ /*@ W854 */
 #define OPT_ERR_MAX 8
 static char opt_err[OPT_ERR_MAX][200]; static int nopt_err;
 static int intarg(const char *s, int lo, int hi, const char *name, int keep)
@@ -13566,19 +12796,6 @@ static int intarg(const char *s, int lo, int hi, const char *name, int keep)
 	}
 	return (int)v;
 }
-/*@ ONE LOGGER PER UNIT (W854). On r659 typing `pon_watch` (no arguments = --daemon on the default --dir) started a second daemon
-   beside procd's: each one's rotation took the other's run directory for an earlier run and deleted it, and the real logger then
-   failed every write for the rest of the boot while LuCI said "Running". Now the daemon holds two flock() locks for its whole life
-   — the kernel drops them when the process ends, however it ends, so a crash or a SIGKILL never leaves a stale lock (no pid file
-   is ever trusted; the pid written into the lock file is quoted in the refusal, and a program asking for memory (W857,
-   omng_yield.c) reads it, with /proc/<pid>/comm, only to decide whether to wait for an answer at all):
-     · /var/run/pon_watch.lock: one daemon per unit — the status document, the report and the driver queries are the unit's,
-       whatever --dir it is given (a test build — PW_TEST_SEAM — takes another file with --lock FILE, '' = this lock off: the
-       host harnesses run their daemons beside each other; the shipped binary has no such option);
-     · --dir itself (flock on the directory): no two daemons ever share a tree, whatever --lock they are given.
-   A second daemon is REFUSED before it opens a device or touches the tree: one plain line, exit 3, the running one untouched.
-   Every other mode (--pack-only, --once, --plan, --plan-dump, --selftest, --help) takes no lock and runs beside a daemon as before
-   (--pack-only writes its own pid-unique temporary; --once its own `once/` directory). */
 static const char *lock_path = "/var/run/pon_watch.lock";
 static int lock_fd = -1, lock_dir_fd = -1;                    /* held open until exit: the kernel releases both locks */
 static long lock_holder(int fd)
@@ -13614,6 +12831,14 @@ static int pw_lock(void)
 		return 3;
 	}
 	return 0;
+}
+/* a daemon that finds no earlier run begins a new report: its names begin again too */
+static void names_new(void)
+{
+	DIR *d = opendir(O.dir); struct dirent *de; int runs = 0;
+	while (d && (de = readdir(d))) runs |= run_dir_name(de->d_name);
+	if (d) closedir(d);
+	if (!runs && names_path) unlink(names_path);
 }
 int main(int argc, char **argv)
 {
@@ -13680,7 +12905,6 @@ int main(int argc, char **argv)
 	}
 	if (mode == M_ONCE && optind < argc) once_out = argv[optind++];
 	if (optind < argc) { fprintf(stderr, "[pon_watch] unexpected argument '%s'\n", argv[optind]); usage(stderr); return 3; }
-	/*@ a value out of range (intarg): refused, but the daemon runs with the value it had (W854, above intarg) */
 	const int daemon_mode = mode == M_DAEMON;
 	for (int i = 0; i < nopt_err; i++) {
 		char *bar = strrchr(opt_err[i], '|'); if (bar) *bar++ = 0;
@@ -13697,13 +12921,13 @@ int main(int argc, char **argv)
 #endif
 	}
 #ifdef PW_TEST_SEAM
-	if (getenv("PW_TEST_SYSROOT")) sys_root = getenv("PW_TEST_SYSROOT");   /* the lifecycle test's /proc/meminfo (test builds only) */ /*@ W854 */
-	if (getenv("PW_TEST_OMNG")) pe_path = getenv("PW_TEST_OMNG");          /* the identity export's program (test builds only) */ /*@ W1197 */
+	if (getenv("PW_TEST_SYSROOT")) sys_root = getenv("PW_TEST_SYSROOT");   /* the lifecycle test's /proc/meminfo (test builds only) */
+	if (getenv("PW_TEST_OMNG")) pe_path = getenv("PW_TEST_OMNG");          /* the identity export's program (test builds only) */
 #endif
 
 	/* the plan: built-in unless --plan-file; validated either way, and an unsafe plan never runs. A plan file the DAEMON cannot use
 	   (unreadable, unparsable, unsafe) is refused and the daemon logs with the built-in plan instead of exiting into procd's respawn
-	   loop; every other mode refuses it (exit 3), as before */ /*@ W854 */
+	   loop; every other mode refuses it (exit 3), as before */
 	struct plan plan = { 0 };
 	if (O.plan_file) {
 		struct sb t = { 0 }; sb_file(&t, O.plan_file);
@@ -13733,14 +12957,21 @@ int main(int argc, char **argv)
 		if (!daemon_mode) return 3;
 		O.status = "";
 	}
+	static char np[300];                                /* one report, one set of names, whichever process writes a file of it */
+	snprintf(np, sizeof np, "%s/var/run/pon_watch.names", pw_test_root());
+	if (mode == M_DAEMON || mode == M_ONCE || mode == M_PACK) names_path = np;
+	static char ob[300];
+	snprintf(ob, sizeof ob, "%s/var/run/pon_watch.own", pw_test_root());
+	own_base = ob;
+	own_sweep();
 	if (mode == M_SCRUB) return scrub_omci(scrub_in, scrub_pcap);
 	if (mode == M_PACK) {                               /* no device, no plan run, no status write: the archive only */
 		if (!O.pack || !*O.pack) { fprintf(stderr, "[pon_watch] --pack-only: no --pack file\n"); return 3; }
-		report_purge();                                 /* RV1: consent off — a report not shown to be without it goes first */
-		pack_tmp_sweep();                               /* RV1b: what a pack killed mid-write left, every mode */
+		report_purge();                                 /* consent off — a report not shown to be without it goes first */
+		pack_tmp_sweep();                               /* what a pack killed mid-write left, every mode */
 		struct stat st;
 		if (stat(O.dir, &st) || !S_ISDIR(st.st_mode)) { fprintf(stderr, "[pon_watch] BROKEN PROBE: %s is not a directory\n", O.dir); return 2; }
-		if (!O.personal) {                              /* RV1b: a stopped logger has no next start — its consent runs go now */
+		if (!O.personal) {                              /* a stopped logger has no next start — its consent runs go now */
 			int lk = open(O.dir, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
 			if (lk >= 0 && !flock(lk, LOCK_EX | LOCK_NB)) {
 				int g = consent_purge(NULL);
@@ -13754,31 +12985,29 @@ int main(int argc, char **argv)
 	}
 	if (mode == M_PLAN) { print_plan(stdout, &plan); return 0; }
 	if (mode == M_DUMP) { dump_plan(stdout, &plan, 0); return 0; }
-	if (daemon_mode) { int lr = pw_lock(); if (lr) return lr; }   /* one logger per unit, one per tree (pw_lock) */ /*@ W854 */
+	if (daemon_mode) { int lr = pw_lock(); if (lr) return lr; }   /* one logger per unit, one per tree (pw_lock) */
 	if (daemon_mode) {
 		/* THE FIRST READING BEFORE ANYTHING ELSE. Whatever is in the tree now is an earlier logger's (run_dir is not made
 		   yet), and that logger is gone: its history is given back to the yield level at once — not after the credential read,
 		   pd_learn's child and the first snapshot's children (seconds, more under the reclaim a short unit is in) — and every
-		   wait point from here on reads memory (pw_daemon). */ /*@ W881 */
+		   wait point from here on reads memory (pw_daemon). */
 		runst_reset(uptime_s());
 		pw_daemon = 1;
+		names_new();                                    /* (before that reading gives an earlier run back) */
 		mem_check(-1);
 	}
 
 	cli_buf = xmalloc(PW_ONU_BUF > PW_OPTIC_BUF ? PW_ONU_BUF : PW_OPTIC_BUF);
-	island_mask_save();                                 /* the mask before the island's pin (no driver call yet) */ /*@ #570 */
+	island_mask_save();                                 /* the mask before the island's pin (no driver call yet) */
 	fd_onu = pw_dev_open(O.onu_dev);
 	fd_optic = pw_dev_open(O.optic_dev);
 	if (fd_onu < 0) { fprintf(stderr, "[pon_watch] BROKEN PROBE: %s: %s — is mod_onu loaded?\n", O.onu_dev, strerror(errno)); return 2; }
 	if (fd_optic < 0) fprintf(stderr, "[pon_watch] ⚠ %s: %s — optic verbs will be MISSING\n", O.optic_dev, strerror(errno));
 	signal(SIGPIPE, SIG_IGN);
-	/*@ the stop handlers BEFORE the first child (cred_learn's fw_printenv, pd_learn's uci, BUILD.txt with --defer-start 0): a
-	   SIGTERM during start-up then cuts the running child with its process group (run_capture) and the stop path runs; before
-	   W1021 it killed the logger by the default action and left that child running (the fork() child's death signal hid it) */
 	signal(SIGTERM, on_term); signal(SIGINT, on_term);
-	cred_watch_start(pw_test_root());                   /* watch first — a write from here on is seen (cred_refresh) */ /*@ W819 */
-	report_learned = 1;                                 /*@ (W1334 part G1b P1: the read below is report_learn_need's) */
-	cred_learn(1);                                      /* the unit's serial digits and credential values, BOTH modes */ /*@ D38 */
+	cred_watch_start(pw_test_root());                   /* watch first — a write from here on is seen (cred_refresh) */
+	report_learned = 1;
+	cred_learn(1);                                      /* the unit's serial digits and credential values, BOTH modes */
 	if (!O.personal) pd_learn();                        /* roles, the unit's MACs/node name — in memory only */
 
 	if (mkdir(O.dir, 0755) && errno != EEXIST) { fprintf(stderr, "[pon_watch] BROKEN PROBE: cannot mkdir %s\n", O.dir); return 2; }
@@ -13806,11 +13035,11 @@ int main(int argc, char **argv)
 	snprintf(d, sizeof d, "%s/%s", O.dir, tag);
 	if (mkdir(d, 0755)) { fprintf(stderr, "[pon_watch] BROKEN PROBE: cannot mkdir %s\n", d); return 2; }
 	snprintf(run_dir, sizeof run_dir, "%s", d);
-	consent_mark(d);                                    /*@ (R was reset after pw_lock: W881's first reading counts in it) */
+	consent_mark(d);
 	printf("[pon_watch] logging to %s every %ds (cap %dKB); report file: %s; %s\n", d, O.interval, O.cap_kb, O.pack && *O.pack ? O.pack : "none", pd_header());
 	if (!O.personal) { int g = consent_purge(d); if (g) printf("[pon_watch] removed %d earlier run(s) recorded with personal data (consent is off now)\n", g); }
-	report_purge();                                     /* RV1: the report file too, judged by its own INDEX.txt — before status_write */
-	pack_tmp_sweep();                                   /* RV1b: what a pack killed mid-write left, every mode — before status_write */
+	report_purge();                                     /* the report file too, judged by its own INDEX.txt — before status_write */
+	pack_tmp_sweep();                                   /* what a pack killed mid-write left, every mode — before status_write */
 	fflush(stdout);
 	plan_write(d, &plan);
 	stop_in_ram = in_ram(O.dir) && (!O.pack || !*O.pack || in_ram(O.pack));
@@ -13825,8 +13054,7 @@ int main(int argc, char **argv)
 	for (long n = 0; !stop_flag; n++) {
 		char b[600];
 		snprintf(b, sizeof b, "%s/%04ld.txt", d, n);
-		{   /* the run directory deleted under the logger (by hand: no second logger can, pw_lock) — on r659 it then failed
-		       every write for the rest of the boot; it is made again, with its CONSENT, and one line says so */ /*@ W854 */
+		{
 			struct stat rs;
 			if (stat(d, &rs)) {
 				if (mkdir(O.dir, 0755) && errno != EEXIST) { /* reported by the write below */ }
@@ -13842,13 +13070,14 @@ int main(int argc, char **argv)
 		PW_DOING("tick end");
 		int slow = snap_slow;                            /* what snapshot() ran (slow_due: the slow tier's ticks, or the dark baseline) */
 		/* the rows the snapshot just emitted (kvs survive until the next snapshot) */
+		track_stamp = kv_get("ploamsg", "elapsed_msec");
 		track(up, n, slow, kv_get("ploamsg", "curr_state"), kv_get("gtcsg", "ds_state"));
 		st_check(n);                                     /* the step trace: a PLOAM state change since the last tick, or SIGUSR2 */
-		mem_tick(n);                                     /* rotation: the cap, and memory */ /*@ W831 */
-		if (build_due(uptime_s() - R.started_up)) build_ensure();   /* not held back by a pack put off for memory */ /*@ W854 */
-		int sched = O.slow_every > 0 && slow && slow_ticks++ % O.pack_every == 0;   /* the dark baseline schedules no pack */ /*@ W1006; §11 */
+		mem_tick(n);                                    /* rotation: the cap, and memory */
+		if (build_due(uptime_s() - R.started_up)) build_ensure();   /* not held back by a pack put off for memory */
+		int sched = O.slow_every > 0 && slow && slow_ticks++ % O.pack_every == 0;   /* the dark baseline schedules no pack */
 		if (pack_gate(pack_due(sched, packed_once, uptime_s() - R.started_up, pack_now), pack_now)) {
-			pk_abortable = !pack_now;                        /* a scheduled pack gives way to memory; SIGUSR1's never */ /*@ W857 */
+			pk_abortable = !pack_now;                        /* a scheduled pack gives way to memory; SIGUSR1's never */
 			PW_DOING("report pack");
 			pack_now = 0; packed_once = 1;
 			int pr = pack_report();
@@ -13864,7 +13093,7 @@ int main(int argc, char **argv)
 		next.tv_sec += O.interval;
 		struct timespec now; clock_gettime(CLOCK_MONOTONIC, &now);
 		if (now.tv_sec > next.tv_sec + O.interval) next = now;   /* fell behind (suspend, stall): do not burst */
-		/* the sleep is a poll on the memory-request door, woken at least once a second to read MemAvailable (mem_service) */ /*@ W857 */
+		/* the sleep is a poll on the memory-request door, woken at least once a second to read MemAvailable (mem_service) */
 		PW_DOING("sleep");
 		while (!stop_flag && !pack_now) {
 			clock_gettime(CLOCK_MONOTONIC, &now);
@@ -13875,8 +13104,7 @@ int main(int argc, char **argv)
 			mem_service(r > 0 && (yp.revents & POLLIN));
 		}
 	}
-	/*@ last word on a clean stop (BUILD.txt first, if still owed), within STOP_BUDGET_MS of the signal (W854, above run_capture) */
-	stop_last_word();                                   /* BUILD.txt if owed, the pack, the tree left at the reserve */ /*@ W854 + W881 */
+	stop_last_word();
 	if (stop_flag) { printf("[pon_watch] stopped %ld ms after the signal%s\n", STOP_BUDGET_MS - stop_left_ms(),
 	                        O.pack && *O.pack ? (R.pack_fail ? "; the last report pack FAILED" : "; report packed") : ""); fflush(stdout); }
 	R.now_up = uptime_s();

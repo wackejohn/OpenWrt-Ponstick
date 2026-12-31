@@ -9,7 +9,7 @@
 #include "sysglue/omcid_rb.h"
 #include <stdio.h>
 #include <string.h>
-#if defined(__mips__)
+#if defined(NG_SYS)
 #include "slog/slog.h"
 #include <syslog.h>
 #include <unistd.h>
@@ -543,7 +543,7 @@ u32 omcid_asked_doc(char *buf, u32 cap, u32 uptime_s, u32 mono_s)
 static bool doc_write(void)
 {
 	bool ok = true;
-#if defined(__mips__)
+#if defined(NG_SYS)
 	_Static_assert(OMCID_ASKED_DOC_CAP <= OMCID_DOC_SCRATCH_MAX, "the ledger's bound fits the documents' array");
 	char *const buf = omcid_doc_scratch;   /* (omcid_rbjson.h: shared with the other status files' writers) */
 	u64 us = 0;

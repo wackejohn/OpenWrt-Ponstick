@@ -13,8 +13,8 @@ include $(INCLUDE_DIR)/kernel.mk
 PKG_NAME:=gpon_optic_drv
 # PKG_VERSION names build_dir's gpon_optic_drv-4.5.0 directory, the path every tool reads: keep it.
 PKG_VERSION:=4.5.0
-PKG_RELEASE:=9
-PP_DRIVER_REV:=r708
+PKG_RELEASE:=10
+PP_DRIVER_REV:=r711
 
 PKG_MAINTAINER:=Peter Pon <336728588+metal-stress@users.noreply.github.com>
 PKG_LICENSE:=BSD-2-Clause-Patent GPL-2.0

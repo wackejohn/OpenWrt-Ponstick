@@ -22,7 +22,7 @@
  * begins in that moment gets no answer at all, never half of one.
  *
  * The includer provides u8 / u32 and HWS_RD(reg) · HWS_WR(reg, v) (the block's registers) · HWS_PADS(on) (both pads: 1 the block, 0 inputs) ·
- * HWS_HIGH() (both lines high now) · HWS_MS() (a millisecond clock) · HWS_TIMER(us) (hws_tick after that time, instead of a tick set before) ·
+ * HWS_HIGH() (both lines high now) · HWS_MS() (a millisecond clock) · HWS_US() (a microsecond clock, may wrap) · HWS_TIMER(us) (hws_tick after that time, instead of a tick set before) ·
  * HWS_SEEN(offset) (the router read this byte). Every function runs with the includer's lock held.
  */
 #ifndef SFP_HW_SLAVE_H
@@ -56,6 +56,9 @@ enum {
 /* The looks for a quiet bus: the first one soon (the router's STOP is often still to come), then close together, for between two transfers of
  * others the bus is quiet for some 10 us only and the router may ask us next. Busy for longer than HWS_REST_NEAR_MS, it is a line that stays low
  * or a transfer that was ours and that nobody serves any more: from then on each look comes after twice the time of the one before */
+/* A read is over with the NACK, which the interrupt tells; the router's STOP comes a clock or two later, and its next question may follow at
+ * once. So the first look waits for that STOP, and is a look at the lines all the while: three clocks of a router of 75 kHz */
+#define HWS_STOP_US	40u
 #define HWS_REST_US	15u
 #define HWS_REST_NEAR_US	30u
 #define HWS_REST_NEAR_MS	20u
@@ -70,7 +73,7 @@ struct hws {
 	u8 cur;			/* the address counter */
 	u8 first;		/* the next byte received is an address */
 	u8 tx, starve, dirty;	/* a read runs · its FIFO ran empty · a read is over and the block not started afresh since */
-	u8 armed;		/* hws_tick will come */
+	u8 armed;		/* hws_tick is wanted; one that comes without it was set for something that is over */
 	u8 from, next;		/* the read: its first offset, the next byte for the FIFO */
 	u32 fed, gone;		/* the read: words written, of those the ones that had left the FIFO at the last look */
 	u32 stamp;		/* HWS_MS() at the last sign of life; REST: at its first look */
@@ -123,17 +126,22 @@ static void hws_cfg(struct hws *h)
 /* the block hears the bus, the pads are away: give them to it if the bus is quiet, else look again later */
 static void hws_attach(struct hws *h)
 {
-	/* it heard our address meanwhile: that transfer gets no answer, and leaves nothing in the block */
-	if ((HWS_RD(HWS_BUS) & 3) == HWS_BUS_OURS || HWS_RD(HWS_PS) || HWS_RD(HWS_FFS))
-		hws_cfg(h);
-	/* the block first, the lines last: a START before the look at them shows in one or the other */
-	if ((HWS_RD(HWS_BUS) & 3) == HWS_BUS_FREE && HWS_HIGH()) {
-		h->state = HWS_ON;
-		h->wait = 0;
-		HWS_WR(HWS_IMSC, HWS_IRQ_WAIT);
-		HWS_PADS(1);
-		return;
-	}
+	u32 t = HWS_US();
+
+	do {
+		/* it heard our address meanwhile: that transfer gets no answer, and leaves nothing in the block */
+		if ((HWS_RD(HWS_BUS) & 3) == HWS_BUS_OURS || HWS_RD(HWS_PS) || HWS_RD(HWS_FFS))
+			hws_cfg(h);
+		/* the block first, the lines last: a START before the look at them shows in one or the other */
+		if ((HWS_RD(HWS_BUS) & 3) == HWS_BUS_FREE && HWS_HIGH()) {
+			h->state = HWS_ON;
+			h->wait = 0;
+			h->armed = 0;		/* the watch over the transfer before, or this wait: over */
+			HWS_WR(HWS_IMSC, HWS_IRQ_WAIT);
+			HWS_PADS(1);
+			return;
+		}
+	} while (!h->wait && HWS_US() - t < HWS_STOP_US);
 	if (!h->wait) {
 		h->rests++;
 		h->stamp = HWS_MS();
@@ -301,18 +309,25 @@ static int hws_irq(struct hws *h)
 		}
 		more = hws_step(h);
 	}
-	if (n && h->state == HWS_ON && !h->armed && (HWS_RD(HWS_BUS) & 3) != HWS_BUS_FREE) {
-		h->armed = 1;
-		HWS_TIMER(HWS_QUIET_MS * 1000);
+	if (n && h->state == HWS_ON) {
+		if ((HWS_RD(HWS_BUS) & 3) == HWS_BUS_FREE) {
+			h->armed = 0;
+		} else if (!h->armed) {
+			h->armed = 1;
+			HWS_TIMER(HWS_QUIET_MS * 1000);
+		}
 	}
 	return n;
 }
 
-/* the timer: one tick in HWS_QUIET_MS while the bus is busy after a transfer of ours, none on a quiet bus */
+/* the timer: one tick in HWS_QUIET_MS while the bus is busy after a transfer of ours, none on a quiet bus. A timer still set when that is over
+ * may fall into the next question's address, which is no sign of life yet: it does nothing */
 static void hws_tick(struct hws *h)
 {
 	u32 idle;
 
+	if (!h->armed)
+		return;
 	h->armed = 0;
 	if (h->state == HWS_REST) {
 		hws_attach(h);

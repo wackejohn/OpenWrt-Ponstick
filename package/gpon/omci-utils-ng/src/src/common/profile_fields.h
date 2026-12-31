@@ -134,7 +134,7 @@ const struct profile_field PROFILE_FIELDS[] = {
 	{ "sw_hash_1", "model", "7.1.6", NULL, "cells.7.1.6", NULL, "none", "value", true, "diagnostic", "7.1.6", "hex:16", "Image 1 hash", "values", false, "The 16-byte hash of software image 1 the OLT reads. None unless the model states it." },
 	{ "sw_image_state", "model", "7.2-7.4", NULL, "cells", NULL, "the unit's", "fact", true, "diagnostic", NULL, NULL, NULL, NULL, false, NULL },
 	/* ==== model: the shape (the MIB the OLT uploads) — ONE group with one source ==== */
-	{ "shape.template", "model", "the MIB upload", "gpon.onu.mib_file", "module_mib", NULL, "automatic", "shape", true, "diagnostic", NULL, NULL, "MIB template", "ports", false, NULL },
+	{ "shape.template", "model", "the MIB upload", "gpon.onu.mib_file", NULL, NULL, "automatic", "shape", true, "diagnostic", NULL, NULL, "MIB template", "ports", false, NULL },
 	{ "shape.uni_type", "model", "the MIB upload", "gpon.onu.uni_type", "uni_type", NULL, "pptp", "shape", true, "diagnostic", NULL, NULL, "UNI type", "ports", false, NULL },
 	{ "shape.veip_layout", "model", "the MIB upload", "gpon.onu.veip_layout", "veip_layout", NULL, "stock", "shape", true, "diagnostic", NULL, NULL, "VEIP layout", "ports", false, NULL },
 	{ "shape.pon_slot", "model", "the MIB upload", "gpon.onu.pon_slot", "pon_slot", NULL, "the template's", "shape", true, "diagnostic", NULL, NULL, "PON slot", "ports", false, NULL },

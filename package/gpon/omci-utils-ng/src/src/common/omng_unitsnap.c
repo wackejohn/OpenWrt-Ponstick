@@ -10,8 +10,6 @@
 #include <errno.h>
 #include <stdlib.h>
 
-/*@ ================================================================================================ the class table
- * W834 §1.3 (the env inventory: 5 dumps + the two running units + the U-Boot page's CATALOGUE), one row per name. */
 struct ue_name { const char *name; u8 cls; };
 static const struct ue_name UE_NAMES[] = {
 	/* boot control and slot state */
@@ -46,8 +44,6 @@ static const struct ue_name UE_NAMES[] = {
 	{ "nOntVersion", UE_C_ANCHOR }, { "nOmcidVersion", UE_C_ANCHOR },
 	{ "ipaddr", UE_C_LCT }, { "netmask", UE_C_LCT }, { "gatewayip", UE_C_LCT },
 	{ "asc0", UE_C_CONSOLE }, { "asc", UE_C_CONSOLE },
-	/*@ env-only GPON settings (W1189 §2 G5: mib_file and omci_iop_mask have no reader on this firmware — classed here so the reset
-	 * deletes them, never restored: unit_env ue_core.c NO_READER) */
 	{ "mib_file", UE_C_SETTING }, { "omci_iop_mask", UE_C_SETTING }, { "olt_type", UE_C_SETTING },
 	{ "sgmii_mode", UE_C_SETTING }, { "bertEnable", UE_C_SETTING }, { "gDtiaGentEnable", UE_C_SETTING },
 	{ "is1PPS_mode", UE_C_SETTING }, { "isTod_init", UE_C_SETTING }, { "sfp_i2c_addr_eeprom_0", UE_C_SETTING },
@@ -57,8 +53,10 @@ static const struct ue_name UE_NAMES[] = {
 	{ "ploam_emergency_stop_state", UE_C_RUNTIME }, { "nDyingGaspEnable", UE_C_RUNTIME },
 	{ OMNG_BOOTJOB_RESET, UE_C_RUNTIME }, { "pp_start", UE_C_RUNTIME },
 	/* what mod_sfp_i2c serves before the boot's load — derived (the EEPROM monitor rewrites it when what the module
-	 * serves changes): never in a backup, deleted by a reset (the next start writes it again) */ /*@ W1455 part EE2 */
+	 * serves changes): never in a backup, deleted by a reset (the next start writes it again) */
 	{ "sfp_snapshot", UE_C_RUNTIME },
+	/* sfp_eeprom.default.router_eeprom as mod_sfp_i2c reads it at its start: derived from /etc/config by the EEPROM monitor, like it */
+	{ "sfp_i2c_mode", UE_C_RUNTIME },
 	/* vendor leftovers */
 	{ "swlog_0", UE_C_LEFTOVER }, { "recordPointer", UE_C_LEFTOVER }, { "ssh_username", UE_C_LEFTOVER },
 	{ "ssh_password", UE_C_LEFTOVER }, { "ssh_public_key", UE_C_LEFTOVER },
@@ -432,7 +430,7 @@ const char *ue_snap_get(const struct ue_snap *s, const char *name)
 }
 
 /* ================================================================================================ SYS */
-#if defined(__mips__)
+#if defined(NG_SYS)
 #include "omng_env.h"
 #include "io/io.h"
 #include "slog/slog.h"

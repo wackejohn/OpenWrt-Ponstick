@@ -252,7 +252,7 @@ int mtdparts_find(const struct mtdparts_part *p, int n, const char *name)
 }
 
 /* ------------------------------------------------------------------------------------------------- the erase */
-#if defined(__mips__)
+#if defined(NG_SYS)
 #include "io/io.h"
 #include "parse/parse.h"
 #include <errno.h>

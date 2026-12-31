@@ -3,6 +3,7 @@
 #include "fm.h"
 #include "fm_models.h"
 #include "co_uboot.h"
+#include "co_inflate.h"
 #include "omng_status.h"
 #include "omng_env.h"
 #include "omng_envdoc.h"
@@ -34,7 +35,9 @@
 #include <sys/stat.h>
 #include <sys/file.h>
 #include <sys/wait.h>
+#include <sys/mman.h>
 #include <sys/mount.h>
+#include <sys/statvfs.h>
 #include <sys/reboot.h>
 #include <sys/resource.h>
 #include <sched.h>
@@ -95,7 +98,7 @@ static struct fm_speed SP;
 /* the firmware a job writes: the running slot's (fd < 0) or an image file's; span: whole erase blocks */
 static struct { int fd; u32 off, size, span; } S = { .fd = -1 };
 /* the image file of an upgrade: why it is refused (code "" = accepted), what it says of itself */
-static struct { bool looked; const char *code, *text; char name[33], rev[16], sha[65]; u32 kernel, bytes; } I;
+static struct { bool looked; const char *code, *text; char name[33], rev[16], sha[65]; u32 kernel, bytes; char sig[16], key[17]; } I;
 /* what the other slot holds */
 enum { H_UNKNOWN = 0, H_NONE, H_OURS, H_OTHER };
 static struct { u8 holds; bool ok; char name[33], rev[16]; } O;
@@ -145,7 +148,7 @@ static u32 g_ops;
 #ifdef FM_SANDBOX
 #define NF 16
 static struct { char k[16]; u32 a; } FL[NF];
-static u32 nfl, cut_after, env_fail, envn;
+static u32 nfl, cut_after, env_fail, envn, ovl_free = 0xffffffffu;
 static void ops_write(void)
 {
 	char b[16];
@@ -166,6 +169,7 @@ static void faults_load(void)
 		if (sscanf(p, "%15s %i", k, (int *)&a) == 2) {
 			if (!strcmp(k, "cut_after")) cut_after = a;
 			else if (!strcmp(k, "env_fail")) env_fail = a;
+			else if (!strcmp(k, "free")) ovl_free = a;
 			else if (nfl < NF) { strlcpy(FL[nfl].k, k, sizeof FL[nfl].k); FL[nfl++].a = a; }
 		}
 		p = nl ? nl + 1 : NULL;
@@ -913,7 +917,11 @@ static void job_json(strbuf *sb)
 		str_or_null(sb, I.code);
 		sb_puts(sb, ",\"text\":");
 		str_or_null(sb, I.text);
-		sb_putc(sb, '}');
+		sb_puts(sb, ",\"signature\":{\"state\":");
+		str_or_null(sb, I.sig);
+		sb_puts(sb, ",\"key\":");
+		str_or_null(sb, I.key);
+		sb_puts(sb, "}}");
 	}
 	sb_puts(sb, ",\"other\":");
 	other_json(sb);
@@ -956,6 +964,16 @@ static void status_write(void)
 	io_replace_file(FM_ROOT FM_STATUS_PATH, sb.buf, sb.len, 0644);
 }
 
+/* whose file the image is, in words; NULL: nobody looked */
+static const char *sig_text(void)
+{
+	return !I.sig[0] ? NULL : str_eq(I.sig, "signed") ? "Signed by the Peter-Pon project."
+	       : str_eq(I.sig, "unsigned") ? "Not signed: a private build, or a file with a language built in."
+	       : str_eq(I.sig, "changed") ? "WARNING: this file was changed or damaged after it was signed."
+	       : str_eq(I.sig, "unknown_key") ? "WARNING: signed with a key this module does not know."
+	       : "The signature was not checked.";
+}
+
 static void text_out(void)
 {
 	char b[512];
@@ -967,6 +985,8 @@ static void text_out(void)
 			n = snprintf(b, sizeof b, "  refused: %s\n", omng_fr_at(i)->text);
 			io_write_all(1, b, (size_t)n);
 		}
+	const char *s = sig_text();
+	if (s) io_write_all(1, b, (size_t)snprintf(b, sizeof b, "  %s\n", s));
 }
 
 static int emit(bool with_map)
@@ -992,9 +1012,35 @@ static void progress(const char *phase, u32 done, u32 total)
 }
 
 /* ============================================================================================== the settings archive */
+/* the room (fm.h `set`) of the archive d[0, len): 0 when it is not a whole .tar.gz */
+static u32 settings_blocks(const u8 *d, u32 len)
+{
+	u32 n = len < 18 ? 0 : (u32)d[len - 1] << 24 | (u32)d[len - 2] << 16 | (u32)d[len - 3] << 8 | d[len - 4];
+	if (!n || n > FM_FLASH_SIZE) return 0;
+	u8 *t = mmap(NULL, n, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+	if (t == MAP_FAILED) return 0;
+	u32 files = co_gunzip(d, len, t, n) == (long)n ? fm_files_len(t, n) : 0;
+	munmap(t, n);
+	return files ? fm_settings_blocks(len, files) : 0;
+}
+
+/* can the overlay in use take a file of len bytes, and a block besides (what the job and the module write until the restart)? */
+static bool overlay_takes(u32 len)
+{
+	u64 room;
+#ifdef FM_SANDBOX
+	room = ovl_free;
+#else
+	struct statvfs v;
+	if (statvfs("/", &v)) return true;                  /* the write says it then */
+	room = (u64)v.f_bavail * v.f_frsize;
+#endif
+	return room >= (u64)len + (len / 4096u + 2) * 86u + FM_BLOCK;
+}
+
 /* `sysupgrade -b FILE` (OpenWrt's own configuration backup: what sysupgrade's keep-settings carries, the web
- * server's key and certificate too: the archive stays on this module) into g_arch */
-static int make_archive(u32 *len, int timeout_ms)
+ * server's key and certificate too: the archive stays on this module) into g_arch; *set: the room it needs */
+static int make_archive(u32 *len, u32 *set, int timeout_ms)
 {
 	struct stat sb, *st = &sb;
 	char dir[96], file[128];
@@ -1016,7 +1062,8 @@ static int make_archive(u32 *len, int timeout_ms)
 	if (WIFEXITED(status) && WEXITSTATUS(status) == 0 && fd >= 0 && !fstat(fd, st) && st->st_size > 0 &&
 	    st->st_size <= (off_t)FM_ARCHIVE_MAX && io_read_full(fd, g_arch, (size_t)st->st_size) == (long)st->st_size) {
 		*len = (u32)st->st_size;
-		r = 0;
+		*set = settings_blocks(g_arch, *len);
+		r = *set ? 0 : -EBADMSG;
 	} else if (fd >= 0 && st->st_size > (off_t)FM_ARCHIVE_MAX) {
 		r = -EFBIG;
 	}
@@ -1146,9 +1193,9 @@ static void plan_write(u32 blocks, u32 span)
  * refusal */
 static omng_fr settings_image(bool with, u32 room, int timeout_ms, u32 *jlen)
 {
-	u32 alen = 0;
-	if (with && make_archive(&alen, timeout_ms)) return OMNG_FR_ARCHIVE;
-	if (!fm_overlay_fits(alen, room)) return OMNG_FR_NO_FIT;
+	u32 alen = 0, set = 0;
+	if (with && make_archive(&alen, &set, timeout_ms)) return OMNG_FR_ARCHIVE;
+	if (!fm_overlay_fits(set, room)) return OMNG_FR_NO_FIT;
 	*jlen = with ? jffs2_image(alen) : 0;
 	if (with && !*jlen) return OMNG_FR_ARCHIVE;
 	J.settings_len = alen;
@@ -1301,6 +1348,18 @@ static long file_rd(void *ctx, u32 off, void *buf, u32 n)
 	return off >= S.size ? 0 : io_pread_full(S.fd, buf, S.size - off < n ? S.size - off : n, off);
 }
 
+/* whose file it is, by sysupgrade's own look (fwtool.sh's fwtool_signature: "STATE [KEY [NAME]]"). It informs: nothing here refuses
+ * a file for it */
+static void image_signature(const char *path)
+{
+	char line[128];
+	int status = -1;
+	const char *argv[] = { "/bin/sh", "-c", ". " FM_ROOT "/lib/upgrade/fwtool.sh && fwtool_signature \"$1\"", "sh", path, NULL };
+	if (proc_capture_ex(argv, NULL, PROC_NULL, line, sizeof line, 60000, &status, NULL) < 0 || status ||
+	    sscanf(line, "%15[a-z_] %16[0-9a-f]", I.sig, I.key) < 1)
+		strlcpy(I.sig, "unchecked", sizeof I.sig), I.key[0] = 0;
+}
+
 /* The image file, judged in ONE pass before anything is written: its end (the build's description and the checksum of the whole
  * file), whether it is for this module, a kernel and root file system the boot loader can start, and its hash. The rules are
  * sysupgrade's own check's (fwtool.sh, the platform's platform_check_image); the room in the slot is fm_write_decide's */
@@ -1315,6 +1374,7 @@ static int image_check(const char *path, bool settings)
 	if (S.fd < 0 || fstat(S.fd, &st) || !S_ISREG(st.st_mode)) return image_no("unreadable", "The image file cannot be read.");
 	I.bytes = st.st_size > 0xffffffff ? 0xffffffffu : (u32)st.st_size;
 	if (st.st_size < 65536 || st.st_size > (off_t)FM_FLASH_SIZE) return image_no("not_firmware", "The file is not a firmware image.");
+	image_signature(path);
 	u32 len = (u32)st.st_size, tl = sizeof tail, body, ce, want, mlen;
 	const char *meta;
 	if (io_pread_full(S.fd, tail, tl, len - tl) != (long)tl) return image_no("unreadable", "The image file cannot be read.");
@@ -1835,12 +1895,14 @@ static int cmd_layout(bool run, bool single, u32 b, bool bg)
 		return J.refuse ? 3 : 0;
 	}
 	if (!J.refuse && !take_locks()) J.refuse |= OMNG_FR_BUSY;
-	u32 alen = 0;
-	if (!J.refuse && op == FM_OP_SHRINK && make_archive(&alen, 120000)) J.refuse |= OMNG_FR_ARCHIVE;
+	u32 alen = 0, set = 0;
+	if (!J.refuse && op == FM_OP_SHRINK && make_archive(&alen, &set, 120000)) J.refuse |= OMNG_FR_ARCHIVE;
+	/* it waits for the next start as a file in the settings partition in use */
+	if (!J.refuse && op == FM_OP_SHRINK && !overlay_takes(alen)) J.refuse |= OMNG_FR_ARCHIVE;
 	J.settings_len = alen;
 	if (!J.refuse && op == FM_OP_SHRINK) {
 		J.settings_blocks = fm_jffs2_len(alen) / FM_BLOCK;
-		J.refuse |= fm_layout_decide(&F, single, b, alen, &op);
+		J.refuse |= fm_layout_decide(&F, single, b, set, &op);
 	}
 	if (J.refuse) {
 		J.state = J_REFUSED;
@@ -2015,15 +2077,16 @@ static int cmd_preinit(void)
 			withdraw("the flash layout change cannot start (the partition table is not the expected one)");
 			return 0;
 		}
-		if (F.span && (F.span > b - FM_SLOT0_OFF || !fm_overlay_fits(len, b - FM_SLOT0_OFF - F.span))) {
+		bool stashed = stash_find(b, len, crc) == 0;
+		if (!stashed && archive_from_overlay(len, crc)) {
+			withdraw("the settings backup for the flash layout change was not found");
+			return 0;
+		}
+		if (F.span && (F.span > b - FM_SLOT0_OFF || !fm_overlay_fits(settings_blocks(g_arch, len), b - FM_SLOT0_OFF - F.span))) {
 			withdraw("the settings are too big for the smaller settings partition of the new layout");
 			return 0;
 		}
-		if (stash_find(b, len, crc)) {
-			if (archive_from_overlay(len, crc)) {
-				withdraw("the settings backup for the flash layout change was not found");
-				return 0;
-			}
+		if (!stashed) {
 			u32 at[FM_STASH_BLOCKS];
 			if (stash_place(b, F.lay.b, fm_stash_count(len), at) || stash_write(at, len, crc, b)) {
 				withdraw("there is no room to keep the settings during the flash layout change");
@@ -2063,7 +2126,7 @@ static int cmd_preinit(void)
 	u32 re = (u32)F.m[rd].offset;
 	bool have = stash_find(b, len, crc) == 0;
 	if (!have) say(LOG_ERR, "the settings kept for the flash layout change are gone; this start begins with default settings");
-	else if (!fm_overlay_fits(len, b - re)) {
+	else if (!fm_overlay_fits(settings_blocks(g_arch, len), b - re)) {
 		say(LOG_ERR, "the settings kept for the flash layout change do not fit the new settings partition; this start begins "
 			     "with default settings");
 		have = false;
@@ -2341,16 +2404,77 @@ static int usage_fd(int fd)
 			 "       flash_map backup [--part all|uboot_env|uboot|image0|image1] [--raw] [--plan|--sums --json]\n"
 			 "       flash_map preinit | finish\n"
 			 "       flash_map status [--json]\n"
+			 "       flash_map room FILE BYTES\n"
+			 "       flash_map kernel_size [VALUE]\n"
 			 "  copy: writes the running firmware into the other slot, with its settings. upgrade: the same with the firmware\n"
 			 "  of an image file; the module works on meanwhile. Neither changes which slot starts.\n"
 			 "  start: the other slot starts from the next boot on: with the settings it has (own), or with those of now\n"
 			 "  (today), which are written into it, and the module restarts.\n"
 			 "  layout: moves the boundary between image0 and image1 (KIB from the start of the flash, in 64 KiB steps), or\n"
 			 "  makes image0 the only slot; only while running from image0. backup: every partition as a tar stream.\n"
-			 "  exit: plan 0 allowed / 3 refused; run 0 done, 1 failed, 2 error or interrupted, 3 refused;\n"
+			 "  room: can the settings archive FILE be unpacked in a settings partition of BYTES bytes.\n"
+			 "  kernel_size: how much of a slot the boot loader reads (max_kernel_size, hex); VALUE writes it. sysupgrade uses both.\n"
+			 "  exit: plan and room 0 allowed / 3 refused; run 0 done, 1 failed, 2 error or interrupted, 3 refused;\n"
 			 "        status 0 finished, 4 running, 5 died while running, 1 none\n");
 	return 2;
 }
+/* the rule the other ways to write a slot use (fm_overlay_fits), for the upgrade in place: sysupgrade noticed settings that do not fit after
+ * the firmware was written, and the next start began with the defaults */
+static int cmd_room(const char *file, const char *space)
+{
+	u32 bytes = 0, set = 0;
+	if (!file || !space || parse_u32_full(space, 10, &bytes)) {
+		io_write_str(2, "flash_map: room takes the settings archive and the size of the settings partition in bytes\n");
+		return 2;
+	}
+	int fd = open(file, O_RDONLY | O_CLOEXEC);
+	struct stat st;
+	if (fd >= 0 && !fstat(fd, &st) && st.st_size > 0 && st.st_size <= (off_t)FM_FLASH_SIZE) {
+		u8 *d = mmap(NULL, (size_t)st.st_size, PROT_READ, MAP_PRIVATE, fd, 0);
+		if (d != MAP_FAILED) {
+			set = settings_blocks(d, (u32)st.st_size);
+			munmap(d, (size_t)st.st_size);
+		}
+	}
+	if (fd >= 0) close(fd);
+	if (!set) {
+		dprintf(2, "flash_map: %s cannot be read as a settings archive\n", file);
+		return 2;
+	}
+	if (fm_overlay_fits(set, bytes))
+		return 0;
+	dprintf(1, "The settings need a settings partition of %u KB; with this firmware it has %u KB.\n",
+		fm_overlay_need(set, bytes / FM_BLOCK) * (FM_BLOCK / 1024u), bytes / 1024u);
+	return 3;
+}
+
+/* the platform's half of sysupgrade reads and writes this one setting here: what U-Boot itself reads, and a write that leaves it a
+ * whole environment at every point (lib/uenv). Read: 0, 1 not set, 2 the settings cannot be read, 3 it is printed but they cannot be
+ * written safely (why on stderr) */
+static int cmd_kernel_size(const char *value)
+{
+	u32 v;
+	if (value) {
+		if (cu_uboot_hex(value, &v) || !v) {
+			dprintf(2, "flash_map: '%s' is not a size the boot loader reads (hex)\n", value);
+			return 2;
+		}
+		if (!env_one("max_kernel_size", value)) return 0;
+		dprintf(2, "flash_map: %s\n", J.err);
+		return 1;
+	}
+	struct omng_uenv x = { .mem = NULL };
+	char why[200] = "";
+	int r = env_open(&x, false);
+	const char *s = r ? NULL : uget(&x, "max_kernel_size");
+	if (r) dprintf(2, "flash_map: the boot loader settings cannot be read (error %d)\n", r);
+	else if (s) dprintf(1, "%s\n", s);
+	bool safe = r || omng_uenv_safety(&x, why, sizeof why) == OMNG_ENVSAFE_OK;
+	if (!safe) dprintf(2, "flash_map: %s\n", why);
+	omng_uenv_release(&x);
+	return r ? 2 : !s ? 1 : safe ? 0 : 3;
+}
+
 static int bad(const char *what, const char *arg)
 {
 	dprintf(2, "flash_map: %s '%s'\n", what, arg);
@@ -2366,7 +2490,7 @@ int main(int argc, char **argv, char **envp)
 		return 0;
 	}
 	if (!verb) {
-		io_write_str(2, "flash_map: a command is needed: show, copy, upgrade, start, layout, backup, preinit or status\n");
+		io_write_str(2, "flash_map: a command is needed: show, copy, upgrade, start, layout, backup, room, kernel_size, preinit or status\n");
 		return usage_fd(2);
 	}
 #ifdef FM_SANDBOX
@@ -2380,6 +2504,9 @@ int main(int argc, char **argv, char **envp)
 	slog_open("flash_map", SLOG_PID, LOG_DAEMON);
 	int i = 2;
 	const char *sub = NULL;
+	if (str_eq(verb, "room"))
+		return argc == 4 ? cmd_room(argv[2], argv[3]) : cmd_room(NULL, NULL);
+	if (str_eq(verb, "kernel_size") && argc <= 3) return cmd_kernel_size(argc == 3 ? argv[2] : NULL);
 	if (str_eq(verb, "copy") || str_eq(verb, "layout") || str_eq(verb, "start") || str_eq(verb, "upgrade")) {
 		sub = argc > 2 ? argv[2] : NULL;
 		if (!str_eq(sub, "plan") && !str_eq(sub, "run")) return bad("copy, upgrade, start and layout take plan or run, not", sub ? sub : "");

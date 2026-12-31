@@ -1,29 +1,9 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/*@ omcid_sys_swdl.c — the daemon's side of the OLT-requests record and of the software-image group's FILE seams (TASKS #622,
- * D35 / D36; SYS tier, MIPS only). The pure halves: omcid_oltreq.c (the record, the document) and omcid_me_swimage.c (ME 7).
- *
- * WHAT IT WRITES — and nothing else (every open / rename / unlink path is asked of omcid_swdl_path_ok() first, the ONE
- * allowlist, omcid_oltreq.h; a path it refuses is never touched and the call fails):
- *   /tmp/olt_fw/olt_image.part -> .bin   the RAM capture of an OLT-pushed image (tmpfs: RAM, gone at the next boot; never a
- *                                        flash slot, never /overlay — OpenWrt's /tmp is tmpfs, checked at the capture's
- *                                        start: statfs magic, below)
- *   /etc/omci-ng/olt_fw.state            the pretence (D36): a few hundred bytes, written ONLY at an OLT Activate / Commit /
- *                                        a dropped pretence — rare writes, so the flash overlay sees a handful per OLT
- *                                        upgrade campaign; /etc/omci-ng is already the home of the unit's small state
- *                                        (cred_change.state, rules.d) and survives a sysupgrade with kept settings
- *   /var/run/omci-ng/olt_requests.json   the status document (STATUS_SCHEMA §25)
- *   /var/run/omci-ng/olt_image.stream    W1451 FWC: the image stream's unix socket (bound at start, a stale one removed first;
- *                                        mode 0600) — its readers get the bytes the ring holds (omcid_swstream.h), sent
- *                                        non-blocking from omcid's loop, never from the section path
- * WHAT IT READS: /proc/meminfo (MemAvailable), /proc/driver/onu/gpe_omci_dl_data (the driver's download window), the
- * state file, and the kept capture /tmp/olt_fw/olt_image.bin (opened O_RDONLY: the fallback of the End's version reader, which
- * reads the stream first — omcid_fwver.h). ⛔ No exec, no spawn, no ioctl, no U-Boot env, no mtd: poisoned below.
- */
 #include "omcid.h"
 #include "omcid_oltreq.h"
 #include "omcid_swimage.h"
-#include "omng_yield.h"         /* ask the logger for memory before a capture */ /*@ TASKS #643 (W857) */
-#include "omcid_swstream.h"     /*@ W1451 FWC */
+#include "omng_yield.h"         /* ask the logger for memory before a capture */
+#include "omcid_swstream.h"
 #include "str/str.h"
 #include "io/io.h"
 #include "mono/mono.h"
@@ -42,14 +22,13 @@
 #include <sys/un.h>
 #include <poll.h>
 
-#if defined(__mips__)
+#if defined(NG_SYS)
 #include <sys/vfs.h>          /* statfs: the capture directory must be tmpfs */
 
 #pragma GCC poison system popen execl execlp execle execv execvp execve fork vfork posix_spawn posix_spawnp ioctl
 #pragma GCC poison proc_spawn omci_api_issue omci_api_issue_optic omci_api_issue_fd dev_ctl
 #pragma GCC poison env_set reboot
 
-#define DL_WINDOW_PROC "/proc/driver/onu/gpe_omci_dl_data"
 #define TMPFS_MAGIC_ 0x01021994u
 
 /* ================================================================================ the one write gate */
@@ -144,7 +123,7 @@ static long hk_mem_kb(void *user)
 
 /* the logger gives back its history before the capture's admission reading (omcid_swimage.h "THE LOGGER GIVES BACK
  * FIRST"); bounded by OMNG_YIELD_WAIT_MS, at once when no logger runs. The paths are the allowlist's (the request, its
- * temporary, the answer the client removes) — asked of the gate first like every other write here */ /*@ W857 */
+ * temporary, the answer the client removes) — asked of the gate first like every other write here */
 static long hk_mem_yield(void *user, u32 kb)
 {
 	struct omng_yield_ans a;
@@ -160,19 +139,6 @@ static long hk_mem_yield(void *user, u32 kb)
 		slog(LOG_DAEMON | LOG_NOTICE, "[omcid] asked the logger for %u kB before an OLT image capture: no answer in %u ms (%d)",
 		     kb, a.waited_ms, r);
 	return r == 0 ? a.freed_kb : r;
-}
-
-static long hk_dl_window(void *user, u8 *buf, u32 cap)
-{
-	int fd;
-	long n;
-	(void)user;
-	fd = open(DL_WINDOW_PROC, O_RDONLY | O_CLOEXEC, 0);
-	if (fd < 0)
-		return -errno;
-	n = io_read_full(fd, buf, cap);           /* a seq file: records of <= 0x200 bytes until EOF */
-	(void)close(fd);
-	return n;
 }
 
 static int g_cap_fd = -1;
@@ -238,8 +204,6 @@ static int hk_cap_drop(void *user)
 	return unlink(OMCID_SWDL_CAPTURE_FILE) ? -errno : 0;
 }
 
-/*@ the End's version reader's FALLBACK (omcid_fwver.c; it reads the stream first, W850) reads the COMPLETE capture: n bytes at
- * off, opened read-only per call (a few dozen calls per End, a tmpfs file); the count, or -errno */
 static long hk_cap_read(void *user, u32 off, u8 *buf, u32 n)
 {
 	int fd;
@@ -286,7 +250,6 @@ static int hk_pretend_save(void *user, const struct omcid_swdl_pretend *p)
 	return replace(OMCID_SWDL_STATE_PATH, OMCID_SWDL_STATE_PATH ".tmp", sb.buf, sb.len, 0600);
 }
 
-/*@ W1462 SW: the kernel's boot id — a READ of /proc/sys/kernel/random/boot_id (a UUID: 32 hex digits and 4 dashes) */
 static int hk_boot_id(void *user, u8 out[16])
 {
 	char buf[64];
@@ -319,7 +282,6 @@ void omcid_sys_swdl_hooks(struct omcid_swimage_hooks *h, s32 pid)
 	oh.mono_s = hk_mono;
 	oh.pid = pid;
 	omcid_oltreq_hooks_set(&oh);
-	h->dl_window = hk_dl_window;
 	h->mem_kb = hk_mem_kb;
 	h->mem_yield = hk_mem_yield;
 	h->cap_begin = hk_cap_begin;
@@ -332,9 +294,6 @@ void omcid_sys_swdl_hooks(struct omcid_swimage_hooks *h, s32 pid)
 	h->boot_id = hk_boot_id;
 }
 
-/*@ ================================================================================ W1451 FWC: the image stream's socket
- * (the ring and the readers: omcid_swstream.c). One listening unix socket, non-blocking; each reader a non-blocking connection.
- * omcid's loop polls the listener (POLLIN), each reader (POLLIN: a report or its hang-up; POLLOUT while it has bytes due) */
 static int g_lfd = -1;
 
 int omcid_sys_swstream_open(void)

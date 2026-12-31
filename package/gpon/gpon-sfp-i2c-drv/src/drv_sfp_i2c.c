@@ -1594,6 +1594,7 @@ static const char *sfp_hws_why = "not started";
 #define HWS_PADS(on)	sfp_hws_pads(on)
 #define HWS_HIGH()	(!(~__raw_readl(sfp_hp_gpio1 + GPIO1_IN) & (BIT(SFP_I2C_GPIO_SDA & 31) | BIT(SFP_I2C_GPIO_SCL & 31))))
 #define HWS_MS()	jiffies_to_msecs(jiffies)
+#define HWS_US()	((u32)ktime_to_us(ktime_get_mono_fast_ns()))
 #define HWS_TIMER(us)	hrtimer_start(&sfp_hws_timer, us_to_ktime(us), HRTIMER_MODE_REL_PINNED_HARD)
 #define HWS_SEEN(o)	sfp_hws_seen(o)
 

@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-only
-"""vendor_mibs.py — where this tree finds the vendor's MIB templates, and the three test templates made from them.
+"""vendor_mibs.py — where this tree finds the vendor's MIB templates, and the three test templates.
 
 The MIB templates (etc/mibs/*.ini) are the vendor's files: this tree does not carry them. The OpenWrt tree's helper
 scripts/fetch-vendor-files.py writes them into package/gpon/gpon-stack-config/files/etc/mibs/ from a copy of the module's
-original firmware. Two readers here need them:
-  · the persona library's compiler (src/presets/lib_dist.py): which classes and instances the module's own templates hold;
-  · the tests: three templates under src/omcid/test/fixtures/mibs/ (made by --fixtures, not kept in git), each the supplied
-    file, with the original firmware's OLT-G line (class 131 instance 0) where the image's differs.
+original firmware. No program that ships is made from them: the tests alone read them, and
+  · the three test templates under src/omcid/test/fixtures/mibs/ (made by --fixtures, not kept in git): two are the module's own
+    MIB (src/omcid/modmib/, which omcid writes) under the name of the vendor's file it stands for, with the original firmware's
+    OLT-G line (class 131 instance 0); the third, with telephone ports, is the vendor's.
 
 THE DIRECTORY: $OMNG_VENDOR_MIBS when set (the package Makefile and `make VENDOR_MIBS=…` set it), else
   <the OpenWrt tree>/package/gpon/gpon-stack-config/files/etc/mibs
@@ -36,6 +36,10 @@ FIXTURE_DIR = os.path.join(OMNG, "src", "omcid", "test", "fixtures", "mibs")
 FIXTURES = {"data_1g_8q_us1280_ds512.ini": "0x0000000000000000000000000000",
             "data_1v_8q.ini": "0x0000000000000000000000000000",
             "alu_voice_4g_8q.ini": None}
+# the module's own MIB as omcid names it (src/omcid/omcid_modmib.h) -> the vendor's file it stands for, which it replaced: what the original
+# firmware is given where a recording's module ran ours
+STANDS_FOR = {"module_pptp.ini": "data_1g_8q_us1280_ds512.ini", "module_veip.ini": "data_1v_8q.ini"}
+OWN = {"data_1g_8q_us1280_ds512.ini": "pptp.ini", "data_1v_8q.ini": "veip.ini"}   # made by omcid: src/omcid/modmib/
 
 
 class NotSupplied(Exception):
@@ -80,14 +84,19 @@ def template(name):
     return p
 
 
+def source(name):
+    """the file a test template is made from"""
+    return os.path.join(OMNG, "src", "omcid", "modmib", OWN[name]) if name in OWN else template(name)
+
+
 def fixture_text(name):
-    with open(template(name), encoding="utf-8", errors="surrogateescape") as f:
+    with open(source(name), encoding="utf-8", errors="surrogateescape") as f:
         t = f.read()
     tok = FIXTURES[name]
     if tok:
         t, n = re.subn(r'(?m)^(131 0 "[^"]*" "[^"]*" "[^"]*")$', r"\1 " + tok, t)
         if n != 1:
-            raise NotSupplied("vendor file %s: %d OLT-G lines ending at attribute 3 (expected one)" % (name, n))
+            raise NotSupplied("%s: %d OLT-G lines ending at attribute 3 (expected one)" % (source(name), n))
     return t
 
 
@@ -115,7 +124,7 @@ def main(argv):
         print(" ".join(os.path.relpath(os.path.join(FIXTURE_DIR, n), OMNG) for n in FIXTURES))
         return 0
     if argv == ["--make-sources"]:
-        print(" ".join(p for p in (os.path.join(vendor_dir(), n) for n in FIXTURES) if os.path.isfile(p)))
+        print(" ".join(p for p in (os.path.join(vendor_dir(), n) if n not in OWN else source(n) for n in FIXTURES) if os.path.isfile(p)))
         return 0
     if argv not in (["--dir"], ["--fixtures"], ["--openwrt"]):
         print(__doc__.strip(), file=sys.stderr)

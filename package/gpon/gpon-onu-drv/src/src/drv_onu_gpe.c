@@ -12531,6 +12531,9 @@ static void gtc_counter_total_reset(struct onu_control *ctrl, uint32_t rmask)
 	for (i = 0; i < 21; i++)
 		if ((m >> i) & 1u)
 			shadow[i] = 0;
+	/* bit14, the received GEM bytes: their register runs on (gtc_cnt_reset), so counting goes on from its value, not from 0 */
+	if (m & 0x4000u)
+		shadow[14] = gtc_gem_rxbcnt_get();
 }
 
 /*@ onu_counter_total_reset@0x20cb4: dispatcher #2. id_filter==0xFFFF => always; else category!=8 =>
@@ -15368,7 +15371,7 @@ enum onu_errorcode gtc_total_counter_get(struct onu_device *p_dev, void *buf)
 	f[23] = oc[3];					/* 11 octrlg 0x9810 */
 	f[25] = oc[5];					/* 12 octrlg 0x980c */
 	f[27] = gc[8];					/* 13 gtc 0x90 */
-	/* 14 (f[28]/f[29]): reserved — oracle stores nothing (left 0). */
+	f[29] = gtc_gem_rxbcnt_get();			/* 14 received GEM bytes, gtc 0x94 */
 	f[31] = gc[1];					/* 15 DUP of field 2 (gtc 0x84) */
 	f[33] = ic[5];					/* 16 ictrlg 0x60 */
 	f[34] = ic[16]; f[35] = ic[17];			/* 17 ictrlg composite (hi/lo) */
@@ -20261,6 +20264,8 @@ gpe_tr181_counter_get(struct onu_device *p_dev,
 		      const struct gpe_tr181_counters_cfg *in,
 		      struct gpe_tr181_counters *out)
 {
+	/* the ioctl hands over one buffer for both: an answer written early would stand over the queue lists still to be read */
+	struct gpe_tr181_counters result = { 0 };
 	struct gpe_cnt_octrlg_val octrlg_cnt;
 	struct gpe_cnt_ictrlg_val ictrlg_cnt;
 	struct ictrll_counter ictrll_cnt;
@@ -20285,49 +20290,47 @@ gpe_tr181_counter_get(struct onu_device *p_dev,
 	(void)octrlg_counter_get(&octrlg_cnt);
 	(void)ictrlg_counter_get(&ictrlg_cnt);
 
-	out->bytes_sent = octrlg_cnt.tx_gem_pdu_bytes_total +
+	result.bytes_sent = octrlg_cnt.tx_gem_pdu_bytes_total +
 			  octrlg_cnt.tx_gem_idle_frames_total *
 				octrlg_idle_len_get() +
 			  octrlg_cnt.tx_tcont_total *
 				gtc_upstream_header_len_get();
-	out->bytes_received = gtc_gem_rxbcnt_get() + gtc_gem_rxfcnt_get() * 5;
-	out->packets_sent = octrlg_cnt.tx_gem_frames_total;
-	out->packets_received = ictrlg_cnt.rx_gem_frames_total;
-	out->errors_received = (uint32_t)(gtc_gem_fuerrcnt_get() +
+	result.bytes_received = gtc_gem_rxbcnt_get() + gtc_gem_rxfcnt_get() * 5;
+	result.packets_sent = octrlg_cnt.tx_gem_frames_total;
+	result.packets_received = ictrlg_cnt.rx_gem_frames_total;
+	result.errors_received = (uint32_t)(gtc_gem_fuerrcnt_get() +
 				ictrlg_cnt.fcserror +
 				ictrlg_cnt.undersize_error +
 				ictrlg_cnt.omci_drop);
 
-	out->errors_sent = 0;
 	for (i = 0; i < ONU_GPE_MAX_ETH_UNI; i++) {
-		out->errors_sent += ictrll_pdc_get(i);
+		result.errors_sent += ictrll_pdc_get(i);
 		(void)ictrll_counter_get(i, &ictrll_cnt);
-		out->errors_sent += (uint32_t)ictrll_cnt.rx_undersized_frames;
+		result.errors_sent += (uint32_t)ictrll_cnt.rx_undersized_frames;
 	}
 
-	out->discard_packets_sent = 0;
 	for (i = 0; i < in->us_egress_queue_num; i++) {
 		/*@ #FAITHFUL-DEVIATION(tmu poll fail loud) (W721) */
 		if (tmu_equeue_discard_counters_get(
 			(uint32_t)in->us_egress_queue_list[i], qdc) != 0)
 			return ONU_STATUS_ERR;
-		out->discard_packets_sent += qdc[0] + qdc[1] + qdc[2] + qdc[3];
+		result.discard_packets_sent += qdc[0] + qdc[1] + qdc[2] + qdc[3];
 	}
 	for (i = 0; i < ONU_GPE_MAX_ETH_UNI; i++)
-		out->discard_packets_sent += iqm_iqueue_discard_counter_get(i);
+		result.discard_packets_sent += iqm_iqueue_discard_counter_get(i);
 
-	out->discard_packets_received = 0;
 	for (i = 0; i < in->ds_egress_queue_num; i++) {
 		if (tmu_equeue_discard_counters_get(
 			(uint32_t)in->ds_egress_queue_list[i], qdc) != 0)
 			return ONU_STATUS_ERR;
-		out->discard_packets_received += qdc[0] + qdc[1] + qdc[2] +
+		result.discard_packets_received += qdc[0] + qdc[1] + qdc[2] +
 						 qdc[3];
 	}
-	out->discard_packets_received += iqm_iqueue_discard_counter_get(5) +
+	result.discard_packets_received += iqm_iqueue_discard_counter_get(5) +
 				         iqm_iqueue_discard_counter_get(6) +
 					 iqm_iqueue_discard_counter_get(7);
 
+	*out = result;
 	return ONU_STATUS_OK;
 }
 

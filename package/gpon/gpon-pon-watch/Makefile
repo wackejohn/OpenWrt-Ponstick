@@ -38,7 +38,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=gpon-pon-watch
 PKG_VERSION:=2.0
-PKG_RELEASE:=81
+PKG_RELEASE:=83
 PKG_FILE_DEPENDS:=$(STAGING_DIR)/usr/include/gpon_keys.h $(STAGING_DIR)/usr/include/omng_ident.h \
 	$(STAGING_DIR)/usr/include/profile_fields.h $(STAGING_DIR)/usr/include/omng_strip.h $(STAGING_DIR)/usr/include/omng_paths.h \
 	$(STAGING_DIR)/usr/include/omng_report.h \
@@ -104,7 +104,7 @@ define Build/Configure
 endef
 
 define Build/Compile
-	$(TARGET_CC) $(TARGET_CPPFLAGS) -I$(STAGING_DIR)/usr/include/omng $(TARGET_CFLAGS) -Wall -Wextra $(TARGET_LDFLAGS) \
+	$(TARGET_CC) $(TARGET_CPPFLAGS) -DNG_SYS -I$(STAGING_DIR)/usr/include/omng $(TARGET_CFLAGS) -Wall -Wextra $(TARGET_LDFLAGS) \
 		-DPW_VERSION='"$(PKG_VERSION)-$(PKG_RELEASE)"' \
 		-o $(PKG_BUILD_DIR)/pon_watch $(PKG_BUILD_DIR)/pon_watch.c -lomng_strip -lomng_proc -lomng_keys -lubus -lblobmsg_json -ljson-c -lubox -lz
 endef

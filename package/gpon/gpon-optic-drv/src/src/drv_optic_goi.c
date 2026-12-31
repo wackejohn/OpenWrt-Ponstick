@@ -130,6 +130,10 @@ enum optic_errorcode goi_cfg_get ( struct optic_device *p_dev,
 	return OPTIC_STATUS_OK;
 }
 
+/* The highest temperature a range may name, in K: every range check compares bound << 4 in 16 bits. A bound above it wraps there, and a
+ * measured temperature then passes the check with a row far outside the table; a maximum of 65535 also never ends the loops over a table */
+#define GOI_RANGE_TEMP_MAX	(0xFFFF >> OPTIC_FLOAT2INTSHIFT_TEMPERATURE)
+
 enum optic_errorcode goi_range_cfg_set ( struct optic_device *p_dev,
                                          const struct optic_range_config
                                      	 *param )
@@ -150,22 +154,26 @@ enum optic_errorcode goi_range_cfg_set ( struct optic_device *p_dev,
 
 	if ((param->tabletemp_extcorr_min == 0) ||
 	    (param->tabletemp_extcorr_max == 0) ||
-	    (param->tabletemp_extcorr_min >= param->tabletemp_extcorr_max))
+	    (param->tabletemp_extcorr_min >= param->tabletemp_extcorr_max) ||
+	    (param->tabletemp_extcorr_max > GOI_RANGE_TEMP_MAX))
 		return OPTIC_STATUS_POOR;
 
 	if ((param->tabletemp_extnom_min == 0) ||
 	    (param->tabletemp_extnom_max == 0) ||
-	    (param->tabletemp_extnom_min >= param->tabletemp_extnom_max))
+	    (param->tabletemp_extnom_min >= param->tabletemp_extnom_max) ||
+	    (param->tabletemp_extnom_max > GOI_RANGE_TEMP_MAX))
 		return OPTIC_STATUS_POOR;
 
 	if ((param->tabletemp_intcorr_min == 0) ||
 	    (param->tabletemp_intcorr_max == 0) ||
-	    (param->tabletemp_intcorr_min >= param->tabletemp_intcorr_max))
+	    (param->tabletemp_intcorr_min >= param->tabletemp_intcorr_max) ||
+	    (param->tabletemp_intcorr_max > GOI_RANGE_TEMP_MAX))
 		return OPTIC_STATUS_POOR;
 
 	if ((param->tabletemp_intnom_min == 0) ||
 	    (param->tabletemp_intnom_max == 0) ||
-	    (param->tabletemp_intnom_min >= param->tabletemp_intnom_max))
+	    (param->tabletemp_intnom_min >= param->tabletemp_intnom_max) ||
+	    (param->tabletemp_intnom_max > GOI_RANGE_TEMP_MAX))
 		return OPTIC_STATUS_POOR;
 
 	extcorr_min_old = range->tabletemp_extcorr_min;
@@ -340,7 +348,8 @@ enum optic_errorcode goi_table_set ( struct optic_device *p_dev,
 	uint8_t t = param->table_type - OPTIC_TABLETYPE_INTERN_MIN;
 	bool complete = true;
 
-	if (param->table_type > OPTIC_TABLETYPE_INTERN_MAX)
+	if ((param->table_type < OPTIC_TABLETYPE_INTERN_MIN) ||
+	    (param->table_type > OPTIC_TABLETYPE_INTERN_MAX))
 		return OPTIC_STATUS_POOR;
 
 	if (p_ctrl->state.config_read[OPTIC_CONFIGTYPE_GOI] == false) {
@@ -398,7 +407,8 @@ enum optic_errorcode goi_table_get ( struct optic_device *p_dev,
 
 	param_out->table_depth = 0;
 
-	if (param_in->table_type > OPTIC_TABLETYPE_INTERN_MAX)
+	if ((param_in->table_type < OPTIC_TABLETYPE_INTERN_MIN) ||
+	    (param_in->table_type > OPTIC_TABLETYPE_INTERN_MAX))
 		return OPTIC_STATUS_POOR;
 
 	if (p_ctrl->state.table_read[t] == false)

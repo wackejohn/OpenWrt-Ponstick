@@ -485,6 +485,23 @@ json_get_var forceable "forceable"
 	fi
 }
 
+# the settings are packed and nothing has been stopped or written: does the platform say that the new firmware can unpack them?
+check_backup_room() {
+	local msg
+
+	type platform_check_backup >/dev/null 2>/dev/null || return 0
+	platform_check_backup "$1" >&2 && return 0
+	if [ $FORCE -eq 1 ]; then
+		echo "The settings do not fit the new firmware but --force given - they may be lost!" >&2
+		return 0
+	fi
+	rm -f "$1"
+	msg="Nothing was written: the settings would not fit. Remove files you added, or upgrade without the settings (-n)."
+	echo "$msg" >&2
+	[ $TEST -eq 1 ] || logger -t upgrade -p daemon.err "$msg"
+	exit 1
+}
+
 if [ -n "$CONF_IMAGE" ]; then
 	case "$(get_magic_word "$CONF_IMAGE" cat)" in
 		# .gz files
@@ -495,9 +512,13 @@ if [ -n "$CONF_IMAGE" ]; then
 		;;
 	esac
 	get_image "$CONF_IMAGE" "cat" > "$CONF_TAR"
+	check_backup_room "$CONF_TAR"
 	export SAVE_CONFIG=1
 elif ask_bool $SAVE_CONFIG "Keep config files over reflash"; then
-	[ $TEST -eq 1 ] || create_backup_archive "$CONF_TAR" || exit
+	# also with --test: a caller that asks first must hear it before it changes anything
+	create_backup_archive "$CONF_TAR" || exit
+	check_backup_room "$CONF_TAR"
+	[ $TEST -ne 1 ] || rm -f "$CONF_TAR"
 	export SAVE_CONFIG=1
 else
 	[ $TEST -eq 1 ] || rm -f "$CONF_TAR"

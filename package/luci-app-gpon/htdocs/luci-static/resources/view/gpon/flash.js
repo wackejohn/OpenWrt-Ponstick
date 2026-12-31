@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 'use strict';
 'require view';
 'require rpc';
@@ -7,29 +8,6 @@
 'require tools.gpon as gpon';
 'require tools.pp_slotjob as ppj';
 
-/*
- * System → Backup / Flash Firmware, Peter-Pon's (TASKS #637 / #639; design port_scoping/omci_utils/DESIGN_FACTORY_RESET_FLASH_TOOLS.md
- * §6.1 and §6.5). LuCI's own view (luci-mod-system view/system/flash.js) reused, not copied: every button, text and flow of it stays
- * (D39), and exactly two of its steps are ours. How it is reused: `L.require` CONSTRUCTS the class a module returns, and a view's
- * constructor loads and renders itself into the page — so stockView() loads LuCI's module once with LuCI.view's constructor
- * silenced for that one construction, and this view takes every method of it but the ones below (its closures — mapdata,
- * isReadonlyView — come along). Ours:
- *   · "Perform reset" asks `luci.gpon unit_env_reset_plan` what a reset to defaults does on THIS module and shows it in one dialog:
- *     what is erased, what stays (the laser calibration, the MAC address, the boot and console settings), the GPON serial afterwards,
- *     the address it comes back on, and (the user's answer Q3) an offer to erase the other flash image. Confirm = `unit_env_reset`:
- *     the module restarts by itself (omng's own reboot; LuCI's reboot is NOT called), and the page waits for the planned address.
- *     LuCI's `firstboot -r -y` would erase the settings but leave the GPON identity and the boot loader settings as they were.
- *   · "Restore backup" keeps LuCI's upload and file list, and adds what the restore will do with this archive
- *     (`unit_env_restore_plan`): this module's own backup (everything back, the address and console included) or another module's
- *     (its settings and GPON identity; this module keeps its own calibration and MAC address — Q4: no collision notice). A backup
- *     the restore would refuse cannot be confirmed.
- * Above LuCI's form: a reset that is pending or could not finish (with "Cancel the reset"), the last restore's report, and one
- * line pointing at GPON › Flash (the full backup, the images, which one starts — TASKS #671).
- * menu.d `luci-peterpon-flash.json` points admin/system/flash here (it sorts after luci-mod-system.json, so it wins the merge).
- * ⚠ LIMITATIONS: LuCI's render is called as is, so a change of its button names or of `handleRestore`'s flow upstream must be
- *   carried here (luci_local_render's flash page renders it on every bless); the restore report is the LAST one, kept until the
- *   next restore — the page shows its file time, not who made it; the reset dialog's address is the reset's own constant.
- */
 
 const callResetPlan = rpc.declare({ object: 'luci.gpon', method: 'unit_env_reset_plan', params: [ 'other_slot' ] });
 const callResetGo = rpc.declare({ object: 'luci.gpon', method: 'unit_env_reset', params: [ 'confirm', 'other_slot' ], nobatch: true });
@@ -64,7 +42,7 @@ function resetRefusal(c) {
 	switch (c) {
 	case 'ram_boot': return _('This firmware runs from RAM: there are no settings in flash to reset.');
 	case 'boot_unknown':
-	case 'slot_unknown': return _('Which flash image is running could not be determined, so nothing is reset.');
+	case 'slot_unknown': return _('The running flash image could not be determined, so nothing can be reset.');
 	case 'switch_pending': return _('The module is set to start the other image next (a firmware change is pending). Finish or undo that first.');
 	case 'no_overlay': return _('This firmware has no settings partition to erase.');
 	case 'marker_other_slot': return _('A reset is already pending for the other image.');
@@ -81,7 +59,6 @@ function resetRefusal(c) {
 	return _('The reset is not possible (%s).').format(c);
 }
 
-/* the backend's own sentence (English, technical) folded under a translated one (W853's review) */
 function detail(why) {
 	return why ? gpon.details(_('Technical details'), [ E('p', { 'class': 'gpa-small' }, [ why ]) ]) : '';
 }
@@ -105,14 +82,12 @@ function resetDialog(other) {
 		const lct = d.lct || {}, os = d.other_slot || {}, mk = d.marker || {}, sl = d.slot || {};
 		const kids = [];
 		if (mk.present && mk.this_slot) {
-			kids.push(E('p', {}, [ _('A reset to defaults is already pending: it runs at the next start of the module.') ]));
+			kids.push(E('p', {}, [ _('A reset to defaults is already pending: it runs at the next boot of the module.') ]));
 			gpon.dialog({ title: _('Reset to defaults'), body: kids,
 				actions: [ { label: _('Close'), cancel: true, cls: 'cbi-button' }, { label: _('Cancel the reset'), cls: 'cbi-button cbi-button-negative', fn: function() { cancelReset(); } } ] });
 			return;
 		}
 		kids.push(E('p', {}, [ E('strong', {}, [ _('Reset this module to factory defaults.') ]) ]));
-		/* the list says what the reset erases and keeps: it must be readable, so it takes the dialog's own text colour (material
-		   greys every list item in a dialog, `.modal li`: #bfbfbf on white, 1.84:1 — render gate 2026-10-22) */
 		const li = function(t) { return E('li', { 'style': 'color:inherit' }, [ t ]); };
 		kids.push(E('ul', {}, [
 			li(_('Erased: every setting, the GPON identity (PLOAM password, LOID) and the network address.')),
@@ -179,7 +154,7 @@ function cancelReset() {
 function restoreText(r) {
 	const d = r && r.unit_env;
 	if (!d)
-		return { node: E('p', { 'class': 'alert-message' }, [ _('What the restore does with the boot loader settings could not be read (%s).').format((r && r.error) || '?') ]), block: false };
+		return { node: E('p', { 'class': 'alert-message' }, [ _('Could not read how the restore affects boot loader settings (%s).').format((r && r.error) || '?') ]), block: false };
 	const a = d.archive || {}, u = d.unit || {}, id = d.identity || {};
 	const out = [];
 	let block = false;
@@ -194,7 +169,7 @@ function restoreText(r) {
 	if (a.snapshot === 'absent')
 		out.push(E('p', {}, [ _('This backup was made by an older firmware: its files are restored, the boot loader settings stay as they are.') ]));
 	else if (a.snapshot && a.snapshot !== 'present')
-		out.push(E('p', {}, [ _('The boot loader part of this backup is damaged or unknown: its files are restored, the boot loader settings stay as they are.') ]));
+		out.push(E('p', {}, [ _('The boot loader section of this backup is damaged or unrecognised. The files will be restored. The boot loader settings will remain unchanged.') ]));
 	if (u.conflict)
 		out.push(E('p', {}, [ _('The checks disagree about which module made this backup (a recalibrated module or a replaced flash chip). It is treated as %s.')
 			.format(u.same ? _('this module\'s') : _('another module\'s')) ]));
@@ -211,9 +186,9 @@ function restoreReportNode(rep) {
 		: _('the boot loader settings were not written: %s').format(w.why || w.error || '?'));
 	const kind = (d.result === 'ok') ? 'ok' : 'warn';
 	const lines = [ E('p', {}, [ (d.unit && d.unit.same) ? _('From this module.') : _('From another module: its settings and GPON identity; this module kept its calibration and MAC address.') ]),
-		E('p', {}, [ _('%d files restored; %s.').format(f.installed || 0, env) ]) ];
+		E('p', {}, [ N_(f.installed || 0, '%d file restored; %s.', '%d files restored; %s.').format(f.installed || 0, env) ]) ];
 	if (f.failed)
-		lines.push(E('p', { 'class': 'gpa-warn' }, [ _('%d file(s) could not be restored.').format(f.failed) ]));
+		lines.push(E('p', { 'class': 'gpa-warn' }, [ N_(f.failed, '%d file could not be restored.', '%d files could not be restored.').format(f.failed) ]));
 	return gpon.details(when ? _('Last configuration restore: %s').format(when) : _('Last configuration restore'), [ gpon.notice(kind, lines) ],
 		{ 'class': 'ppfl-report' });
 }
@@ -239,19 +214,56 @@ return view.extend({
 	handleSysupgrade: function(storage_size, has_rootfs_data, ev) {
 		const self = this, b = ev.target;
 		/* LuCI's own flow with the reply of an upload already made: it asks ui.uploadFile once, first thing */
-		const stockFlow = function(reply) {
-			const up = ui.uploadFile;
+		const stockFlow = function(reply, whose) {
+			const up = ui.uploadFile, show = ui.showModal, exec = fs.exec;
+			let bare = false;   /* the check refused the settings, not the image */
+			/* (LuCI's own text, looked up through an alias: it is not one of ours to translate) */
+			const luciTr = _, question = luciTr('Flash image?');
 			ui.uploadFile = function() { return Promise.resolve(reply); };
-			try { return self.stock.handleSysupgrade.call(self, storage_size, has_rootfs_data, { target: b }); }
+			fs.exec = function(cmd, args) {
+				const run = exec.apply(fs, arguments);
+				if (cmd !== '/sbin/sysupgrade' || !Array.isArray(args) || args[0] !== '--test')
+					return run;
+				return run.then(function(r) {
+					return (r.code === 0) ? r : L.resolveDefault(exec.call(fs, cmd, [ '-n' ].concat(args)), r).then(function(n) {
+						bare = (n.code === 0);
+						return bare ? n : r;
+					});
+				});
+			};
+			ui.showModal = function(title, body) {
+				const a = Array.prototype.slice.call(arguments);
+				if (title === question && Array.isArray(body)) {
+					a[1] = [ whose, bare ? gpon.notice('warn', [ ppj.noRoomText() ]) : '' ].concat(body);
+					/* (its first box is "Keep settings") */
+					const keep = bare ? E('div', {}, body).querySelector('input[type="checkbox"]') : null;
+					if (keep) {
+						keep.checked = false;
+						keep.dispatchEvent(new Event('change'));
+						keep.disabled = true;
+					}
+				}
+				return show.apply(ui, a);
+			};
+			try {
+				return Promise.resolve(self.stock.handleSysupgrade.call(self, storage_size, has_rootfs_data, { target: b }))
+					.finally(function() { ui.showModal = show; fs.exec = exec; });
+			}
 			finally { ui.uploadFile = up; }
 		};
 		return ui.uploadFile('/tmp/firmware.bin', b.firstChild).then(function(reply) {
 			b.firstChild.data = _('Checking image…');
 			gpon.dialog({ title: _('Checking image…'), body: E('p', { 'class': 'spinning' }, [ _('Reading the uploaded image…') ]) });
-			return L.resolveDefault(ppj.callUpgradePlan(true, false), null).then(function(plan) {
-				return ppj.upgradeDialog({ plan: plan, over: function() { return stockFlow(reply); },
-					cancel: function() { return fs.remove('/tmp/firmware.bin'); }, left: function() { ppj.jobNotice(self.jobBox); } });
-			}).then(function(asked) { return asked === false ? stockFlow(reply) : asked; });
+			return ppj.upgradePlan().then(function(plan) {
+				const drop = function() { return fs.remove('/tmp/firmware.bin'); };
+				return ppj.signatureAsk(plan).then(function(yes) {
+					if (!yes)
+						return drop();
+					return ppj.upgradeDialog({ plan: plan, over: function() { return stockFlow(reply, ''); },
+						cancel: drop, left: function() { ppj.jobNotice(self.jobBox); } })
+						.then(function(asked) { return asked === false ? stockFlow(reply, ppj.signatureLine(plan)) : asked; });
+				});
+			});
 		}).catch(function(e) { ui.addNotification(null, E('p', {}, [ e.message ])); })
 			.finally(function() { b.firstChild.data = _('Flash image...'); });
 	},
@@ -293,18 +305,16 @@ return view.extend({
 				kids.push(gpon.notice(failed ? 'err' : 'warn', [
 					E('p', {}, [ failed ? _('A reset to defaults is pending and could not finish: %s').format(last.refused ? resetRefusal(last.refused)
 						: _('the boot loader settings could not be written'))
-						: _('A reset to defaults is pending: it runs at the next start of the module.') ]),
+						: _('A reset to defaults is pending: it runs at the next boot of the module.') ]),
 					(failed && !last.refused && last.env_write) ? detail(last.env_write.why) : '',
 					E('div', {}, [ btn(_('Cancel the reset'), function() { cancelReset(); }, 'cbi-button-negative') ]) ], { title: _('Reset to defaults') }));
 			}
 			kids.push(restoreReportNode(x[1]));
-			/* TASKS #671: the flash images, the full backup and which image starts are GPON › Flash — one line, the user 2026-10-28 */
 			kids.push(E('p', {}, [ _('A full backup of the flash, the two firmware images and which one starts:'), ' ',
 				E('a', { 'href': L.url('admin/gpon/flash') }, [ _('GPON › Flash') ]) ]));
 			ppt.content(top, kids);
 		});
 		return Promise.resolve(this.stock.render.call(this, data)).then(function(node) {
-			/* below LuCI's page title, above its tabs (W853's review: above the title it read as another page's) */
 			const h = node.querySelector('h2');
 			if (h && h.parentNode)
 				h.parentNode.insertBefore(top, h.nextSibling);

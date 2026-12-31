@@ -8,6 +8,7 @@
 #include "omng_flash_refuse.h"
 #include "omng_jffs2.h"
 #include "omng_bootjob.h"
+#include "omng_paths.h"
 
 #define FM_VERSION            "1"
 #define FM_FLASH_SIZE         0x01000000u
@@ -27,7 +28,7 @@
 #define FM_MTD_MAX            32u
 #define FM_STATUS_PATH        "/var/run/omci-ng/flash_map.json"
 #define FM_LOCK_PATH          "/var/lock/omng_flash_map.lock"
-#define FM_FT_LOCK_PATH       "/var/lock/omng_flash_test.lock"           /* flash_test's (ft.h FT_LOCK_PATH) */
+#define FM_FT_LOCK_PATH       OMNG_FLASH_LOCK                            /* flash_test's too */
 #define FM_WORK_DIR           "/tmp/omci-ng/flash_map"                   /* the settings archive while a job runs */
 #define FM_LAYOUT_FILE        "/.pp_layout/settings.tgz"                 /* the shrink's archive in the overlay (until preinit) */
 #define FM_MARKER             OMNG_BOOTJOB_LAYOUT                                /* the shrink's env marker */
@@ -113,14 +114,15 @@ s32 fm_running(const struct fm_facts *f);
  * running-valid rules) */
 omng_fr fm_refusals_common(const struct fm_facts *f);         /* the rules every writing job shares */
 omng_fr fm_refusals_layout(const struct fm_facts *f);         /* ... and a layout change's own: image0 running and set to start */
-#define FM_RESTORE_FACTOR 2u
+u32 fm_files_len(const u8 *tar, u32 n);      /* the bytes the files of a tar archive take as JFFS2; 0 = not a whole tar archive */
+u32 fm_settings_blocks(u32 alen, u32 files);
 u32 fm_jffs2_resv_blocks(u32 blocks);
-u32 fm_overlay_need(u32 alen, u32 blocks);
-static inline bool fm_overlay_fits(u32 alen, u32 bytes) { return bytes / FM_BLOCK >= fm_overlay_need(alen, bytes / FM_BLOCK); }
-/* copy: target = 1 - running. alen = the settings archive's length (0 = without settings; a plan, before the archive exists: 1) */
-omng_fr fm_copy_decide(const struct fm_facts *f, u32 alen, s32 *target);
+u32 fm_overlay_need(u32 set, u32 blocks);
+static inline bool fm_overlay_fits(u32 set, u32 bytes) { return bytes / FM_BLOCK >= fm_overlay_need(set, bytes / FM_BLOCK); }
+/* copy: target = 1 - running */
+omng_fr fm_copy_decide(const struct fm_facts *f, u32 set, s32 *target);
 /* the same for a firmware of `span` bytes (whole erase blocks) from anywhere */
-omng_fr fm_write_decide(const struct fm_facts *f, u32 span, u32 alen, s32 *target);
+omng_fr fm_write_decide(const struct fm_facts *f, u32 span, u32 set, s32 *target);
 /* start: target = 1 - running, by the facts alone; what the slot holds is the program's to look at (OMNG_FR_TARGET_BAD).
  * today: the settings are written anew, so a slot whose settings a cut left unfinished (pp_start) may be started too */
 omng_fr fm_start_decide(const struct fm_facts *f, bool today, s32 *target);
@@ -153,9 +155,8 @@ static inline const char *fm_op_name(u8 o)
 {
 	return o == FM_OP_GROW ? "grow" : o == FM_OP_SHRINK ? "shrink" : o == FM_OP_SINGLE ? "single" : "none";
 }
-/* alen: the settings archive a shrink carries (fm_overlay_need; a plan, before the archive exists: 1); grow / single keep the
- * overlay in place and ignore it */
-omng_fr fm_layout_decide(const struct fm_facts *f, bool single, u32 b, u32 alen, u8 *op);
+/* set: the settings a shrink carries; grow / single keep the overlay in place and ignore them */
+omng_fr fm_layout_decide(const struct fm_facts *f, bool single, u32 b, u32 set, u8 *op);
 /* the boundary range the fit allows (two slots): [*lo, *hi] in bytes, 0/0 when nothing fits or the span is unknown */
 void fm_boundary_range(u32 span, u32 *lo, u32 *hi);
 

@@ -56,7 +56,7 @@ omcid; the loader's own rule, omcid_library.c is_text_key):
                                         (gen_oem_classes.py)
                        and the model facts not yet a section, under their library names: unsupported (refuse | success |
                        default), dying_gasp, policy (the model's OWN slots and behaviours: the vocabulary of common/profile_fields.h PROFILE_POLICY), ident_pad, cp_hw_ver_sync, iop_mask, me_types, test_readings, classes,
-                       known_classes, success_classes, absent_classes, refusals, fixed_answers, ext_lengths, module_mib,
+                       known_classes, success_classes, absent_classes, refusals, fixed_answers, ext_lengths,
                        veip_layout, pon_slot, ip_hosts
   devices.d/NAME.json  one DEVICE ENTRY each: who the model is to the owner and the OLT — name (the file's), label, oem,
                        evidence, evidence_from, match, model (a document of models/), lines, operators, router_advice, and
@@ -211,7 +211,6 @@ sys.path.insert(0, os.path.join(HERE, "..", "..", "tools"))
 import ident_cells  # noqa: E402
 import json_source  # noqa: E402  (a source file as JSON: the keys ending in @, maintainers' notes, left out as it is read)
 import profile_fields_src  # noqa: E402  (THE reader of the policy vocabulary's one home, common/profile_fields.h)
-import vendor_mibs  # noqa: E402  (where the vendor's MIB templates are: the OpenWrt tree's helper supplies them)
 
 FORMAT = 4
 MODEL_FORMAT = "oem-model-1"
@@ -254,7 +253,7 @@ def provisional_held(d):
 MODEL_SECTIONS = ("engine", "identity", "service_point", "mib", "tables", "modes", "identify")
 MODEL_FACTS = ("unsupported", "dying_gasp", "policy", "ident_pad", "cp_hw_ver_sync", "iop_mask", "me_types",
                "test_readings", "classes", "known_classes", "success_classes", "absent_classes", "refusals", "fixed_answers",
-               "ext_lengths", "module_mib", "veip_layout", "pon_slot", "ip_hosts")
+               "ext_lengths", "veip_layout", "pon_slot", "ip_hosts")
 MODEL_KEYS = ("format", "id", "label") + MODEL_SECTIONS + MODEL_FACTS
 LABEL_KEYS = ("name", "label", "evidence", "engine", "identity", "service_point", "operators")
 ENGINE_KEYS = ("name", "label", "maker", "software", "maker_codes", "modes", "identify", "evidence", "identity", "answers", "start_offset", "policy",
@@ -273,7 +272,7 @@ ROW_KEYS = {"refusals": lambda r: (r.get("class"), tuple(sorted(r.get("actions")
 # follow their member)
 ENTRY_ORDER = ("name", "was", "label", "oem", "evidence", "evidence_from", "match", "model", "builds", "build_of", "build", "lines",
                "operators", "router_advice", "provisional_in_force", "fidelity")
-MODEL_ORDER = ("id", "family", "leaves", "cells", "modes", "identify", "mib_not_known", "mib_rows", "module_mib",
+MODEL_ORDER = ("id", "family", "leaves", "cells", "modes", "identify", "mib_not_known", "mib_rows",
                "uni_type",
                "veip_layout", "pon_slot", "ip_hosts", "ident_pad", "cp_hw_ver_sync", "iop_mask",
                "unsupported", "dying_gasp", "me_types", "test_readings", "policy", "oem_tables",
@@ -1002,11 +1001,11 @@ _MT_CLASSES = []
 
 
 def module_template_classes():
-    """the classes a line of either module template (MODULE_TEMPLATES, the files the daemon's Phase 1 loads) gives an instance of"""
+    """the classes the module's own MIB has an instance of, with either port type (MODULE_TEMPLATES)"""
     if not _MT_CLASSES:
         out = set()
         for name in sorted(set(MODULE_TEMPLATES.values())):
-            with open(vendor_mibs.template(name), encoding="utf-8") as f:
+            with open(name, encoding="utf-8") as f:
                 for ln in f:
                     t = ln.split("#", 1)[0].split()
                     if not t or t[0].startswith("["):
@@ -1474,7 +1473,7 @@ def ids_alone(mib, ctx, what):
     return out
 
 
-MODULE_TEMPLATES = {11: "data_1g_8q_us1280_ds512.ini", 329: "data_1v_8q.ini"}
+MODULE_TEMPLATES = {11: os.path.join(HERE, "..", "omcid", "modmib", "pptp.ini"), 329: os.path.join(HERE, "..", "omcid", "modmib", "veip.ini")}
 SLOT_PORT_CLASSES = (11, 264, 329, 65297, 65301, 65305, 65306)
 PON_TYPES = range(243, 250)   # G.988 Table 9.1.5-1: the G-PON plug-in types (omcid_present.c omcid_present_pon_type)
 
@@ -1483,7 +1482,7 @@ def _module_held(rows, sp, ids_alone_cls):
     """the (class, id) the module's template of port type sp lays under the model's rows: its lines, the UNI's card pair and the
     slot-1 ports moved to the slot of the row of sp whose id's port is 01 (omcid_persona.c omcid_persona_row_slot), the ANI-side
     pair of a PON type moved to the id a row of a class in its ids alone states for a PON type (omcid_present_ani_id)"""
-    path = vendor_mibs.template(MODULE_TEMPLATES[sp])
+    path = MODULE_TEMPLATES[sp]
     slot = next((i >> 8 for r in rows if r["class"] == sp and isinstance(r.get("ids"), list) for i in r["ids"]
                  if i & 0xff == 1), None)
     ani = None
@@ -3001,9 +3000,6 @@ def main(argv):
     except Refused as e:
         print("lib_dist: REFUSED — %s" % e)
         return 1
-    except vendor_mibs.NotSupplied as e:
-        print("lib_dist: %s" % e, file=sys.stderr)
-        return 2
     print("lib_dist: usage error (see --help)", file=sys.stderr)
     return 2
 

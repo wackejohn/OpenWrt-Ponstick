@@ -7,14 +7,13 @@
  * A RESTART leaves the line alone until its very end: the services stop with the traffic running, and the driver itself says
  * goodbye right before the reset (mod_onu's module parameter dying_gasp: Dying_Gasp, then the line off). Whether it does is the
  * ONT model's or the owner's setting (omcid_persona.h `dying_gasp`: on without a model and for every model whose maker's software
- * announces a restart). omcid hands that decision to the driver at its start and with every change (omng_line_goodbye).
+ * announces a restart). omcid hands that decision to the driver at its start and with every change (plat_last_gasp_set).
  */
 #ifndef OMNG_LINE_H
 #define OMNG_LINE_H
 
 #include "base/base.h"
 
-/*@ 7.5.1 literal ioctl ids and sizes (W967 §1.3 / Q2; our port's drv_onu_gtc_interface.h struct gtc_status, onu_id @28) */
 #define OMNG_LINE_FIO_LINE_ENABLE_SET 0x80040107u      /* u32 in */
 #define OMNG_LINE_FIO_LINE_ENABLE_GET 0x40040108u      /* u32 out */
 #define OMNG_LINE_DYING_GASP_NO_PERSONA true          /* without a model a restart is announced */
@@ -42,10 +41,5 @@ int omng_line_leave(const struct omng_line_ops *ops, struct omng_line_res *res);
  * seconds: the stop of any other time (a refused upgrade whose note was left behind, a restart of omcid) tears down as always. PURE. */
 #define OMNG_LINE_UPGRADE_NOTE_S 20u
 bool omng_line_upgrade_near(const char *txt, long len, u32 uptime_s);
-
-#if defined(__mips__)
-/* the decision handed to the driver (OMNG_GOODBYE_PARAM), when it changed since the last call; a driver without the parameter: nothing */
-void omng_line_goodbye(bool on);
-#endif
 
 #endif

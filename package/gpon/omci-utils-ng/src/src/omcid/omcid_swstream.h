@@ -1,19 +1,4 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/*@ omcid_swstream.h — THE WAY OUT WHILE IT ARRIVES (W1451 FWC): an OLT-pushed image offered as a byte stream to the readers attached
- * to OMNG_OLTIMG_SOCK (the wire format: src/common/omng_oltimg.h), whatever its size — the one way an image that does not fit in RAM
- * leaves the module. PRETEND mode only (REFUSE keeps nothing).
- *
- * THE RING. One buffer of OMCID_SWSTREAM_RING bytes, allocated at a download's Start only when a reader is attached, freed when no
- * reader streams any more. take() (omcid_me_swimage.c, the section path) copies each accepted window into it and NEVER waits: the
- * readers are drained by omcid's loop (POLLOUT, non-blocking sends — omcid_sys_swdl.c). A reader whose backlog would pass the ring
- * loses the COPY: its stream ends with a 'T' frame (why, at which byte), the other readers and the download go on, and the OLT's
- * answers never depend on any of it. SIZE: the fastest download measured is 671 kB/s (simone's, FWP.md §5); 1 MiB absorbs ~1.5 s
- * of a reader not reading — an ssh session's or a transport's hiccup (INFERENCE: a sink's TCP send buffer adds its own).
- * A reader that comes after a download's first byte cannot follow it whole: it is told so ('L') and kept for the next download.
- * The End's outcome goes to each streaming reader after its last data byte ('E'), never through the ring (it needs no ring space).
- *
- * THE SINK's state: a reader may send 'R' report frames (omng olt_image sink); the newest is kept for the document's
- * sw_download.sink. PURE tier: the descriptors are the SYS side's (omcid_sys_swdl.c); here only numbers. */
 #ifndef OMCID_SWSTREAM_H
 #define OMCID_SWSTREAM_H
 
@@ -64,7 +49,7 @@ void omcid_swstream_status(struct omcid_swstream_status *st);
 /* tests: every reader dropped, the ring freed, the record cleared */
 void omcid_swstream_reset(void);
 
-/* the SYS side (omcid_sys_swdl.c, MIPS only): the listening socket at OMNG_OLTIMG_SOCK (its fd, < 0 none); omcid's loop polls the
+/* the SYS side (omcid_sys_swdl.c, NG_SYS only): the listening socket at OMNG_OLTIMG_SOCK (its fd, < 0 none); omcid's loop polls the
  * 1 + OMCID_SWSTREAM_READERS descriptors pollfds fills and hands the results to service (accept, reports, hang-ups, sends) */
 struct pollfd;
 int  omcid_sys_swstream_open(void);

@@ -71,9 +71,8 @@ config gpon 'onu'
 	option lan_watchdog '0'
 	# #CLONE-DELTA(user: lan policer option) TASKS #567 / DEVIATIONS §G: 1 = police the LAN port's path to the CPU at lan_policer_cir / lan_policer_cbs (absent: omcid's 8000000 / 240000; config_onu's knob phase); default 0 = not policed (user, 2026-10-07).
 	option lan_policer '0'
-	# #CLONE-DELTA(veip_layout) TASKS #517 / DEVIATIONS §G (ours, 2026-10-01): with uni_type 'veip', no mib_file and an ONT
-	# model without a MIB template of its own (W1189 R4: the model's template decides the shape), omcid (it
-	# reads this file itself since TASKS #619) builds data_1v_8q.ini as shipped (VEIP 0x0101) unless `option veip_layout 'prx126'`: the 8311 / PRX126 shape
+	# veip_layout: with uni_type 'veip', no mib_file and an ONT model without a MIB template of its own (the model's template
+	# decides the shape), omcid shows its own MIB (VEIP 0x0101) unless `option veip_layout 'prx126'`: the 8311 / PRX126 shape
 	# (VEIP + its hidden PPTP 0x0e01, VEIP cardholder / circuit pack 0x010e, queues related to 0x0e01, TCP/UDP pointer
 	# 0xffff; pon_slot, when set, gives the slot instead of 14). Absent = 'stock'.
 	# LuCI: ONU Configuration → What the OLT sees → Changes to the profile → VEIP Layout (Expert).

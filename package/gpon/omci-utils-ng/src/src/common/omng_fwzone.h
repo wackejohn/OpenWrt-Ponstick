@@ -1,43 +1,4 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/*@ omng_fwzone.h — the module's network interfaces in OpenWrt's firewall zones, the ONE way (W1005, 2026-10-30), and where the
- * module's ssh and web ports can be reached from.
- *
- * WHY. The module's interfaces are named for the GPON programs, not for OpenWrt's defaults: `lct` (device lct0, the link to the
- * host router), `host` (device host, the PON-side IP host the OLT provisions), `host6` (its IPv6 alias, @host) and `mgmt`
- * (@host, a DHCP client for an operator management VLAN, made by config_onu). firewall4's stock /etc/config/firewall names
- * `lan` / `wan` / `wan6` — interfaces this board does not have. Until W1005 the images put ours in the zones with netifd's
- * interface-side `option zone` (90-gpon-network, config_onu's mgmt reconcile). fw4 honours that, so the ruleset was right, but
- * the zones' network lists — what LuCI's Interfaces and Firewall pages read and write — named interfaces that do not exist,
- * and an owner assigning a zone in LuCI put an interface in two zones.
- * THE ONE WAY NOW is OpenWrt's canonical one, the zone's network list: zone lan lists `lct`, zone wan lists `host` `host6`
- * (+ `mgmt` while it exists). omng_fw_homes[] below is THE table; config_onu's `fw_zones` (src/config_onu/config_onu.c
- * co_fw_zones) applies it, from three callers: the first boot of an image (target base-files uci-defaults/90-gpon-network —
- * fresh and kept-settings alike), a configuration restore (unit_env restore), and the management-VLAN reconcile (mgmt only).
- * Gate: port_scoping/scripts/gate_fw_zones.py (build_verify 2ku).
- *
- * THE RULES the plan applies (omng_fw_plan), each idempotent:
- *   1. in the zones lan and wan, an entry naming no interface of /etc/config/network is dropped (stock's lan / wan / wan6);
- *   2. an interface of the table that exists and that NO zone lists is added to its home zone (an owner who moved it into a
- *      zone of their own keeps that choice);
- *   3. an interface of the table listed in BOTH lan and wan is dropped from the one that is not its home;
- *   4. its interface-side `option zone` is deleted once a zone lists it (never while the list membership is missing: an
- *      interface with neither would fall to the defaults' input policy);
- *   an absent firewall package, or a missing home zone, changes nothing for the interfaces concerned (said in `why`).
- * Owner's zones, rules, redirects and interfaces outside the table are never touched.
- *
- * REACHABILITY (omng_fw_reach_*): for every interface of /etc/config/network but loopback, whether TCP 22 (dropbear: ssh and the
- * agent's ssh path) and 80 / 443 (uhttpd: LuCI and the agent's http path) are accepted on input — the model of fw4's input
- * chain from the same configuration fw4 loads: the zone of the interface's DEVICE (fw4 matches devices: host, host6 and mgmt
- * share device host) = the first enabled zone, in config order, whose network list (or a legacy interface-side zone, or its
- * `device` option) reaches that device; then the `src '*'` input rules, the zone's input rules in config order, the zone's
- * port redirections (fw4 accepts `ct status dnat`), the zone's input policy; an interface in no zone takes the defaults'
- * input policy; the firewall service disabled (no /etc/rc.d/S*firewall) = every interface reachable. A rule carrying any
- * match the model does not evaluate (source address / MAC / port, a family, a set, a mark, a time, a limit …) is CONDITIONAL:
- * a conditional accept makes the port "reachable from some sources", a conditional reject decides nothing.
- * LIMITS: it reads /etc/config (the committed configuration fw4 applies at its next reload), not the running nftables ruleset;
- * fw4 includes (/etc/nftables.d) and ubus-supplied rules (procd service data) are not seen; dropbear's / uhttpd's own
- * listen-address options are not read (a closed firewall port is the claim, not an open socket).
- */
 #ifndef OMNG_FWZONE_H
 #define OMNG_FWZONE_H
 
@@ -51,7 +12,7 @@ extern const struct omng_fw_home omng_fw_homes[];
 
 /* ---- the plan (PURE) ---- */
 #define OMNG_FW_OPS 48
-enum omng_fw_opk { OMNG_FW_DELETE, OMNG_FW_ADD_LIST, OMNG_FW_DEL_LIST };   /* ucf's op enum is MIPS-only */
+enum omng_fw_opk { OMNG_FW_DELETE, OMNG_FW_ADD_LIST, OMNG_FW_DEL_LIST };   /* ucf's op enum is NG_SYS */
 struct omng_fw_op { enum omng_fw_opk op; char sec[24], opt[16], val[64]; };
 struct omng_fw_plan {
 	u32 nfw, nnet;

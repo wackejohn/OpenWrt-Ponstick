@@ -552,11 +552,35 @@ function putAt(doc, path, val, remove) {
 		}
 		let y = x[k];
 		if (typeof y === 'string') { let q; try { q = JSON.parse(y); } catch (e) { return; } go(q, i + 1); x[k] = JSON.stringify(q) + /\s*$/.exec(y)[0]; return; }
-		if (y == null) y = x[k] = /^[0-9]+$/.test(String(path[i + 1])) ? [] : {};
+		if (y == null) y = x[k] = {};   /* (a list is begun by addAt: the key of a map may be a number too) */
 		go(y, i + 1);
 	};
 	go(d, 0);
 	return d;
+}
+/* a statement's row with attribute n of its instance inst = val. A value stands in ONE place of a row: under comK (every instance shows
+ * it) or under perK for each instance, never in both (the loader refuses that) */
+function rowWith(row, ids, comK, perK, inst, n, val) {
+	const r = clone(row), com = r[comK] || {}, per = r[perK] || {}, a = String(n);
+	ids.forEach(function(id) {
+		const at = per[id] = per[id] || {};
+		if (!(a in at) && a in com) at[a] = com[a];
+	});
+	per[inst][a] = val;
+	delete com[a];
+	if (ids.every(function(id) { return per[id][a] === val; })) {
+		com[a] = val;
+		ids.forEach(function(id) { delete per[id][a]; });
+	}
+	Object.keys(per).forEach(function(id) { if (!Object.keys(per[id]).length) delete per[id]; });
+	if (Object.keys(com).length) r[comK] = com; else delete r[comK];
+	if (Object.keys(per).length) r[perK] = per; else delete r[perK];
+	return r;
+}
+/* one more item at the end of a list, there or not */
+function addAt(doc, listPath, item) {
+	const l = atPath(doc, listPath);
+	return putAt(doc, listPath, (Array.isArray(l) ? l : []).concat([ item ]));
 }
 
 /* the place of a shown entity in doc (root: the document's member whose statements are listed) -> { path (the object holding the
@@ -675,8 +699,7 @@ function shownAdd(schema, doc, pl, cls, inst, vals) {
 		else if (m.k === pl.idsK) row[m.k] = [ +inst ];
 		else if (m.k === pl.valK && Object.keys(vals).length) row[m.k] = vals;
 	});
-	const rows = atPath(doc, pl.path.concat([ pl.rowsK ]));
-	let d = putAt(doc, pl.path.concat([ pl.rowsK, String(Array.isArray(rows) ? rows.length : 0) ]), row);
+	let d = addAt(doc, pl.path.concat([ pl.rowsK ]), row);
 	const sh = atPath(d, pl.path.concat([ pl.showsK ]));
 	const list = Array.isArray(sh) ? sh.map(Number) : [];
 	if (list.indexOf(+cls) < 0) {
@@ -1292,7 +1315,7 @@ function viewOf(hexv, attr) {
  * or { error } */
 function readBytes(s, attr, width) {
 	const t = String(s).trim(), ty = String((attr && attr.type) || '').toUpperCase();
-	let h = null, said = '';
+	let h = null, said = '', text = (ty === 'STR');
 	if (/^0x[0-9a-f]+$/i.test(t)) { h = t.slice(2).toLowerCase(); if (h.length & 1) h = '0' + h; said = _('bytes %s').format('0x' + h); }
 	else if (/^[0-9]+$/.test(t) && ty !== 'STR' && width) {
 		h = (+t).toString(16); if (h.length & 1) h = '0' + h; said = _('the number %s').format(t);
@@ -1301,6 +1324,7 @@ function readBytes(s, attr, width) {
 	else if (t !== '') {
 		h = '';
 		for (let i = 0; i < t.length; i++) h += ('0' + (t.charCodeAt(i) & 255).toString(16)).slice(-2);
+		text = true;
 		said = _('the text "%s"').format(t);
 	}
 	if (h == null)
@@ -1311,10 +1335,76 @@ function readBytes(s, attr, width) {
 			if (/^0+$/.test(h.slice(0, h.length - width * 2))) h = h.slice(h.length - width * 2);
 			else return { error: N_(width, 'This holds %d byte.', 'This holds %d bytes.').format(width) };
 		}
-		h = (ty === 'STR') ? (h + '00'.repeat(width)).slice(0, width * 2) : ('00'.repeat(width) + h).slice(-width * 2);
+		/* (a text starts at the first byte, a number ends at the last) */
+		h = text ? (h + '00'.repeat(width)).slice(0, width * 2) : ('00'.repeat(width) + h).slice(-width * 2);
 	}
 	/* (what it understood, as the value reads everywhere: a number "48 (0x30)", a text in quotes, bytes 0x…) */
 	return { hex: h, said: (attr && attr.type) ? said_() : said };
+}
+
+/* AN IDENTITY CELL. Its place in a document, from the schema alone: whether the document states the cell or not
+ * -> { row: the schema's row (coord, kind, width), cms: the members a cell has, path } | null */
+function cellPlace(schema, coord, root) {
+	const T = tables(schema), row = ((schema && schema.cells) || []).filter(function(c) { return c.coord === coord; })[0];
+	const top = ((T['pf_doc.TOP_KEYS'] || {}).members || []).filter(function(m) { return m.k === root; })[0];
+	let hit = null;
+	((top && top.t && top.t.of) || []).forEach(function(id) { ((T[id] || {}).members || []).forEach(function(m) {
+		if (!hit && row && m.t && m.t.t === 'map' && m.t.key && m.t.key.t === 'coord')
+			hit = { row: row, cms: (T[(m.t.val && m.t.val.of || [])[0]] || {}).members || [], path: [ root, m.k, coord ] };
+	}); });
+	return hit;
+}
+
+/* the member of a cell that holds a value of one form ('num', 'text', 'hex') */
+function cellMember(cms, form) {
+	return ((cms || []).filter(function(x) { return P(x).state === 'value' && x.t && x.t.t === form; })[0] || {}).k;
+}
+
+/* the text a field's bytes are: printable, no blank at either end, zero bytes behind it; '' = they are no text */
+function plainText(h) {
+	const b = String(h).toLowerCase().replace(/(00)+$/, '');
+	let t = '';
+	for (let i = 0; i < b.length; i += 2) {
+		const c = parseInt(b.slice(i, i + 2), 16);
+		if (!(c >= 0x20 && c < 0x7f)) return '';
+		t += String.fromCharCode(c);
+	}
+	return t.trim() === t ? t : '';
+}
+
+/* the bytes of a field as its cell's value: a number, a text (the equipment id's with the bytes some ONTs send behind it), else
+ * all its bytes */
+function cellOf(row, cms, h) {
+	const cell = {}, t = plainText(h), zero = /^((?:..)*?)00/.exec(h), end = zero ? zero[1].length : 0;
+	if (/^(num|flag)$/.test(row.kind)) cell[cellMember(cms, 'num')] = parseInt(h, 16);
+	else if (t !== '') cell[cellMember(cms, 'text')] = t;
+	else if (row.coord === '257.1' && end && plainText(h.slice(0, end)) !== '') {
+		cell[cellMember(cms, 'text')] = plainText(h.slice(0, end));
+		cell.behind = String(h).slice(end).toLowerCase().replace(/(00)+$/, '');
+	}
+	else cell[cellMember(cms, 'hex')] = (String(h).toLowerCase() + '00'.repeat(row.width || 0)).slice(0, Math.max(h.length, 2 * (row.width || 0)));
+	return cell;
+}
+
+/* what a person typed for a cell -> { cell, said } or { error }: a number; bytes, 0x and all of the field's (any number of them
+ * where the field is no text by itself); else a text. Both start at the field's first byte */
+function cellTyped(row, cms, s) {
+	const t = String(s).trim(), w = row.width || 0, digits = t.replace(/^0x/i, '');
+	let h = '';
+	if (/^(num|flag)$/.test(row.kind)) {
+		const cell = {};
+		if (!/^[0-9]+$/.test(t)) return { error: _('Type a number.') };
+		cell[cellMember(cms, 'num')] = +t;
+		return { cell: cell, said: t };
+	}
+	if (/^([0-9a-f]{2})+$/i.test(digits) && (digits.length === 2 * w || (digits !== t && row.kind !== 'text')))
+		h = digits.toLowerCase();
+	else
+		for (let i = 0; i < t.length; i++) h += ('0' + t.charCodeAt(i).toString(16)).slice(-2);
+	if (t === '' || /[^\x20-\x7e]/.test(t)) return { error: _('Type a number, a text, or bytes such as 0x2f.') };
+	if (h.length > 2 * w) return { error: N_(w, 'This holds %d byte.', 'This holds %d bytes.').format(w) };
+	const cell = cellOf(row, cms, h), text = cell[cellMember(cms, 'text')];
+	return { cell: cell, said: text != null ? '"' + text + '"' : '0x' + cell[cellMember(cms, 'hex')] };
 }
 
 /* a statement's words, read through the schema (forms, presentation, words) and the class layouts:
@@ -1672,25 +1762,6 @@ function studio(o) {
 		}));
 	};
 	const LB = function() { return B ? leaves(o.schema, o.layouts, B) : []; };
-	/* write at a path of a document (a text holding a document: parsed, written, put back as text) -> a new document */
-	const withAt = function(doc, path, val, remove) {
-		const d = clone(doc);
-		const go = function(x, i) {
-			const k = path[i];
-			if (i === path.length - 1) {
-				if (Array.isArray(x)) { if (remove) x.splice(+k, 1); else if (+k >= x.length) x.push(val); else x[+k] = val; }
-				else if (remove) delete x[k]; else x[k] = val;
-				return;
-			}
-			let y = x[k];
-			if (typeof y === 'string') { let q; try { q = JSON.parse(y); } catch (e) { return; } go(q, i + 1); x[k] = JSON.stringify(q); return; }
-			if (y == null) y = x[k] = /^[0-9]+$/.test(String(path[i + 1])) ? [] : {};
-			go(y, i + 1);
-		};
-		go(d, 0);
-		return d;
-	};
-
 	/* the card: every change of this profile as a sentence, each with Undo */
 	const drawCard = function() {
 		const ch = changes(LB(), L0());
@@ -1708,14 +1779,14 @@ function studio(o) {
 	};
 	const undo = function(c) {
 		if (c.a && c.b)
-			D = withAt(D, c.b.path, c.a.value);
+			D = putAt(D, c.b.path, c.a.value);
 		else if (c.b && c.b.shown)   /* a shown entity: what adding it wrote goes with it */
 			D = shownRemove(o.schema, D, shownPlace(o.schema, D, 'model'), c.b.path, O0);
 		else if (c.b)
-			D = withAt(D, c.b.path, undefined, true);
+			D = putAt(D, c.b.path, undefined, true);
 		else if (c.a) {
 			/* put back what the model had: at its own path when that still holds, else its whole statement */
-			D = withAt(D, c.a.path, c.a.value);
+			D = putAt(D, c.a.path, c.a.value);
 		}
 		changed();
 	};
@@ -1805,23 +1876,9 @@ function studio(o) {
 		else if (l.kind === 'cell') {
 			const c = l.cell || {}, st = isObj(l.value) ? l.value : {};
 			const sm = (l.cms || []).filter(function(x) { return P(x).state === 'value' && x.k in st; })[0];
-			const cur = sm ? ((sm.t && sm.t.t === 'hex') ? '0x' + st[sm.k] : String(st[sm.k])) : '';
+			const cur = sm ? ((sm.t && sm.t.t === 'hex') ? (plainText(st[sm.k]) || '0x' + st[sm.k]) : String(st[sm.k])) : '';
 			input = E('input', { 'type': 'text', 'class': 'cbi-input-text', 'value': cur });
-			/* the value member that fits the cell's kind (the identity cells' table): a number, a text, else bytes */
-			const vm = function(tt) { return (l.cms || []).filter(function(x) { return P(x).state === 'value' && x.t && x.t.t === tt; })[0]; };
-			read = function() {
-				const t = input.value, cell = {};
-				if (/^(num|flag)$/.test(c.kind)) {
-					if (!/^[0-9]+$/.test(t.trim())) return { error: _('Type a number.') };
-					cell[(vm('num') || {}).k] = +t.trim();
-					return { cell: cell, said: t.trim() };
-				}
-				if (c.kind === 'text') { cell[(vm('text') || {}).k] = t; return { cell: cell, said: '"' + t + '"' }; }
-				const r = readBytes(t, null, c.width || null);
-				if (r.error) return r;
-				cell[(vm('hex') || {}).k] = r.hex;
-				return { cell: cell, said: r.said };
-			};
+			read = function() { return cellTyped(c, l.cms, input.value); };
 		}
 		else {
 			input = (l.form && l.form.t === 'word') ? selectOf((l.form.words || []).map(function(w) { return [ w, (l.choices && l.choices[w] != null) ? _(l.choices[w]) : w ]; }), l.value)
@@ -1841,15 +1898,15 @@ function studio(o) {
 				/* (kept: what is neither its state nor a note on it — its evidence, its per-OLT-type values) */
 				const keep = {};
 				(l.cms || []).forEach(function(x) { if (!P(x).state && !P(x).says && l.value && x.k in l.value) keep[x.k] = l.value[x.k]; });
-				return withAt(D, l.path, Object.assign(keep, r.cell));
+				return putAt(D, l.path, Object.assign(keep, r.cell));
 			}
-			if (l.kind === 'setting') return withAt(D, l.path, r.set);
+			if (l.kind === 'setting') return putAt(D, l.path, r.set);
 			const mo = li.moreOf();
 			const sameWhere = (mo.where === (l.words.where || 'upload')), sameUnder = same(mo.under.slice().sort(), (l.underNames || []).slice().sort());
 			if (sameWhere && sameUnder)
-				return withAt(D, l.path, r.hex);
+				return putAt(D, l.path, r.hex);
 			/* another place: a statement of its own beside the model's — the entity, its instances, the value where it is shown */
-			return addValue(o.schema, D, l, r.hex, mo, withAt);
+			return addValue(o.schema, D, l, r.hex, mo);
 		};
 		let seq = 0, last = null;
 		const check = function() {
@@ -1923,27 +1980,21 @@ function studio(o) {
 		top.forEach(function(m) { walk(m.t, [ m.k ]); });
 		return hit;
 	};
-	const listAt = function(path) { let x = D; for (let i = 0; i < path.length; i++) { x = x == null ? x : x[path[i]];
-		if (typeof x === 'string' && i + 1 < path.length) { try { x = JSON.parse(x); } catch (e) { return null; } } } return x; };
+	const listAt = function(path) { return atPath(D, path); };
 	const placeOk = function(pl) {
 		/* (the list's document must be there: a model without its list of entities cannot take a statement of one here) */
 		const up = pl ? listAt(pl.listPath.slice(0, -1)) : null;
 		return !!(pl && isObj(up));
 	};
 	const addItem = function(pl, item) {
-		const list = listAt(pl.listPath);
-		D = withAt(D, pl.listPath.concat([ String(Array.isArray(list) ? list.length : 0) ]), item);
+		D = addAt(D, pl.listPath, item);
 	};
 	const memberOf = function(pl, fn) { return pl.ms.filter(fn)[0] || null; };
 	const learn = function(d) {
-		if (d.cell) {   /* an identity value the model holds: its cell, in the value member that fits the cell's kind */
-			const l = leaves(o.schema, o.layouts, D).filter(function(x) { return x.kind === 'cell' && x.cell && x.cell.coord === d.coord; })[0];
-			const cms = l ? l.cms : [], c = d.cell || {}, cell = {};
-			const vm = function(tt) { return cms.filter(function(x) { return P(x).state === 'value' && x.t && x.t.t === tt; })[0]; };
-			if (/^(num|flag)$/.test(c.kind)) cell[(vm('num') || {}).k] = parseInt(d.orig, 16);
-			else if (c.kind === 'text') cell[(vm('text') || {}).k] = identText(d.orig).replace(/\\x[0-9a-f]{2}/g, '');
-			else cell[(vm('hex') || {}).k] = d.orig;
-			D = withAt(D, l ? l.path : [ 'model' ], cell);
+		if (d.cell) {   /* an identity value the model holds: its cell, stated by this profile */
+			const at = cellPlace(o.schema, d.coord, 'model');
+			if (!at) return false;
+			D = putAt(D, at.path, cellOf(at.row, at.cms, d.orig));
 			return true;
 		}
 		const pl = entityPlace();
@@ -1957,12 +2008,11 @@ function studio(o) {
 		const list = listAt(pl.listPath) || [];
 		const i = list.findIndex(function(it) { return isObj(it) && +it[cm.k] === +d.cls && Array.isArray(it[im.k]) && it[im.k].map(Number).indexOf(+d.inst) >= 0; });
 		if (i >= 0) {
-			const it = list[i], one = it[im.k].length === 1;
-			D = withAt(D, one ? pl.listPath.concat([ String(i), common.k, String(d.n) ]) : pl.listPath.concat([ String(i), per.k, String(d.inst), String(d.n) ]), d.orig);
+			D = putAt(D, pl.listPath.concat([ String(i) ]), rowWith(list[i], list[i][im.k], common.k, per.k, d.inst, d.n, d.orig));
 			return true;
 		}
 		D = addValue(o.schema, D, { tid: pl.tid, listPath: pl.listPath, cls: d.cls, attrN: d.n, words: { inst: [ d.inst ] } }, d.orig,
-			{ where: 'upload', under: [] }, withAt);
+			{ where: 'upload', under: [] });
 		return true;
 	};
 	const showToo = function(cls, recs) {
@@ -2065,8 +2115,12 @@ function studio(o) {
 		};
 		if (d1s.whose === 'own' && c.identity.length) {
 			const use = E('button', { 'type': 'button', 'class': 'btn cbi-button-action', 'data-act': 'd1-identity', 'title': _('Writes them as this unit\'s identity; Save & Apply keeps them, Undo is in the list'),
-				'click': function() { if (o.useIdentity) o.useIdentity(c.identity.map(function(d) { return { coord: d.coord, inst: d.inst, cell: d.cell || null, text: identText(d.orig) }; })); use.disabled = true;
-					use.parentNode.appendChild(E('span', { 'class': 'ppd-h' }, [ ' ', _('Done: they are this unit\'s identity once you save.') ])); } }, [ _('Use them') ]);
+				'click': function() {
+					/* (what an option of the unit cannot hold whole, this profile states) */
+					const left = o.useIdentity ? o.useIdentity(c.identity.map(function(d) { return { coord: d.coord, inst: d.inst, cell: d.cell || null, orig: d.orig, text: identText(d.orig) }; })) : [];
+					if ((left || []).filter(function(d) { return learn(d); }).length) changed();
+					use.disabled = true;
+					use.parentNode.appendChild(E('span', { 'class': 'ppd-h' }, [ ' ', _('Save to use these values as this unit\'s identity.') ])); } }, [ _('Use them') ]);
 			kids.push(grp('identity', _('The original\'s identity'), _('kept on this module, never shared'),
 				c.identity.map(function(d) { return E('li', { 'class': 'ppd-st' }, [ E('div', { 'class': 'ppd-hit-t' }, [ d.what + ': ' + (d.secret ? '••••••••' : viewOf(d.orig, d.attr)) ]) ]); }),
 				E('div', { 'class': 'ppd-acts' }, [ use ])));
@@ -2193,8 +2247,7 @@ function studio(o) {
 				else if (t.t === 'instance' && s.inst != null) item[x.k] = +s.inst;
 				else if (t.t === 'num' && t.max === 255 && result != null) item[x.k] = +result;
 			});
-			const list = listAt([ 'model', m.k ]);
-			D = withAt(D, [ 'model', m.k, String(Array.isArray(list) ? list.length : 0) ], item);
+			D = addAt(D, [ 'model', m.k ], item);
 			changed();
 			return true;
 		},
@@ -2234,10 +2287,7 @@ function modeNames(schema, doc) {
 	return out;
 }
 
-/* a value shown in another place than the model's: a statement of its own beside the model's — its entity table's class member,
- * its instance list, its mode list, and the member(s) of attribute -> bytes whose presentation carries the chosen tag (upload,
- * read, both) — all found by their forms and presentation, none by name */
-function addValue(schema, doc, l, hexv, mo, withAt) {
+function addValue(schema, doc, l, hexv, mo) {
 	const T = tables(schema), ms = (T[l.tid] && T[l.tid].members) || [];
 	const find = function(fn) { return ms.filter(fn)[0] || null; };
 	const clsM = find(function(m) { return m.t && m.t.t === 'class'; });
@@ -2252,9 +2302,7 @@ function addValue(schema, doc, l, hexv, mo, withAt) {
 		const vm = find(function(m) { return m.t && m.t.t === 'map' && m.t.key && m.t.key.t === 'attr' && P(m).tag === tg; });
 		if (vm) { item[vm.k] = {}; item[vm.k][String(l.attrN)] = hexv; }
 	});
-	const list = (function() { let x = doc; for (let i = 0; i < l.listPath.length; i++) { x = x == null ? x : x[l.listPath[i]];
-		if (typeof x === 'string' && i + 1 < l.listPath.length) { try { x = JSON.parse(x); } catch (e) { x = null; } } } return x; })();
-	return withAt(doc, l.listPath.concat([ String(Array.isArray(list) ? list.length : 0) ]), item);
+	return addAt(doc, l.listPath, item);
 }
 
 /* the instances a document states of a class: in every object whose class member (form `class`) is `cls`, each value of a member

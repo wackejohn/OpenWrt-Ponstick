@@ -4,7 +4,7 @@
 import { readfile, lsdir } from 'fs';
 
 const src = readfile(ARGV[0]) ?? '', dir = ARGV[1];
-const from = index(src, 'const MIB_AUTO'), to = index(src, 'function mib_templates()');
+const from = index(src, 'const MIB_TPL_INI_RE'), to = index(src, 'function mib_templates()');
 if (from < 0 || to < from)
 	die('mib_templates.uc: no MIB-TEMPLATES block in ' + ARGV[0]);
 

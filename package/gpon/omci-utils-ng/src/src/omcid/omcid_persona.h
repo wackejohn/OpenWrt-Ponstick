@@ -433,9 +433,9 @@ struct omcid_persona {
 	bool card_stated;
 	bool iop_set;                          /* DEVICE `iop_mask` stated */
 	u32 iop_mask;
-	const char *module_mib;                /* DEVICE `module_mib`: a template of /etc/mibs (exclusive with mib) */
-	const char *uni_type, *veip_layout, *pon_slot, *ip_hosts;   /* DEVICE: the module template's options, each the option's
-									 * own value (refused beside mib); NULL = not stated */
+	const char *uni_type, *veip_layout, *pon_slot, *ip_hosts;   /* DEVICE: the options of the module's own MIB, each the option's
+									 * own value; NULL = not stated */
+	bool gone;                             /* a profile document that still names a template (omcid_library.c MODEL_GONE) */
 	bool local;                            /* DEVICE: a local profile (/etc/omci-ng/models/x_<name>.json) */
 	const char *oem_id, *oem_label;
 	u8 oem_sha[32];
@@ -539,8 +539,8 @@ bool omcid_module_made(u16 cls);
 bool omcid_module_keeps(u16 cls);
 bool omcid_persona_module_gives(u16 cls);
 bool omcid_persona_inst_states(u16 cls);
-bool omcid_persona_names_class(u16 cls);   /* ours (prx300): its class set, an own class entry or a row in force names cls */
-bool omcid_persona_row_gives(u16 cls, u16 id);   /* ours (prx300): a list row in force of cls holds instance id */
+bool omcid_persona_names_class(u16 cls);
+bool omcid_persona_row_gives(u16 cls, u16 id);
 bool omcid_persona_inst_line(u16 cls, bool model_text);
 /* ... and of a template line the class test passed, its instance inst — read AFTER the owner's transform (its slot): a class in
  * its ids alone lays the line iff a row in force gives that id (the closure open); every other class, and an engine-owned one

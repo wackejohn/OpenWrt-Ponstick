@@ -14,60 +14,63 @@ below about the files is exact; the hints in sections 8-9 come from earlier repo
   `/proc/driver/onu/gtc`, `gtc_clear`, `merge` (its dump drains packet-engine FIFO entries) and `gtcag` (clears latched
   alarms; `latch` tier, off by default). It never configures the module.
 - It NEVER collects passwords or keys, in any mode: the PLOAM-password verbs `gtcpg`, `gtccg` and the wake-on-LAN one
-  `wolcg` are refused, as are the AES key registers (GTC 0x040-0x04C); log lines have `password=`/`key=`-style values
-  replaced by `<redacted>`. Credentials met elsewhere the logger blanks itself: in the OMCI recording and the MIB
+  `wolcg` are refused, as are the AES key registers (GTC 0x040-0x04C); log lines lose `password=`/`key=`-style values
+  (`<redacted>`). Credentials met elsewhere the logger blanks itself: in the OMCI recording and the MIB
   dump (ONU-G and circuit-pack serial, logical ONU ID / password; the whole of MEs 65530, 148, 250, 65296, 65317, 65323, 65349; ME 247
   attribute 10; password-named attributes), in JSON documents (`"secret": true` — a PLOAM Password / Encryption_Key row
   keeps its timing, loses `info` / `credential` —, keys naming loid / passw /
   pwd / goi / secret / frame / payload / psk), and in UCI / U-Boot lines (those names, the stored EEPROM images
-  `sfp_a2_info` / `sfp_a0_low_128` / `sfp_snapshot`, `gpon.onu.olt_image_sink` (an ftp URL may hold a password; the whole value, anywhere), any value with 32+ hex digits but a custom profile's items) → `<blanked>`. A shape it
+  `sfp_a2_info` / `sfp_a0_low_128` / `sfp_snapshot`, `gpon.onu.olt_image_sink`, any value with 32+ hex digits but a custom profile's items) → `<blanked>`. A shape it
   cannot parse is left out. A `uci show` value its option's own rules refuse is never quoted, in any mode: `<refused>` (a list,
   item by item); a device name the logger could not check (no library.json: omcid down) reads `<unjudged>`, not quoted.
   It never copies the OLT's software image (`gpe_omci_dl_data`) or `/proc/net/nf_conntrack` (only its count), and never
   reads a board EEPROM chip's copies (`/proc/driver/sfp_i2c/chip_a0`, `/etc/omci-ng/chip_a0.journal`, `chip_a0.original`:
   the chip's whole A0h, its serial included), in any mode.
 - **Never included, even with consent: the GPON serial number (only its 4-letter vendor code is kept), the PLOAM password,
-  the LOID and the LOID password.** They read `HWTC********`, `<loid>`, `<credential>`. A LOID or password that is an
-  ordinary word or number (`user`, `default`, `100000`) in the module's own text (logs, CLI replies, `/proc`) reads
-  `<credential>` only where it is printed as one (after a credential's name: `omci_lpwd=…`, `Setting LOID Password: …`); the
-  same word elsewhere in that text is ordinary text, left as it is.
+  the LOID and the LOID password.** They read `HWTC********`, `<loid>`, `<credential>`, `<blanked>`; in a report without
+  personal data each says which it is, in every place: `<ploam-password>`, `<loid>`, `<loid-password>`, `<calibration>`,
+  `<eeprom-image>`, `<firmware-url>`, `<key>`, `<password>`, `<token>`, `<serial>` (the general words: not known which). A LOID or
+  password that is an ordinary word or number (`user`, `100000`) is masked in the module's own text only where it is printed as
+  one (`omci_lpwd=…`, `Setting LOID Password: …`); elsewhere it is ordinary text, left as it is.
   A credential is known by its bytes, in any spelling: escaped as `\xHH` (`ZQ\x20…`), with JSON escapes, or as the hex of
   its bytes (the serial's text, a password's; contiguous, or in pairs apart by a blank, `:` or `-`, maybe `0x`-prefixed — the
   boot loader's form). Inside any configured value (`uci show`, the U-Boot env: a custom profile's item, `gpon.onu.ont_version`,
-  any option) and any string of a JSON document it takes that value or string with it (`<blanked>`) — an ordinary word or
-  number there when it stands as a whole word in the exact bytes learned; in any other text it reads `<credential>`. Every
-  report is written with the credentials read first — by the logger's run, and by `--pack-only` (LuCI's report while the
-  logger is stopped, the consent re-pack) itself.
+  any option) and any string of a JSON document it takes that value or string with it — an ordinary word or
+  number there when it stands as a whole word in the exact bytes learned.
 - **Other modules on the fibre: never themselves, in any mode.** A broadcast PLOAM for another module (Assign_ONU-ID,
   Serial_Number_Mask, Disable_Serial_Number) reads `target=other neighbour=A` (`B`, … `AA` …: the order this boot first
-  saw it — the same module, the same letter, all boot) and keeps its 4-letter `maker`: never its ONU-ID or serial
+  saw it, the same letter all boot) and keeps its 4-letter `maker`: never its ONU-ID or serial
   (`target=unknown` = before this module sent its own serial; the module's own keeps `assign=N target=self`).
 - **Maker codes are kept, in every mode** (they identify no user; they show which identity and OLT behaviour apply): the
   serial's first four (`INDEX.txt` `serial_vendor=`), the vendor id the module sends (`gpon.onu.vendor_id`, omcid's
   `vendor=`, ONU-G 256 attr 1, circuit pack 6 attr 5, its change in `profile.json`) and the OLT's (omcid.json `olt.vendor_id`, monitor `olt_vendor`, OLT-G
   131 attr 1).
 - **Personal data only with consent.** Each run's `CONSENT` file names its mode:
-  - `personal data: masked (no consent)` (the default): GPON serial → its 4-letter vendor code + `********`; MAC →
-    `OUI:xx:xx:xx`; IP addresses → a role such as `<lct-ip>` or `<ip-N>` / `<ip6-N>` (one per address); LOID, DUID, host names, user names, DHCP client names, the SFP vendor serial → `<loid>`, `<duid>`,
-    `<hostname>`, `<username>`, `<client-name>`, `<vendor-sn>`; an SSH key's fingerprint in a login line → `<ssh-key-N>` (one per
-    key); names and notes the owner typed in `uci show system / network / dhcp / firewall` (descriptions, leases, domains, rules,
-    client ids) → `<owner-text>` (OpenWrt's own names stay); `gtcpig` `pon_id` and `lanpmcg` `mac_addr` →
-    `<withheld>`; packet-buffer words in `/proc/driver/onu/ssb` → `****`; the address tables `gpe_shortfwdmac`,
+  - `personal data: masked (no consent)` (the default). **A masked value has a name: the same name = the same value,
+    in every file and run of this report** (numbered as they appeared; another report numbers anew). GPON serial →
+    `HWTC********#own` (the configured or registered one; `#own-2` = it had two: they differ) or `#N`; MAC → `OUI:xx:xx:xx#host`,
+    `#lct0` … (the module's own, by interface) or `#N` (`lanpmcg` `mac_addr` too); IP addresses → a role such as `<lct-ip>`, or `<private-ip-N>`,
+    `<cgnat-ip-N>` (behind the operator's NAT), `<public-ip-N>`, `<linklocal-ip-N>`, `<group-N>` (a multicast group), `<ip6-N>`;
+    DUID, host names, user names, DHCP client names, the SFP vendor serial → `<duid>`,
+    `<hostname>`, `<username>`, `<client-name>`, `<vendor-sn>`; an SSH key's fingerprint in a login line → `<ssh-key-N>`; names and notes the owner typed in `uci show system / network / dhcp / firewall` (descriptions, leases, domains, rules,
+    client ids) → `<owner-text>` (OpenWrt's own names stay); `gtcpig` `pon_id` → `<pon-id-N>` (another N =
+    another OLT port); packet-buffer words in `/proc/driver/onu/ssb` → `****`; the address tables
     `gpe_shortfwdmacalt`, `gpe_shortfwdmacmc`, `gpe_shortfwdipv4`, `gpe_ipv6reduct`,
     `gpe_ipv6reducthash`, `gpe_dsmcipv4`, `gpe_macfilter` and `/proc/net/route`, `ipv6_route`, `if_inet6` are not read;
-    `gpe_shortfwdipv4mc` is read with its `ip_address` column `<withheld>`;
+    `gpe_shortfwdipv4mc` is read, its `ip_address` as `<group-N>`, and `gpe_shortfwdmac`, its `mac_address` as `OUI:xx:xx:xx#N`;
     in the MIB and OMCI recording the SERVICE STRUCTURE is kept (ME pointers, GEM / T-CONT / Alloc-IDs, VLAN rules,
-    queues) and identity / address attributes read `[masked: personal, no consent]` (an ME class the logger does not
-    know is masked whole; an extended-format record by the same per-attribute rule); omci-ng documents keep only their diagnostic fields; the identity texts — the owner's
+    queues) and identity / address attributes read `[masked: NAME]` with the name above, or `[masked: personal, no consent]` (a class the
+    logger does not know: whole). Credentials there: `[blanked: serial HWTC********#own]`, `[blanked: LOID, the configured one]` /
+    `not the configured one` / `none is configured` (compared on the module; LOID password alike), `[blanked: credential]`; omci-ng documents keep only their diagnostic fields; the identity texts — the owner's
     (`gpon.onu.equipment_id`, `ont_version`, `omcid_version`, `omcid_version2`) and the OLT's (omcid.json `olt` equipment
     id, version) — read `<equipment_id>`, `<ont_version>`, `<sw_version_0>`, `<sw_version_1>`, `<olt.equipment_id>`,
-    `<olt.version>` in any line (BUILD.txt, syslog): one placeholder = one value, so equal values still read equal. The
+    `<olt.version>` in any line (BUILD.txt, syslog). The
     card identity of the operator's ONT (`gpon.onu.unit_cell`, items `CLASS.INSTANCE.ATTR=VALUE`) reads `<unit_cell>` for every
     value in any line and as the hex of its bytes, but a circuit pack's vendor id (`6.I.5`, a maker code). A
     custom profile (`gpon.u_NAME`, `config profile`): its name and label read `<profile.name>`, `<profile.label>` in
     `uci show`, whatever their length; the name also as a whole word anywhere else (`gpon.onu.persona`, a document, a log
     line), and wherever our programs print a profile's name (after `custom profile`, `persona`, `names`, in `gpon.u_NAME.`)
-    even when the configuration no longer has it; no program of the module logs a custom profile's label (a label in a log line is masked from 4 characters on);
+    even when the configuration no longer has it; the label too as a whole word anywhere (from 3 characters on);
     omcid's start lines name the MODEL's label — an installed model's reads `<model.label>`. Each list
     item is judged alone: a personal `cell` (equipment id, versions) reads `COORD=<equipment_id>` …, an option the logger
     does not know `<profile.OPTION>`; `base`, `class`, `attr`, `answer`, `policy`, `fact` and the other cells (TM option,
@@ -130,7 +133,8 @@ from): `state` = `starting` · `baseline` (collecting 5 min of dark first) · `w
 `no_o5` (5 min of light without O5: a complete failure capture) · `o5_settling` · `ready` (20 min after light with O5);
 `ready`, `ploam`/`max_ploam` (O-state now / highest), `lit`, `attempts` (light after 5+ min dark = a new attempt),
 `light_up`, `dark_before_s`, `dark_ok` (dark baseline captured), `baseline_tick`/`baseline_kept` (its snapshot: 1 kept, 0 deleted,
-`baseline_lost` says why), `o5_first_up`, `o5_total_s`, `o5_entries`, `o5_losses`, `o5_slow_ticks` (those kept), `ready_at_up`, `now_up`,
+`baseline_lost` says why), `o5_first_up`, `o5_total_s`, `o5_entries`, `o5_losses` (exits from O5: a 5-s tick out of O5, or the
+driver's PLOAM state change stamp moved between two ticks in O5 — an exit undone within the tick; two inside one tick count as one), `o5_slow_ticks` (those kept), `ready_at_up`, `now_up`,
 `tick`, `evicted`, `history_from_up` (unbroken snapshots from this uptime), `pack_seq`. Uptimes in s; -1 = not yet.
 `memory` (only when a count is non-zero): `yield_kb`,
 `trims`/`trimmed_kb` (files deleted for memory alone), `first_trim_up`/`last_trim_up`, `low_reads`, `min_avail_kb`,
@@ -139,7 +143,7 @@ from): `state` = `starting` · `baseline` (collecting 5 min of dark first) · `w
 `… requested by …`: an upgrade, SSH) · `panic` (an oops / panic record) · `unrequested` (a warm reset nobody asked for: the watchdog after a hang or after the thrash of very low memory)
 · `no_console` (power-up: nothing kept); `rebootcause=` the monitor's code (1 not in O5, 2 OMCI FIFO overflow, 3 omcid
 restart, 4 packet-engine error), `oom_kills=`, `memory_low=` the logger's last low-memory line, `last_line=` the console's last. `assist` (`assist.json bytes=…`, or
-`not collected:` and why — `not run, the unit is short of memory (MemAvailable N kB)`: tried again at the next pack). `service_map`, `profile`, `library`, `agent`, `drops`, `flash`, `model` (likewise).
+`not collected:` and why — `not run, the unit is short of memory (MemAvailable N kB)`: tried again at the next pack, as after `another omci tool was running`). `service_map`, `profile`, `library`, `agent`, `drops`, `flash`, `model` (likewise).
 `last_resort` — the last-resort settings in force when the archive was packed, each with who set it (`you`, `module` = a
 fix of the Connection assistant, `model`, `auto` = the module repaired the line itself — `applied_fixes` `auto.deact_omcc`
 names the OMCC version it replaced), `none`, `unknown` (the assistant could not read the module's option table) or
@@ -229,10 +233,13 @@ plan/routed/module, `why`), `lan`, `services[]` per OLT-side bridge port: `gems`
 `purpose` (tv / voice / management = stated by what the OLT created; `internet` only for a line's ONE delivered unnamed
 service, `purpose_src` `only_service`: with two or more each is `unknown`, the page titling it by the OLT's VLAN), `us[]` (a
 router form is listed only when the router's frames of it reach that service), `plan.olt[]` (the OLT's pairs: empty = its rules give the router nothing, an
-HGU profile), `decision` (`passed` VLANs unchanged · `translated` · `routed` from a port the module lacks · `stored_only` · `owner_override` ·
+HGU profile), `decision` (`passed` VLANs unchanged · `translated` · `routed` from a port the module lacks · `joined` = the OLT set it up for another
+port of its own ONT (`bridge` is the OLT's) and the module took it into the router's bridge: it reaches the router with the operator's VLAN (`rules` R5,
+also where the user's setting decides the form) · `admitted` = the module added its VLAN to the router port's filter · `stored_only` · `owner_override` ·
 `not_delivered`), `router` (what the router sends), `delivered` (set-up: `yes` both ways, `no` + `reason`: `needs_uni` /
 `needs_phone` / `needs_rf` = a port the module lacks, `module_ip_host`, `no_vlan_match`, `owner_setting`, `olt_incomplete` …,
-`owner_off` = the user chose "Do not deliver" (§8); TV
+`same_vlan` = the router has that VLAN from another service, `router_vlan_rule` = a service of another port whose VLAN the router port's rules would
+change, `owner_off` = the user chose "Do not deliver" (§8); TV
 seen: `traffic`), `delivery` (as the router RECEIVES it: `choice` `tagged` · `untagged` · `vlan` (`router.vid`) · `stacked` (two
 tags) · `nested` (the router's own VLAN, carried inside the operator's) · `any` ·
 `none`; `by` `engine` = the module's own · `owner` = a setting; `olt_vid` = the VLAN a setting keys on), `ip_host` (a VLAN the
@@ -255,8 +262,8 @@ Two tags: `double_tagged` = what the OLT's rules at the router's port do with th
 rule names (`dropped` = as the operator's own ONT does: not the module), `services[].stacked[]` = the two-tag forms that pass
 (`router_outer` → `olt_outer`, `inner` kept, `tpid`).
 
-**The identity: what the OLT sees** (`persona.json` `persona`, `owner.json` `owner`, `profile.json`, `library.json`; until r684
-the member `persona` was inside `omcid.json`). `persona.cells[]`, one row (`id`) per value the OLT reads, layout setting and
+**The identity: what the OLT sees** (`persona.json` `persona`, `owner.json` `owner`, `profile.json`, `library.json`).
+`persona.cells[]`, one row (`id`) per value the OLT reads, layout setting and
 answer rule: `model` (the base's: `value`, `hex`, `state` `value` / `per unit` / `not known`, `source`, `words`), `owner` (the
 user's, `store` `unit` / `profile`; null = none), `in_force` (`value`, `hex`, `from` `unit` / `profile` / `model` / `family` /
 `module`), `same` (true = the user's value is what applies without it), `runs` (what the module runs, where it differs). Each
@@ -279,7 +286,7 @@ what the base is chosen from (`devices[]`: `family`, `grade`, `lines`, `operator
 A custom profile may SHOW an entity the original lacks (its rows of a class listed in `instances.ids_alone`): the OLT finds it in
 the MIB upload after the original's, a Get is answered from its values, a Set kept; nothing reaches the hardware (an ME 336 so
 shown never makes the module sleep). A profile whose rows the loader refuses is not installed: the refusal names the class.
-`profile.json` = the identity as an export (`device` with the changes folded in, `based_on`, `changes`, `line`, `verdict`; one holding a credential is refused: `profile=` names the field); without consent only `based_on` (name, key) and
+`profile.json` = the identity as an export (`device` with the changes folded in, `based_on`, `changes`, `line`, `verdict`; one holding a credential is refused: `profile=` names the field and the kind of value found there — `this unit's own value: the GPON serial`, `what looks like a MAC address` … — never the value); without consent only `based_on` (name, key) and
 the changes whose value is diagnostic — the vendor id's among them, no other label value (`withheld` = how many left out).
 
 **`drops.json` (archive root).** One record per exit from O5 (`trigger` `o5_exit`, `from`→`to`) or host-link drop
@@ -330,7 +337,8 @@ the user's TV delivery (`in_force`, `why`; `x` = switched off: `choosable.off` =
 (`imputed_bw`, `max_bw`, `cur_bw`) are BYTES/s (x 8 / 10^6 = Mbit/s); `present: false` = no TV; no address without consent),
 `boot.json` (each start-up step's time and result; `settings_held`, `failsafe_held`: the PON line is held down, and why), `uboot_env.json` (the boot loader settings: `state` ok · write_failed · copy_bad =
 one of two copies unusable · unreadable; this start's `writes` / `failed`; `last`: `error`, `tries`, `erase_ms`: data sheets give 130-150 typical,
-at most 650 on S25FL128S, 2000 on W25Q128; `identical` false is normal after a write),
+at most 650 on S25FL128S, 2000 on W25Q128; `identical` false is normal after a write;
+`earlier`: writes the flash did not take at the first try, over all starts, null = none),
 `cred_change.json` (written once per boot: whether serial, PLOAM password, LOID and LOID password CHANGED
 since the previous boot, and whether the PLOAM password is the vendor default — yes/no only, never a value; `state`
 `no_previous` = first boot, factory reset or upgrade without settings), `olt_requests.json` (omcid: what the OLT asked the module to do that it never does —
@@ -341,7 +349,7 @@ since the previous boot, and whether the PLOAM password is the vendor default �
 says why) + `version_derived` / `release` (HWNP), `kept_as` (`ram` / `stream` / `ram_and_stream` / `none`: whether a copy left
 the module; `capture_reason` why not in RAM), `stream` (a reader of the push as it arrives), `sink` (`gpon.onu.olt_image_sink`:
 `state`, `error`; `target` personal, never with its password)), `pretend` (after the OLT's Activate the module REPORTS that image as
-running; it never installs it) and `logical_id_check` (the OLT's LOID verdict: 1 accepted, 2 unknown, 3 wrong password, 4 in use)), `omcid.json` (how omcid configured itself at its start: the MIB template and why (`source` uci / persona = the base's own / auto / argv), its
+running; it never installs it) and `logical_id_check` (the OLT's LOID verdict: 1 accepted, 2 unknown, 3 wrong password, 4 in use)), `omcid.json` (how omcid configured itself at its start: the MIB template and why (`source` uci / auto / argv; whose choice it is: persona.json's cell `shape.template`), its
 changes to it (`transforms`, `slot`, `edits`: ids moved by pon_slot / veip_layout, the VEIP pointer, the identity bytes),
 the OMCC version, IOP mask, LCT port and log level with their source; `loaded` false + `error` = the template did not load
 (omcid exits, is restarted); `start`, `reregistrations`, `last_reload` (in-process reloads: by whom, why, result)),
@@ -359,16 +367,26 @@ settings as read, above). Not here: `mib.json` (`mib.log`, §4),
 - `service_map.json`: a service it calls delivered must have its GEMs, filters and rules in `vlan_hw`.
 - The raw packet-engine tables `===== /proc/driver/onu/gpe_bridge` (per-bridge FLOOD map: where unknown/broadcast frames
   go), `gpe_fidass` / `gpe_fidassmasked` (the forwarding id (FID) of each bridge/VLAN), `gpe_vlan` (VID→FID), `gpe_dsgem` /
-  `gpe_usgem` (GEM→FID) and `gpe_shortfwdmac` (LEARNED MAC→port: addresses, consent only). A MAC flip-flopping between
-  GEMs, or two VLANs in one FID, shows between slow ticks. `gpe_shortfwdipv4mc`: a row per joined IPv4 group; a playing
+  `gpe_usgem` (GEM→FID) and `gpe_shortfwdmac` (LEARNED MAC→port; the addresses by name, `bridge_port_index` empty = 0). One name on two bridge ports in two
+  slow ticks, or two VLANs in one FID: two services behind one gateway address, or a loop. `gpe_shortfwdipv4mc`: a row per joined IPv4 group; a playing
   channel needs one whose `fid` is the TV VLAN's FID (`gpe_fidass`) or 0 (VLAN-unaware: the mode while no ME 309 / 65531
   holds a dynamic ACL row, and on ALCL).
 - `===== per-bridge-port traffic (gpebptcg <i>)`: one `bp idx=… role=… tp_type=… tp=… egress_filter_mask=… ibp_good=…
   ibp_discard=… ebp_good=… ebp_discard=… learning_discard=…` line per bridge port, CUMULATIVE (difference two slow ticks).
   `ibp_*` = frames INTO the bridge from that port, `ebp_*` = frames the bridge sent OUT of it (`_discard` = dropped there).
+  `learning_discard` = frames dropped because their source address could not be learned: the port is at the OLT's address limit (ME 45 / 47
+  learning depth), or the one table of all bridges is full (1,024 addresses; count the rows of `gpe_shortfwdmac`). The line under the ports,
+  `fwd-table lrn_full_fwd=…`: 1 = with a full table such a frame goes on, not counted (omcid sets it while no port has an OLT limit);
+  0 = dropped: phone or internet that stops while `learning_discard` grows is this.
   `role=ip-host` (tp_type 0, tp 4) is the module's own IP host = LAN port 4 = the `host` interface; `gem` = a GEM port, `lan` =
   the router side. `egress_filter_mask` bit 0 set = IPv4 broadcast dropped toward that port. `gpe_bridgeport` (DA filter,
   tagging-filter enables), `gpe_lanport_vlan` (each LAN port's ext-VLAN enables) and `gpe_tagg` are dumped every slow tick too.
+- `===== QoS hardware and queue discards (omng qos_hw)` (a run's 1st slow tick, then every 30th): T-CONTs, egress queues
+  (thresholds, scheduler path, shaper), meters, each GEM port's queue; `===== queue discards (omng qos_hw --drops)` (the other
+  slow ticks): the same `drops` and only the queues that dropped. **Queue drops are here**: per queue `dir` (`up` = a T-CONT's,
+  `down` = the router port's), `dropped` (discarded when full, per colour, CUMULATIVE); `drops.up` / `.down` = totals, `busiest`
+  queue. Difference two slow ticks: a few hundred in a saturated transfer = that direction's bottleneck at work; a steady count
+  while idle is not. `tmu.drop_ps` is only the shared buffer's.
 
 `===== omcid-stall: … =====` (once per capture): `omcid_stall.txt`, what the OMCI daemon omcid was doing when the monitor
 restarted it because it had stopped taking the OLT's OMCI messages — per thread its state, kernel wait point, syscall, signal
@@ -380,9 +398,22 @@ masks and the CODE addresses on its stack (file+offset; never a data word). Its 
   `tx_mw` are already in mW (TX of this module ≈ 1.3-1.6 mW ≈ +1.5 dBm). `rx_offset`, `bias_current`,
   `modulation_current`, `laser_threshold` are driver codewords, not physical units.
 - **Temperature**: `mmltg` (laser) and `mmdtg` (chip) are in kelvin (325 K = 52 °C); `ddm.temp_c` in °C.
-- **The SFP EEPROM engine** (`/proc/driver/sfp_i2c/stats`): answers what the host router reads from the module
+- **The SFP EEPROM engine** (`/proc/driver/sfp_i2c/stats`): `router_eeprom: off` = the owner switched the router's access off
+  (`sfp_eeprom.default.router_eeprom`): the module does not use the router's I2C bus, there are no counters, `state: not present`
+  and `host_census: off` are no fault. `router_eeprom: id` = by the same setting the SoC's own I2C block answers, at 0x50 (A0h) alone: the
+  router reads the identity and no live values, and `state: not present` is no fault here either. `id_state: on` = it is on the bus
+  (`waiting for a quiet bus` for long = a line stays low: whose, this does not say); `id_reads` = reads begun, `id_offsets` = offsets
+  the router set, `id_rd_bytes` = bytes known to have gone out (the last ones of a read are not), `id_writes` = writes refused (more than an offset), `id_fresh` = fresh starts, one after
+  every read (`id_rests` = not at once back on the bus: a router that asks again
+  within some 20 us then gets no answer). The router lost a transfer: `id_cut` (it asked again too soon), `id_quiet` (it
+  stopped in the middle), `id_underrun` (the rest of a read was 0xFF), `id_overrun` (a byte it wrote was refused). A transfer that began
+  within a fresh start gets no answer and is not counted. `router_eeprom: full` (the default) = it answers what the host router reads from the module
   (`engine:` = where it runs); `txn` = I2C transactions, `rd_bytes`/`wr_bytes`, `timeouts`, `busy_ticks` at
   `count_hz` per second. A rising `timeouts` or `refused` while the host reports a missing or flapping module is the lead.
+  `rd_cut` = bytes of a read the engine gave up inside after it had acknowledged the address (each also one of `timeouts`): the
+  router got 1s for the rest of that byte — a status byte (A2h 110) read so shows TX fault and loss of signal set. A rising
+  `rd_cut` beside a router that takes the link down "for a TX fault" on a cage without those pins is the lead
+  (sfp_eeprom.default.a0_enh_options can stop such a router from polling them).
   `joined_late` = reads the engine reached after their start (`bit7_joins` = the latest it still serves), `strays` = wakes
   for something else (normal: ~1,500-2,000/s), `clock_only` = of those, the host's clock moving without the module's data
   line — another module's traffic on a shared clock line, ignored: a fact about the host, not a fault.
@@ -390,8 +421,10 @@ masks and the CODE addresses on its stack (file+offset; never a data word). Its 
   `host_a0` / `host_a2` = what answered 0x50 / 0x51 on the router's bus when the driver loaded, before the emulation started
   (`free` = nothing: the module answers · `occupied` = another device answers there: the module stays silent at that address ·
   `unknown` = no clear answer: the module listens and decides on the router's first read; `host_census: not run` = the
-  driver took no census); `host_hold: N longest_us U sda_low B` = N times a device held the router's clock low past 1 ms
-  during that census (waited up to 25 ms more: let go = the census went on; `+` after U = still held, the census stopped);
+  driver took no census); `host_hold: N longest_us U sda_low B` = N times the router's clock stayed low past 1 ms after
+  the census let go of it (waited up to 25 ms more; `+` after U = still low, it stopped);
+  `host_rise: N min_us A max_us B` = the clock's rise with nothing asked, after such a hold: a few us = a device held it,
+  over 100 = nobody pulls the bus up (a media converter): then `host_own_pullups: yes`, asked again with the module's;
   `bank` (A0h A2h, hex) = what each address does NOW (sfp_i2c.json `eeprom_state` says it in words): its
   address = answered, 0x80 + it (d0 / d1) = not decided yet (the router has not read the module since it started), ff = off;
   `foreign_ack` / `listen_free` / `listen_undecided` = the listening decisions (two foreign ACKs in a row
@@ -418,7 +451,7 @@ masks and the CODE addresses on its stack (file+offset; never a data word). Its 
   protect line did not follow: read the pads, §9) · `not_ready` · `nak` / `unchanged` (the chip is protected some other way:
   it cannot be written) · `verify` (it holds other values) · `unread` (not read back) · the monitor's own `journal` (its
   record not saved), `pending`, `unreadable`. `syslog.log`: `A0 vendor fields written into the module's own EEPROM chip` /
-  `… not written … (<fields>): <why>`, `chip test (sfp_i2c --chip-test): passed` / `FAILED` (a tester's check: one unused
+  `… not written … (<fields>): <why>`, `chip test (sfp_i2c --chip-test): passed` / `FAILED` (a check: one unused
   byte written, read back, put back). Field names only: a value never.
 - **Power saving** (ME 336): `gpon.onu.power_saving` (BUILD.txt; empty = `never`): `never` = the module stays awake whatever
   the OLT sets, `olt` = it dozes or sleeps as the OLT sets. `syslog.log`: `[omcid] The OLT set power saving (mode N): handed to
@@ -458,7 +491,7 @@ masks and the CODE addresses on its stack (file+offset; never a data word). Its 
    `rx_bytes`/`tx_bytes` between slow ticks: a GEM that stops climbing while HEALTH stays `PLOAM=5` stopped forwarding (its
    `port_id` → service, §6). With SEVERAL services follow each through the forwarding plane (§5, §9 "Several VLANs":
    a service in another bridge than the LAN port's has no upstream path; FIDs matter only for learned unicast). A router MAC moving between GEMs
-   in `gpe_shortfwdmac` (consent only) is a forwarding collision. `vlan_hw` disagreeing with `service_map.json` = the
+   in `gpe_shortfwdmac` is a forwarding collision. `vlan_hw` disagreeing with `service_map.json` = the
    hardware is not programmed as omcid decided.
 7. The system: `===== top` (CPU), `/proc/meminfo`, kernel errors (`Oops`, `Call Trace`, `BUG`, `RT throttling`), restarts
    of programs in `syslog.log`, `BUILD.txt` for the firmware and settings.
@@ -532,18 +565,17 @@ Correlate everything on uptime; a slow tick happens once a minute, so a counter 
   the label rows of `cells[]` `in_force.from: module` = no base in force; a change `refused` / `unused`; `evidence.match` `provisional`.
 - **The router sees no link until the module is re-seated**: `/proc/driver/onu/host_lane` (slow ticks). `an=off in_sync=yes
   decision=fallback` = the lane fell back to a forced link after 2.5 s without the router's auto-negotiation pages and stays
-  so until the lane is dark 4.5 s or the port is re-configured; a router that insists on negotiating gets no link. From r688
-  that forced link comes back at once after a loss (`fallback_resumes` counts it; before r688 each waited ~3 s for pages
-  again; `link=up decision=pending` for ~2.5 s after = the pages re-checked behind it). `an_first_try` = when the router's
+  so until the lane is dark 4.5 s or the port is re-configured; a router that insists on negotiating gets no link. That
+  forced link comes back at once after a loss (`fallback_resumes` counts it; `link=up decision=pending` for ~2.5 s after = the pages re-checked behind it). `an_first_try` = when the router's
   first page came since the port was set up: 0 none yet, N = at the Nth half-second poll after sync (`an_first_look=1`: within
   20 ms of sync, before poll N) — how soon this router negotiates. Counters
-  since load (`sync_losses`, `rekicks`, `an_fallbacks`, `an_pages`): compare two slow ticks. From r687 a loss of sync is
+  since load (`sync_losses`, `rekicks`, `an_fallbacks`, `an_pages`): compare two slow ticks. A loss of sync is
   confirmed before the router's link goes down: `loss_gone_reread` / `loss_gone_<N>ms` = over within N ms, absorbed (no
-  outage; before r687 each took the link down for about 0.5 s); `loss_down_1s` / `_10s` / `_longer` = the link went down, by how
+  outage); `loss_down_1s` / `_10s` / `_longer` = the link went down, by how
   long sync stayed away (`loss_down_open=1`: still away); `link` = what the router is given, `look` `confirming` / `down` = a
   loss being judged / watched. `rx_code_errors` (8b/10b errors; `_full` > 0 = more than counted) climbing = the electrical lane
   itself is poor (contacts, cage, the router's port), the likely cause of the losses.
-- **The shared-fibre measurement** (`/proc/driver/onu/pon_load`, slow ticks, from r687; totals only, never one home's):
+- **The shared-fibre measurement** (`/proc/driver/onu/pon_load`, slow ticks; totals only, never one home's):
   numbers since load, so difference two slow ticks. Upstream (`us_*`) and this module's own downstream (`ds_rx_*`, `ds_mc_*`
   the shared TV) are always read. The downstream sweep runs only when the user switched it on (`gpon.onu.pon_load_sweep`):
   `sweep_mode` 0 off · 1 on · 2 one sweep · 3 one slice; `sweeps` = figures made (`ds_foreign_bps_sum` / `sweeps` = the
@@ -616,9 +648,11 @@ Correlate everything on uptime; a slow tick happens once a minute, so a counter 
 - **A board's pin that does not do its job** (RX_LOS, the chip's write protect, module-present, tx_fault): BUILD.txt
   `===== SoC pads and GPIO lines …`. `pinconf-pins`: `pin N (ioN): mux M` = the pad's function, M its place in that pin's
   list: GPIO is `mux 1` on every pin but io1-io3 (GPIO at 0 and 1); `pinmux-pins` = who holds each pin; `gpio` = each line in
-  use (name, direction, level). From r703 a GPIO request switches its pad to GPIO (before, the pad kept its reset function).
+  use (name, direction, level). A GPIO request switches its pad to GPIO. Only io32-io45 listed, and `pin N is not registered` in the
+  kernel log = the kernel did not find the other pins (their bank's clock was off when it looked).
   Read: `io5` = RX_LOS to the router (`mux 1` once its line is taken) · `io34` = the board chip's write protect (`mux 0` =
-  still SPI: the chip cannot be unprotected, `chip_write` `wp_control`) · `io32` = the serial console's TX (`mux 0`) unless the
+  still SPI: the chip cannot be unprotected, `chip_write` `wp_control`) · `io3` = held low, `gpio-3 … out lo` (on the Zyxel PMG3000-D20B it
+  seems to be module-present: without it a MikroTik RB5009 finds no module) · `io32` = the serial console's TX (`mux 0`) unless the
   board takes it (the G-010S-A's module-present: `mux 1`) · `io45` = SLIC (`mux 0`) unless the board's tx_fault (the Zyxel).
 
 ## 10. The module's Connection assistant (GPON → Connection page)
@@ -658,6 +692,8 @@ fibre, and a screenshot of GPON → Connection. With consent on, share it privat
   `===== mgmt VLAN probe (omng mgmt_probe)` (§9) ·
   `== mgmt-probe NOT COLLECTED` ·
   `===== VLAN hardware tables (omng vlan_hw)` (§5) · `== vlan_hw NOT COLLECTED` ·
+  `===== QoS hardware and queue discards (omng qos_hw)` · `===== queue discards (omng qos_hw --drops)` (§5) ·
+  `== qos_hw NOT COLLECTED` ·
   `===== omci-ng status documents` · `===== omci-ng <file>` ·
   `===== omci-trace` · `===== omci-kept` · `== omci-kept` · `===== ubus call` · `===== omcid-stall` · `== omcid-stall NOT COLLECTED` · `== <path> NOT COLLECTED` · `== dmesg total` ·
   `== dmesg UNAVAILABLE` · `== dmesg WRAPPED` (lines lost) · `== logread total` · `== logread UNAVAILABLE` (no logd) ·
@@ -674,7 +710,7 @@ fibre, and a screenshot of GPON → Connection. With consent on, share it privat
   cut at 1 MB) · `# pon_watch build info` · `# the plan itself` · `# off` (PLAN.txt: an entry that does not run in this run) ·
   `# pon_report INDEX` · `## runs` · `## timeline` · `## mib resets` · `# pon_watch report` (README.md when this guide is missing) ·
   `# CPU%` (the top table's legend).
-- Line kinds: `HEALTH` · `RAW` · `MISSING` · `serial_vendor` (INDEX.txt) · `gem` (per-GEM traffic) · `bp` (per-bridge-port traffic) · `netif` · `netstat` · `PID` (the top table) · `percpu` · `pinned` (top) ·
+- Line kinds: `HEALTH` · `RAW` · `MISSING` · `serial_vendor` (INDEX.txt) · `gem` (per-GEM traffic) · `bp` (per-bridge-port traffic) · `fwd-table` (what the chip does when it cannot learn an address, §5) · `netif` · `netstat` · `PID` (the top table) · `percpu` · `pinned` (top) ·
   system.log: `tick` (`up` `tmp_used` `majflt` `procs` `rpcd_ms` `web` `top`) ·
   INDEX.txt: `packed_utc` `release` `kernel` `archive_personal_data` `archive_never_included` `left_out_runs` `run` `file` `snapshots` `rotated_out` `memory` `previous_boot` (`requested` `memory_low` `last_line`)
   `assist` `last_resort` `service_map` `profile` `library` `agent` `drops` `flash` `model`
@@ -691,7 +727,7 @@ to READ a report, this one.
   on) / worse / no-signal / undecided / too-short / no-effect; `by_close` timer / boot / person / switch;
   `why`; `olt` = what the OLT did in the window `before` the apply vs `after` it — `mib_resets`, `writes`, `refused`, `ploam`,
   `delivered`, `window_s` — and `says`, the two in one sentence). Credential values read "(hidden)"; without consent `old` / `new` /
-  `note` are gone. A `persona_answer` change (an older firmware: an `answer:CLASS.ACTION` target) = a fixed answer to that request
+  `note` are gone. A `persona_answer` change = a fixed answer to that request
   (olt_asked.json `answer` `owner`).
 - With §9: `reverted` by `timer` with `why` "omcid …" or "a reset loop" = that change broke the line (what NOT to do); `kept` = it
   worked on this line; `olt.after.mib_resets` above `before` = the OLT rejected the change even where the line came back.

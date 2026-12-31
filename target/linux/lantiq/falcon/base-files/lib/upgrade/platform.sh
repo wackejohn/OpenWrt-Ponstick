@@ -74,10 +74,13 @@
 #     is below the kernel (it would not boot) or above (kernel + kernel/4) rounded
 #     up to 64 KiB (the slack is one upgrade's growth, so an upgrade whose kernel
 #     barely changed writes nothing). Check 6 leaves the target in
-#     $FALCON_KSIZE_MARK and platform_do_upgrade writes that ONE variable with the
-#     real fw_setenv (since r513; RAMFS_COPY_BIN carries it into stage2) BEFORE it
-#     writes the slot, reads it back, and refuses to write the slot if that
-#     failed. `sysupgrade -T` only reports it. Nothing else in the env is touched.
+#     $FALCON_KSIZE_MARK and platform_pre_upgrade writes that ONE variable BEFORE
+#     the slot is written, and ends the upgrade if that failed. `sysupgrade -T`
+#     only reports it. Nothing else in the env is touched. It is read and written
+#     by `omng flash_map kernel_size`, as the upgrade into the other slot does: the
+#     copy of the env U-Boot starts from, a write that leaves U-Boot a whole env at
+#     every moment, read back. A power cut inside a write is not a reason to start
+#     over with a value U-Boot does not see.
 #     The LuCI U-Boot page (gpon_uboot.js, config_onu co_uboot.c) flags a value
 #     above the same (kernel + kernel/4) bound as "mks_slow".
 #
@@ -90,14 +93,13 @@
 
 PART_NAME=linux
 REQUIRE_IMAGE_METADATA=1
-# stage2 runs from a ramfs: platform_do_upgrade's max_kernel_size write needs these (the ipq40xx/ipq806x/bcm4908 idiom)
-RAMFS_COPY_BIN='fw_printenv fw_setenv'
-RAMFS_COPY_DATA='/etc/fw_env.config /var/lock/fw_printenv.lock'
 # Where check 0 leaves the proven booted slot for platform_do_upgrade (stage2 cannot re-derive it; see there).
 FALCON_SLOT_MARK=/tmp/.falcon_booted_slot
-# Where check 6 leaves the max_kernel_size platform_do_upgrade must write first (hex, in the env's own form: 0x when its value
+# Where check 6 leaves the max_kernel_size platform_pre_upgrade must write first (hex, in the env's own form: 0x when its value
 # has it — W1186), when the env's is outside the bounds.
 FALCON_KSIZE_MARK=/tmp/.falcon_max_kernel_size
+# the size of the settings partition the image leaves, for platform_check_backup
+FALCON_ROOM_MARK=/tmp/.falcon_settings_room
 
 # Read one U-Boot env var, or print nothing. Never fails the caller. platform_check_image asks for several: it reads the
 # environment once, into $falcon_env, with a line break in front of every variable.
@@ -257,15 +259,14 @@ falcon_slot_label() {
 
 # ---- check 6 of platform_check_image: U-Boot must be willing to copy the whole kernel, and no more than it needs ----
 # $1 = this image's uImage span (64 + ih_size). ADVISORY IF UNREADABLE; outside [kernel, (kernel + kernel/4) up to 64 KiB] = the
-# upgrade sets (kernel + kernel/10) up to 64 KiB (see the header): the value goes to $FALCON_KSIZE_MARK for platform_do_upgrade.
-# Refused (1, forceable) only when the value is too SMALL and fw_setenv cannot write it; too large without fw_setenv is only
+# upgrade sets (kernel + kernel/10) up to 64 KiB (see the header): the value goes to $FALCON_KSIZE_MARK for platform_pre_upgrade.
+# Refused (1, forceable) only when the value is too SMALL and the env cannot be written safely; too large is then only
 # reported. W1186: the value is read as U-Boot 2011.12 reads `sf read`'s size — simple_strtoul(arg, &end, 16) over the whole word:
 # an optional "0x" (lowercase x, before a hex digit), then hex digits; anything else makes `sf read` refuse (0X…, 0x, a space),
 # and more than 8 significant digits wrap to another number (co_uboot.h cu_uboot_hex). Such a value covers nothing (the slot
 # would not boot), so it is replaced like a too-small one. The value written keeps the env's form: 0x when its value has it.
 falcon_kernel_read_check() {
-	local kernel_span="$1" need other want slow max_kernel_size mks_text mks_pfx="" mks_bad=""
-	rm -f "$FALCON_KSIZE_MARK"
+	local kernel_span="$1" need other want slow max_kernel_size mks_text mks_pfx="" mks_bad="" mks_ro=""
 	# one firmware slot: the size step only when this unit's own boot command reads the variable (never written otherwise)
 	if falcon_one_slot; then
 		falcon_uboot_chain_reads max_kernel_size
@@ -279,7 +280,8 @@ falcon_kernel_read_check() {
 	[ -n "$other" ] && [ "$other" -gt "$need" ] && need=$other
 	want=$(( (need + need / 10 + 0xffff) / 0x10000 * 0x10000 ))
 	slow=$(( (need + need / 4 + 0xffff) / 0x10000 * 0x10000 ))
-	mks_text="$(falcon_uboot_env_get max_kernel_size)"
+	mks_text="$(/usr/sbin/omng flash_map kernel_size 2>/dev/null)"
+	[ $? = 3 ] && mks_ro=1
 	if [ -z "$mks_text" ]; then
 		v "WARNING: could not read U-Boot \${max_kernel_size} -- CHECK 6 DID NOT RUN."
 		v "U-Boot copies only that many bytes of the slot before bootm; if it is smaller"
@@ -300,9 +302,9 @@ falcon_kernel_read_check() {
 	fi
 	# ram_addr 0x80F00000 + want stays far below VPE1's 0x83F00000 for any kernel that fits a slot (7424k)
 	if [ "$need" -gt "$max_kernel_size" ]; then
-		if [ ! -x /usr/sbin/fw_setenv ] || [ ! -r /etc/fw_env.config ]; then
+		if [ -n "$mks_ro" ]; then
 			v "U-Boot would not load this kernel: \${max_kernel_size} = $max_kernel_size but the largest uImage is $need bytes,"
-			v "and this system cannot write the U-Boot environment (no fw_setenv / fw_env.config) to raise it."
+			v "and the U-Boot environment cannot be written safely to raise it (/etc/fw_env.config does not name its place)."
 			v "Fix it first, e.g. from U-Boot:  setenv max_kernel_size $(printf %x "$want") ; saveenv  -- then re-run."
 			notify_firmware_test_result uboot_max_kernel_size 0
 			return 1
@@ -311,9 +313,9 @@ falcon_kernel_read_check() {
 		v "U-Boot's \${max_kernel_size} = $max_kernel_size is smaller than the largest kernel ($need bytes): the upgrade sets it to"
 		v "$mks_pfx$(printf %x "$want") (hex, = $want, kernel + 10 %) in the U-Boot environment before writing the slot, so the new firmware can boot."
 	elif [ "$max_kernel_size" -gt "$slow" ]; then
-		if [ ! -x /usr/sbin/fw_setenv ] || [ ! -r /etc/fw_env.config ]; then
+		if [ -n "$mks_ro" ]; then
 			v "U-Boot's \${max_kernel_size} = $max_kernel_size reads $((max_kernel_size - need)) bytes past the largest kernel at every boot;"
-			v "this system cannot write the U-Boot environment to lower it to $(printf %x "$want") (hex)."
+			v "the U-Boot environment cannot be written safely to lower it to $(printf %x "$want") (hex)."
 		else
 			printf '%s%x\n' "$mks_pfx" "$want" > "$FALCON_KSIZE_MARK"
 			v "U-Boot's \${max_kernel_size} = $max_kernel_size reads $((max_kernel_size - need)) bytes past the largest kernel ($need) at every"
@@ -337,7 +339,7 @@ $(/usr/sbin/fw_printenv 2>/dev/null)"
 	# 74 (not forceable-by-design intent): a RAM boot has no slot of its own; write a slot from one with `mtd` directly,
 	# naming the slot explicitly.
 	local booted committed slot set_by set_to
-	rm -f "$FALCON_SLOT_MARK"
+	rm -f "$FALCON_SLOT_MARK" "$FALCON_KSIZE_MARK" "$FALCON_ROOM_MARK"	# none of another image's, when a check refuses this one
 	booted="$(falcon_booted_slot)"
 	if [ -z "$booted" ]; then
 		v "Refusing: this system did not boot from a flash slot (no /rom squashfs or erofs from /dev/root inside \"$PART_NAME\")."
@@ -487,12 +489,33 @@ $(/usr/sbin/fw_printenv 2>/dev/null)"
 		notify_firmware_test_result overlay_blocks 0
 		return 74
 	fi
+	echo "$overlay" > "$FALCON_ROOM_MARK"
 	notify_firmware_test_result overlay_blocks 1
 
 	# ---- 6. U-Boot must be willing to copy the whole kernel, and no more than it needs (falcon_kernel_read_check) ----
 	falcon_kernel_read_check "$kernel_span" || return $?
 
 	return 0
+}
+
+# sysupgrade has packed the settings and nothing has been stopped or written: can the new firmware unpack them? The rule is flash_map's (JFFS2's
+# reserve, the archive and each file in it). Without an answer the upgrade goes on as OpenWrt's does.
+platform_check_backup() {
+	local room
+	room="$(cat "$FALCON_ROOM_MARK" 2>/dev/null)"
+	[ -n "$room" ] || return 0
+	/usr/sbin/omng flash_map room "$1" "$room"
+	[ $? != 3 ]
+}
+
+# Stage 2, the processes stopped, the root file system still there: check 6's verdict. The value is written BEFORE the slot: a slot
+# whose kernel U-Boot does not read whole would not start, so a failed write ends the upgrade (upgraded restarts the module, the slot as it was)
+platform_pre_upgrade() {
+	local ks
+	ks="$(cat "$FALCON_KSIZE_MARK" 2>/dev/null)"
+	[ -n "$ks" ] || return 0
+	/usr/sbin/omng flash_map kernel_size "$ks" || { v "Refusing to write: could not set U-Boot's max_kernel_size to $ks."; exit 1; }
+	v "U-Boot's max_kernel_size is now $ks."
 }
 
 platform_do_upgrade() {
@@ -521,15 +544,6 @@ platform_do_upgrade() {
 		[ "$(cat "$d/name" 2>/dev/null)" = "$PART_NAME" ] && cur="$(cat "$d/offset" 2>/dev/null) $(cat "$d/size" 2>/dev/null)"
 	done
 	[ -z "$cur" ] || [ "$cur" = "$mark" ] || { v "Refusing to write: \"$PART_NAME\" is now \"$cur\", not the booted slot \"$mark\"."; exit 1; }
-	# check 6's verdict: the env's max_kernel_size is too small for this kernel — raise it FIRST (one variable, read back);
-	# a slot written without it would not boot, so a failed write refuses the upgrade (the running slot stays as it is)
-	local ks got
-	ks="$(cat "$FALCON_KSIZE_MARK" 2>/dev/null)"
-	if [ -n "$ks" ]; then
-		fw_setenv max_kernel_size "$ks" && got="$(fw_printenv -n max_kernel_size 2>/dev/null)"
-		[ "$got" = "$ks" ] || { v "Refusing to write: could not set U-Boot's max_kernel_size to $ks (read back \"$got\")."; exit 1; }
-		v "U-Boot's max_kernel_size is now $ks."
-	fi
 	MTD_ARGS="-u"
 	# a failed write ends stage 2, and with it this system: upgraded restarts the module at once. (default_do_upgrade ends itself
 	# with 1 then; when all went well its last command, a test, returns 1 as well)

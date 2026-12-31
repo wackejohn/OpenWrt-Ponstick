@@ -1,0 +1,57 @@
+From: Alex Zhang <alex@osqdu.org>
+Subject: [PATCH] MIPS: lantiq: falcon: return from the restart handler
+
+machine_restart(), machine_halt() and machine_power_off() end with
+unreachable(). The compiler then emits nothing after the last statement, not
+even a return, and the CPU runs into whatever comes next in the image:
+
+- machine_halt() runs into machine_power_off(), which calls machine_halt():
+  this repeats for ever, and every round takes more stack, until it has
+  overwritten the kernel.
+- machine_restart() runs into unrelated code whose return leads back into it,
+  before its last store. Whether the module still resets depends on what the
+  compiler and the linker make of it. In a mainline 7.4 kernel built with
+  GCC 15.3 it became a loop that starts the watchdog again on every pass, and
+  a module hung at "Restarting system" until its power was cut.
+
+Return from the restart handler. The generic MIPS code then waits for the
+reset and says so if it does not come. It also stops the CPU properly on halt
+and power off, so the two handlers that only disable interrupts go.
+
+--- a/arch/mips/lantiq/falcon/reset.c
++++ b/arch/mips/lantiq/falcon/reset.c
+@@ -7,7 +7,6 @@
+ 
+ #include <linux/init.h>
+ #include <linux/io.h>
+-#include <linux/pm.h>
+ #include <asm/reboot.h>
+ #include <linux/export.h>
+ 
+@@ -52,26 +51,11 @@
+ 		(0x1 << 31) | /* enable */
+ 		(1), /* reload */
+ 		(void *)WDT_REG_BASE);
+-	unreachable();
+-}
+-
+-static void machine_halt(void)
+-{
+-	local_irq_disable();
+-	unreachable();
+-}
+-
+-static void machine_power_off(void)
+-{
+-	local_irq_disable();
+-	unreachable();
+ }
+ 
+ static int __init mips_reboot_setup(void)
+ {
+ 	_machine_restart = machine_restart;
+-	_machine_halt = machine_halt;
+-	pm_power_off = machine_power_off;
+ 	return 0;
+ }
+ 

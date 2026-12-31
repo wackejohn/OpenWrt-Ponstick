@@ -18,7 +18,7 @@ static unsigned int usp_release;		/* and released below; 0 = the lane's own (fsq
 static bool usp_lane_2500;			/* the router's lane rate as last programmed (false until it reports) */
 static enum fsqm_pause_why usp_refused;		/* the marks' refusal as last judged (FSQM_PAUSE_OK = taken) */
 static unsigned int usp_applies;		/* writes of the pair since load */
-static int usp_link_case = -1;			/* -1 none yet · 0 negotiated · 1 not negotiated (no page) */
+static int usp_link_case = -1;			/* -1 none in this link session · 0 negotiated · 1 not negotiated (no page) */
 static uint16_t usp_link_page;			/* the router's page as the poll read it */
 static uint32_t usp_link_flow;			/* the flow mode the poll wrote */
 
@@ -88,6 +88,11 @@ void onu_us_pause_link(const bool no_page, const uint16_t page, const uint32_t f
 	usp_link_case = no_page ? 1 : 0;
 	usp_link_page = page;
 	usp_link_flow = flow;
+}
+
+void onu_us_pause_link_none(void)
+{
+	usp_link_case = -1;
 }
 
 /* ---- the module parameters: /sys/module/mod_onu/parameters/us_pause{,_assert,_release} ---- */
@@ -179,7 +184,7 @@ void onu_us_pause_dump(struct seq_file *s)
 		   stored >= 0 && stored < (int)ARRAY_SIZE(flow) ? flow[stored] : "-",
 		   mac >= 0 && mac < (int)ARRAY_SIZE(flow) ? flow[mac] : "-");
 	/* the link: negotiated (the router's page has the PAUSE bit) · router_declined (a page without it: the thresholds stay,
-	   the MAC sends nothing) · not_negotiated (no page: sent unasked) · none (the 1000BASE-X poll has not resolved one); the
+	   the MAC sends nothing) · not_negotiated (no page: sent unasked; a lane without auto-negotiation) · none (not resolved since the lane was set up); the
 	   router's two pause bits only where a page came */
 	if (usp_link_case == 0)
 		seq_printf(s, "link=%s\npartner_page=0x%04x\npartner_pause=%u\npartner_asym=%u\n",

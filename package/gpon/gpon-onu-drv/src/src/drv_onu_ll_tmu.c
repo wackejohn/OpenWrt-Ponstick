@@ -500,6 +500,9 @@ int tmu_qdct_write(const uint32_t qid, const uint32_t *qdc)
 	unsigned long flags = 0;
 	int ret;
 
+	if (qid >= EGRESS_QUEUE_ID_MAX)
+		return ONU_STATUS_ERR;
+
 	onu_spin_lock_get(&tmu_lock, ONU_LOCK_MODE_NONE, &flags);
 	tmu_w32(qdc[0], qdct0);
 	tmu_w32(qdc[1], qdct1);
@@ -517,6 +520,11 @@ int tmu_qdct_read(const uint32_t qid, uint32_t *qdc)
 {
 	unsigned long flags = 0;
 	int ret;
+
+	if (qid >= EGRESS_QUEUE_ID_MAX) {
+		memset(qdc, 0, 4 * sizeof(*qdc));
+		return ONU_STATUS_ERR;
+	}
 
 	onu_spin_lock_get(&tmu_lock, ONU_LOCK_MODE_NONE, &flags);
 	tmu_w32(TMU_QMTC_QDR | qid, qmtc);
@@ -2478,6 +2486,10 @@ uint32_t tmu_tbs_rate_conversion(uint32_t tbu, uint32_t srm)
 		tbu_exp = 256;
 		break;
 	}
+
+	/* a deleted shaper: its words are 0 */
+	if (srm == 0)
+		return 0;
 
 	kbitrate = (1000*TMU_CORECLOCK*tbu_exp) / (srm<<1);
 

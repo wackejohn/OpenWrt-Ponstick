@@ -9,12 +9,17 @@
 #ifndef LIB_BASE_H
 #define LIB_BASE_H
 
+/* Without NG_SYS the parts of a source that open devices, files and sockets are left out (the host's unit tests). A program for the module
+ * built so would be empty and say nothing. */
+#if defined(__mips__) && !defined(NG_SYS)
+#error "a program for the module is compiled with -DNG_SYS (the Makefile's STATICFL has it)"
+#endif
+
 #include <stdint.h>
 #include <stddef.h>
 #include <stdarg.h>
 #include <stdbool.h>
 #include <sys/param.h>          /* MIN, MAX */
-#include "base/base.h"
 #include <stdio.h>
 
 /* A PURE file built for a host whose C library lacks these (Windows' mingw-w64 and macOS: ponfigurator, the PC tool, compiles the
@@ -80,9 +85,6 @@ typedef int64_t  s64;
 #define MIPS_IOR(type, nr, size) MIPS_IOC(MIPS_IOC_READ, type, nr, size)
 #define MIPS_IOW(type, nr, size) MIPS_IOC(MIPS_IOC_WRITE, type, nr, size)
 
-/*@ A big-endian field at any byte address (the GPON driver ABI, OMCI, the flash formats: big-endian, often unaligned), and one
- * hex digit. W902 F-L / W901 F13 (TASKS #658): until W908 the tree defined these locally some forty times (rd16, be32, put32,
- * hexval, hexv, hexd …). */
 static inline u32 get_be16(const void *p)            /* u32, not u16: `get_be16(p) << 16` must not shift a promoted int */
 {
 	const u8 *b = p;
@@ -107,8 +109,6 @@ static inline void set_be32(void *p, u32 v)
 	b[2] = (u8)(v >> 8);
 	b[3] = (u8)v;
 }
-/*@ '0'-'9', 'a'-'f', 'A'-'F' -> 0..15; anything else -1 (inline: an out-of-line copy measured LARGER in omng — 160 B in W908,
- * 32 B in W1355 with 11 out-of-line copies left by GCC) */
 static inline int hex_digit(int c)
 {
 	return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1;

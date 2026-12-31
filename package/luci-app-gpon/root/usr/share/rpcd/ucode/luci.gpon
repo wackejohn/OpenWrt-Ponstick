@@ -2114,7 +2114,7 @@ function live_ngd(since, cursor, slow_wanted, slow_since) {
 			sseq = live_doc_seq(R.docs[1], 'live_slow') ?? sseq;
 		}
 	}
-	const out = { raw: true, seq: R.seq, pid: pid, inv_seq: R.inv_seq, tier: R.tier, period_ms: R.period_ms, docs: docs };
+	const out = { raw: true, seq: R.seq, pid: pid, inv_seq: R.inv_seq, tier: R.tier, period_ms: R.period_ms, now_ms: R.now_ms, docs: docs };
 	// the SLOW part did not end in this answer (the call or byte bound, or a page left for the next call): the browser asks
 	// on from the newest SLOW sample it now holds at its next poll, not a minute later
 	if (slow_wanted && R.slow_more === true)
@@ -2556,16 +2556,16 @@ function mib_refresh() {
 // MIB-END
 
 // MIB-TEMPLATES-BEGIN
-// every load (omci-utils-ng src/omcid/omcid_config.c omcid_cfg_resolve, Phase 1): the U-Boot variable mib_file when /etc/mibs/<it>
-// is a file, else gpon.onu.mib_file unless empty or "auto.ini", else data_1v_8q.ini for uni_type veip and data_1g_8q_us1280_ds512.ini
-// otherwise (omcid_config.h OMCID_CFG_AUTO_*); a change of the template in use re-registers the ONU (omcid_reload.c, by effect),
+// every load (omci-utils-ng src/omcid/omcid_config.c omcid_cfg_resolve, Phase 1): gpon.onu.mib_file unless empty or "auto.ini", else the
+// module's own MIB, which omcid makes itself and leaves as /var/run/omci-ng/module_pptp.ini or module_veip.ini (omcid_modmib.h);
+// a change of the template in use re-registers the ONU (omcid_reload.c, by effect),
 // and the OLT then provisions the rebuilt MIB again.
-//   ubus call luci.gpon mib_templates   { dir, templates: [ { file, size, auto ("pptp" | "veip" | null), vendor_id, equipment_id
+//   ubus call luci.gpon mib_templates   { dir, templates: [ { file, size, vendor_id, equipment_id
 //                                       (ONU-G / ONU2-G attr 1 as the file sets them, null when it sets none), pptp_uni, veip,
 //                                       pots (PPTP Ethernet UNI 11 / VEIP 329 / PPTP POTS UNI 53 instances), tconts (262),
 //                                       us_queues, ds_queues (priority queues 277: the id's top bit set = upstream, G.988 9.2.10) } ],
-//                                       uci (gpon.onu.mib_file as saved, null unset), in_use { template, source (auto | uci | env |
-//                                       argv), env (the U-Boot mib_file omcid read) } (null: omcid not running) }
+//                                       uci (gpon.onu.mib_file as saved, null unset), in_use { template, source (auto | uci |
+//                                       argv) } (null: omcid not running) }
 // What each file is FOR is read from its content, not its name (the shipped files carry no description). A file whose lines are
 // not "<class> <instance> …" records is not a template and is not listed. The list is a pure function of the directory's files
 // (templates carry no value of this unit): kept by the RPC-CACHE block under their identities; the saved option and the template
@@ -2575,7 +2575,6 @@ function mib_refresh() {
 // read as it is while the unit has changed none of them: MIB_CHANGED is where the overlay holds what it changed
 const MIB_DIR = '/etc/mibs/';
 const MIB_BUILT = '/usr/share/omci-ng/mib_templates.json', MIB_CHANGED = '/overlay/upper/etc/mibs';
-const MIB_AUTO = { 'data_1g_8q_us1280_ds512.ini': 'pptp', 'data_1v_8q.ini': 'veip' };
 const MIB_TPL_INI_RE = /\.ini$/, MIB_TPL_WS_RE = /[ \t]+/, MIB_TPL_HEX_RE = /^0[xX][0-9a-fA-F]+$/, MIB_TPL_DEC_RE = /^[0-9]+$/;
 const MIB_TPL_SP_RE = /\\s/g, MIB_TPL_QUOTE_RE = /^["']|["']$/g, MIB_TPL_NULS_RE = /(\\0)+$/, MIB_TPL_NUL_RE = /\\0/g;
 
@@ -2594,7 +2593,7 @@ function mib_tpl_text(t) {
 }
 
 function mib_tpl_parse(file, text) {
-	const r = { file: file, size: length(text), auto: MIB_AUTO[file] ?? null, vendor_id: null, equipment_id: null,
+	const r = { file: file, size: length(text), vendor_id: null, equipment_id: null,
 		    pptp_uni: 0, veip: 0, pots: 0, tconts: 0, us_queues: 0, ds_queues: 0 };
 	let recs = 0, other = 0;
 	for (let line in split(text, '\n')) {
