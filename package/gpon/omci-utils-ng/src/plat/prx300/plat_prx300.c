@@ -116,6 +116,7 @@ struct plat {
 };
 
 static struct plat g_prx;
+static void prx300_sync_forwarding(void);
 
 static void evq_push(struct plat *p, const struct plat_event *e)
 {
@@ -187,7 +188,7 @@ int plat_open(struct plat **out, struct omci_ctx *ctx)
 		.queue_bytes_up = 1280u * 512u,
 		.queue_bytes_down = 512u * 512u,
 		.reading_fails_get = false,
-		.id_at_boot = false,
+		.id_at_boot = true,
 	};
 
 	if (pon_hal_is_active()) {
@@ -332,7 +333,10 @@ u64 plat_tick(struct plat *p, u64 now_ms)
 		}
 	}
 
-	/* 4. Step RMON/FEC PM counters and 15-minute quarter rollover */
+	/* 4. Reconcile compiled service map + keep managed netdevs UP */
+	prx300_sync_forwarding();
+
+	/* 5. Step RMON/FEC PM counters and 15-minute quarter rollover */
 	pon_hal_pm_tick();
 	if (now_ms - p->quarter_epoch_ms >= 900000ull) {
 		struct plat_event ev = { .ev = PLAT_EV_QUARTER };
@@ -371,17 +375,8 @@ int plat_id_set(struct plat *p, u32 which, const struct plat_id *id)
 	}
 	if (which & PLAT_ID_PASSWORD) {
 		u8 reg[36];
-		bool has_reg = false;
-		for (u32 i = 0; i < 36u; i++)
-			if (id->registration[i]) { has_reg = true; break; }
-		if (has_reg) {
-			memcpy(reg, id->registration, 36u);
-			(void)pon_hal_omcid_ioctl(false, 0x80240315u, reg, 36u);
-		} else {
-			memset(reg, 0, sizeof reg);
-			memcpy(reg, id->password, 10u);
-			(void)pon_hal_omcid_ioctl(false, 0x800a0315u, reg, 10u);
-		}
+		memcpy(reg, id->registration, 36u);
+		(void)pon_hal_omcid_ioctl(false, 0x80240315u, reg, 36u);
 	}
 	return PLAT_OK;
 }

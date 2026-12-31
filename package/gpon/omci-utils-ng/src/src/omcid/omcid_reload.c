@@ -421,6 +421,10 @@ void omcid_cred_plan(struct omci_ctx *ctx, const struct omcid_cfg_io *io, struct
 	}
 	bool sncut = cuci(io, "gpon.onu.nSerial", v, sizeof v) >= (long)sizeof v - 1;
 	co_trim(v);                                  /* as config_onu reads it (co_uci_get) */
+	if (!sncut && !v[0]) {
+		sncut = cuci(io, "gpon.onu.serial_number", v, sizeof v) >= (long)sizeof v - 1;
+		co_trim(v);
+	}
 	if (!sncut && co_sn_config(v, sn) == CO_ID_SET)
 		strlcpy(v, sn, sizeof v);
 	else
@@ -437,7 +441,7 @@ void omcid_cred_plan(struct omci_ctx *ctx, const struct omcid_cfg_io *io, struct
 		if (cfg)
 			strlcpy(v, words, sizeof v);
 		else if (cenv(io, "nPassword", v, sizeof v) != 0 || !v[0])
-			strlcpy(v, CO_PW_VENDOR_DEFAULT_WORDS, sizeof v);
+			strlcpy(v, CO_PLOAM_LEN > 10u ? "0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00" : CO_PW_VENDOR_DEFAULT_WORDS, sizeof v);
 		explicit_bzero(raw, sizeof raw);
 		explicit_bzero(words, sizeof words);
 		explicit_bzero(b, sizeof b);
