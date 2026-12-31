@@ -77,7 +77,7 @@ struct mtdio_erase { u32 start, length; };
 #define MTDIO_UNLOCK      MIPS_IOW('M', 6, 8)
 #define MTDIO_ISLOCKED    MIPS_IOR('M', 23, 8)
 
-#if defined(__mips__)
+#if defined(NG_SYS)
 /* <root>/proc/mtd into buf (bufcap bytes), its rows into r[] (the first cap), each stored row's offset from
  * <root>/sys/class/mtd/mtd<idx>/offset (decimal, Linux mtdpart.c; -1 when unreadable). root "" on the unit, "." in a sandbox.
  * Returns the number of rows the text has (as mtd_rows), or -errno when /proc/mtd cannot be read. */

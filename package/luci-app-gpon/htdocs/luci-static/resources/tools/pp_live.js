@@ -126,7 +126,7 @@ function rawToObject(r, since, slowSince) {
 	});
 	if (fast.seq0 === null)
 		fast.seq0 = (typeof r.seq === 'number' ? r.seq : 0) + 1;
-	return { seq: r.seq, tier: r.tier, period_ms: r.period_ms, pid: r.pid, inv_seq: r.inv_seq, fast: fast, slow: slow, peak: peak,
+	return { seq: r.seq, tier: r.tier, period_ms: r.period_ms, now_ms: r.now_ms, pid: r.pid, inv_seq: r.inv_seq, fast: fast, slow: slow, peak: peak,
 		slowMore: r.slow_more === true };
 }
 
@@ -339,9 +339,9 @@ function create(o) {
 		}
 		if (f.gap || s.gap)
 			st.gaps++;
-		const tn = fast.size() ? fast.t[fast.size() - 1] : (slow.size() ? slow.t[slow.size() - 1] : null);
-		if (tn !== null && (f.added || (s.added && !fast.size()))) {
-			const obs = now() - tn;
+		/* (the answer's own clock, not its newest sample: with nobody watching that one is up to a minute old) */
+		if (typeof r.now_ms === 'number') {
+			const obs = now() - r.now_ms;
 			offset = (offset === null || obs < offset) ? obs : offset;
 		}
 		if (typeof r.inv_seq === 'number' && r.inv_seq !== invSeq) {

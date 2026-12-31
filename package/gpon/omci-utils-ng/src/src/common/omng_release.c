@@ -67,13 +67,13 @@ bool omng_release_parse(const char *text, size_t len, const char *key, char *out
 	return found;
 }
 
-#if defined(__mips__)
+#if defined(NG_SYS)
 static bool key_char(char c, bool first)
 {
 	return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c == '_' || (!first && c >= '0' && c <= '9');
 }
 
-/* the file read is the programs' (lib/io is MIPS-only, as omng_unitsnap.c's system half); the parser above also builds for the
+/* the file read is the programs' (lib/io is the system tier, as omng_unitsnap.c's system half); the parser above also builds for the
  * host tests */
 bool omng_release_get(const char *path, const char *key, char *out, size_t cap)
 {

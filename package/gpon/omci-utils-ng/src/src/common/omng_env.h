@@ -65,7 +65,7 @@ static inline bool omng_exe_is(const char *exe, const char *want, bool accept_de
 	return true;
 }
 
-#if defined(__mips__)
+#if defined(NG_SYS)
 #include "uenv/uenv.h"
 
 /* the guard's verdict for ONE env device (the caller words the refusal) */

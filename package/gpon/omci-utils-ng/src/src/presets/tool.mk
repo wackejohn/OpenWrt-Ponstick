@@ -46,7 +46,7 @@ LIB_GPON_CFG ?= $(BIG)/openwrt-build/openwrt/package/gpon/gpon-stack-config/file
 LIB_FRAGS    := $(sort $(wildcard $(LIB_DIR)/oem_tables/*.json)) $(LIB_DIR)/gen_oem_classes.py $(LIB_DIR)/engines.json $(LIB_DIR)/labels.json $(sort $(wildcard $(LIB_DIR)/devices.d/*.json)) \
                 $(sort $(wildcard $(LIB_DIR)/models/*.json)) $(LIB_DIR)/quirks.json \
                 $(LIB_DIR)/ident_cells.py $(LIB_DIR)/mib_rows.py $(LIB_DIR)/lib_dist.py src/config_onu/co_pure.c \
-                $(LIB_DIR)/fidelity.json
+                $(LIB_DIR)/fidelity.json src/omcid/modmib/pptp.ini src/omcid/modmib/veip.ini
 
 TOOL_TESTS += test-library
 

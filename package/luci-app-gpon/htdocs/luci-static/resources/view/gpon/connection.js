@@ -1185,7 +1185,8 @@ function lrChoiceNames(key) {
 	case 'sfp_eeprom.default.a0_source':
 		return { auto: _('Automatic'), chip: _('The module\'s own EEPROM chip'), emulated: _('Emulated') };
 	case 'gpon.onu.host_link':
-		return { auto: _('Automatic'), '1g': _('1 Gbit/s'), '2g5': _('2.5 Gbit/s') };
+		return { auto: _('Automatic'), '1g': _('1 Gbit/s'), '2g5': _('2.5 Gbit/s'),
+			'2g5_aneg_off': _('2.5 Gbit/s without auto-negotiation') };
 	case 'gpon.onu.us_pause':
 		return { auto: _('Automatic'), on: _('On'), off: _('Off') };
 	case 'gpon.onu.veip_layout':

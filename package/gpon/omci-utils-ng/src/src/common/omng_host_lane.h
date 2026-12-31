@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 /* omng_host_lane.h — the host lane: the LAN-port configuration of the port that carries the module's link to the router (the
  * physical port of logical LAN 0). One home for the owner's choice of it and for the six values of each choice.
- * THE CHOICE: gpon.onu.host_link — auto (absent, empty or `auto`, the default) · 1g · 2g5; with gpon.onu.us_pause, the flow word
+ * THE CHOICE: gpon.onu.host_link — auto (absent, empty or `auto`, the default) · 1g · 2g5 · 2g5_aneg_off; with gpon.onu.us_pause, the flow word
  * (below). Its readers, each through omng_host_link_parse below:
  *   config_onu  the boot's lan step programs the choice's lane on LAN port 0 (cb_pure.c cb_lanpcs_host), and every Save & Apply
  *               programs it again when the port holds another one (co_knobs.c co_knob_host_link): the one programmer of
@@ -20,6 +20,9 @@
  *   auto  4 15 1 2 5 3   the hunt between 2.5G and 1G (the original firmware's lane, but for the flow word)
  *   1g    4 15 1 2 4 3   the same lane at 1000: no hunt; mode 15 keeps the swap to SGMII for a router sending SGMII pages
  *   2g5   4 14 1 2 5 3   TBI SerDes at 2500: no hunt (mode 14); the rate, presets, poll and fallback of auto at 2.5G
+ *   2g5_aneg_off
+ *         4 14 1 2 5 0   the same without autonegotiation, for a router whose 2.5G port sends and takes no page (TP-Link BE800).
+ *                        The driver then has the fixed poll: the port reads as up whenever it is switched on, cable or not
  * THE FLOW WORD follows gpon.onu.us_pause, the upstream pause (auto, the default, and on: 2; off: 4 = the original firmware's).
  * With 2 (and mod_onu's us_pause not off) the clause-37 page the module sends offers both pause bits, so a router that offers to
  * receive PAUSE — symmetric pause alone included — switches its own flow control on by itself; with 4 the page offers no pause.
@@ -54,6 +57,13 @@
 #define OMNG_HOST_LANE_2G5_FLOW   2
 #define OMNG_HOST_LANE_2G5_SPEED  5
 #define OMNG_HOST_LANE_2G5_ANEG   3
+/* 2g5_aneg_off */
+#define OMNG_HOST_LANE_2G5N_GMUX   4
+#define OMNG_HOST_LANE_2G5N_MODE   14
+#define OMNG_HOST_LANE_2G5N_DUPLEX 1
+#define OMNG_HOST_LANE_2G5N_FLOW   2
+#define OMNG_HOST_LANE_2G5N_SPEED  5
+#define OMNG_HOST_LANE_2G5N_ANEG   0
 
 /* the flow word with gpon.onu.us_pause off — no flow control, the original firmware's (and omcid's 0x00 lane on another port) */
 #define OMNG_HOST_LANE_FLOW_NONE 4
@@ -73,7 +83,7 @@ static inline const char *omng_us_pause_word(int m)
 }
 
 #define OMNG_HOST_LINK_KEY "gpon.onu.host_link"
-enum omng_host_link { OMNG_HL_AUTO = 0, OMNG_HL_1G, OMNG_HL_2G5, OMNG_HL_N };
+enum omng_host_link { OMNG_HL_AUTO = 0, OMNG_HL_1G, OMNG_HL_2G5, OMNG_HL_2G5_ANEG_OFF, OMNG_HL_N };
 
 /* one lane: the six values, and the same values as `onu lanpcs` words (the lanpcs groups: "gmux mode", "duplex flow speed",
  * "autoneg") */
@@ -98,10 +108,12 @@ static inline const struct omng_host_lane *omng_host_lane(int choice, int us_pau
 			[OMNG_HL_AUTO] = OMNG_HOST_LANE_ROW_F(OMNG_HOST_LANE_, OMNG_HOST_LANE_FLOW_NONE),
 			[OMNG_HL_1G] = OMNG_HOST_LANE_ROW_F(OMNG_HOST_LANE_1G_, OMNG_HOST_LANE_FLOW_NONE),
 			[OMNG_HL_2G5] = OMNG_HOST_LANE_ROW_F(OMNG_HOST_LANE_2G5_, OMNG_HOST_LANE_FLOW_NONE),
+			[OMNG_HL_2G5_ANEG_OFF] = OMNG_HOST_LANE_ROW_F(OMNG_HOST_LANE_2G5N_, OMNG_HOST_LANE_FLOW_NONE),
 		}, {
 			[OMNG_HL_AUTO] = OMNG_HOST_LANE_ROW(OMNG_HOST_LANE_),
 			[OMNG_HL_1G] = OMNG_HOST_LANE_ROW(OMNG_HOST_LANE_1G_),
 			[OMNG_HL_2G5] = OMNG_HOST_LANE_ROW(OMNG_HOST_LANE_2G5_),
+			[OMNG_HL_2G5_ANEG_OFF] = OMNG_HOST_LANE_ROW(OMNG_HOST_LANE_2G5N_),
 		},
 	};
 	return &L[us_pause ? 1 : 0][(unsigned)choice < OMNG_HL_N ? (unsigned)choice : (unsigned)OMNG_HL_AUTO];
@@ -110,17 +122,18 @@ static inline const struct omng_host_lane *omng_host_lane(int choice, int us_pau
 /* the option's stored word of a choice */
 static inline const char *omng_host_link_word(int choice)
 {
-	return choice == OMNG_HL_1G ? "1g" : choice == OMNG_HL_2G5 ? "2g5" : "auto";
+	return choice == OMNG_HL_1G ? "1g" : choice == OMNG_HL_2G5 ? "2g5" : choice == OMNG_HL_2G5_ANEG_OFF ? "2g5_aneg_off" : "auto";
 }
 
 /* the option's text (its blanks already dropped by the reader) -> the choice: NULL or "" (the option absent: the default) and
- * "auto" -> OMNG_HL_AUTO, "1g", "2g5"; anything else -> -1 (the option validator refuses it; the reader logs it and takes auto).
+ * "auto" -> OMNG_HL_AUTO, "1g", "2g5", "2g5_aneg_off"; anything else -> -1 (the option validator refuses it; the reader logs it and takes auto).
  * The words are the option table's (gpon_keys.h: exact, lower case) */
 static inline int omng_host_link_parse(const char *v)
 {
 	if (!v || !v[0] || !strcmp(v, "auto")) return OMNG_HL_AUTO;
 	if (!strcmp(v, "1g")) return OMNG_HL_1G;
 	if (!strcmp(v, "2g5")) return OMNG_HL_2G5;
+	if (!strcmp(v, "2g5_aneg_off")) return OMNG_HL_2G5_ANEG_OFF;
 	return -1;
 }
 

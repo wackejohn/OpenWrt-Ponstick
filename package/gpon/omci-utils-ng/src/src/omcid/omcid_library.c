@@ -263,6 +263,10 @@ static bool in_list(const char *k, const char *const *allowed)
 	return false;
 }
 
+/* a member of a model in an older profile document: it named a template of /etc/mibs, which is the unit's own setting
+ * (gpon.onu.mib_file). The document loads without it, and omcid_cfg_log says so */
+#define MODEL_GONE "module_mib"
+
 /* every key of an object is allowed (the fence: an unknown field is refused, never ignored); extra = more keys taken
  * (a NULL-ended list; NULL = none) */
 static bool keys_ok(struct pctx *c, struct jv obj, const char *const *allowed, const char *what, const char *const *extra)
@@ -283,7 +287,7 @@ static bool keys_ok(struct pctx *c, struct jv obj, const char *const *allowed, c
 		}
 		if (!key_text(k, kt, sizeof kt))
 			return fail(c, "%s: a key longer than 47 characters", what);
-		if (!is_text_key(kt) && !in_list(kt, allowed) && !(extra && in_list(kt, extra)))
+		if (!is_text_key(kt) && !in_list(kt, allowed) && !(extra && (in_list(kt, extra) || str_eq(kt, MODEL_GONE))))
 			return fail(c, "%s: unknown field \"%s\"", what, kt);
 		if (is_text_key(kt) && !jv_is(v, '"') && !jv_is_null(v))
 			return fail(c, "%s: \"%s\" must be a text", what, kt);
@@ -2196,10 +2200,14 @@ static bool cells_of(struct pctx *c, struct jv o, struct omcid_persona *p, bool 
 					return fail(c, "cells: %s — typed: no option's text is read there (an ME 7 picture's version)", f->cell);
 				continue;
 			}
+			/* an ONU-G version of zero bytes alone is a value: what an ONT that never set it sends. The option refuses that
+			 * text (there an empty version is the module's own), so the cell carries it */
+			if (!omng_ident_render(a[i].bytes, a[i].len, t) && str_eq(f->id, "ont_version")) {
+				a[i].typed = "\\0";
+				continue;
+			}
 			if (a[i].typed)
 				strlcpy(t, a[i].typed, sizeof t);
-			else
-				(void)omng_ident_render(a[i].bytes, a[i].len, t);
 			if (!t[0] || gk_check(f->uci, t, NULL, NULL, NULL, 0) != GK_OK)
 				return fail(c, "cells: %s is a text the option %s takes", f->cell, f->uci + 9);
 		}
@@ -2424,7 +2432,7 @@ static bool fid_of(struct pctx *c, struct jv v, struct omcid_persona *p)
 	return true;
 }
 static const char *const MODEL_KEYS[] = { "id", "family", "leaves", "cells", "modes", "identify", "mib_not_known", "mib_rows",
-					  "module_mib", "uni_type", "veip_layout", "pon_slot", "ip_hosts", "ident_pad", "cp_hw_ver_sync", "iop_mask", "unsupported", "dying_gasp",
+					  "uni_type", "veip_layout", "pon_slot", "ip_hosts", "ident_pad", "cp_hw_ver_sync", "iop_mask", "unsupported", "dying_gasp",
 					  "me_types", "test_readings", "policy", "oem_tables", "classes",
 					  "known_classes", "success_classes", "absent_classes", "refusals", "fixed_answers",
 					  "ext_lengths", NULL };
@@ -3010,9 +3018,7 @@ static bool device_of(struct pctx *c, struct jv e, struct jv o, struct omcid_per
 		p->unsupported = UNSUP_OF[w];
 		p->unsupported_set = true;   /* the model states it (the row `unsupported`'s in_force.from: model) */
 	}
-	/* the shape's source: a module template by name (`module_mib`), or the module's own */
-	if (!opt_value(c, o, "module_mib", "gpon.onu.mib_file", false, &p->module_mib))
-		return false;
+	p->gone = member(o, MODEL_GONE, &v);
 	if (!builds_of(c, e, p))
 		return false;
 	/* its MODES — stated by the entry, or (oem_tables) its OEM table's, merged at the attach; then the modes whose MIB is

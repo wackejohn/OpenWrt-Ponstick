@@ -19,13 +19,15 @@ case " $sysupgrade_init_conffiles " in
 esac
 
 # An owner's own MIB templates (gpon.onu.mib_file names a file of /etc/mibs) go into the archive too: every file there that the
-# image did not ship. A shipped one that was edited does not: the next release's is newer, and would be hidden by it. This hook
-# goes LAST: sysupgrade's own writes the list anew.
+# image did not ship, and the one the setting names, whoever made it: the next release may ship none. While a trial of the agent
+# changes that setting, the one it goes back to as well. This hook goes LAST: sysupgrade's own writes the list anew.
 own_mibs_backup_hook() {
-	local f
-	[ -d /rom/etc/mibs ] || return 0
+	local f named
+	named=" $(uci -q get gpon.onu.mib_file) $(jsonfilter -q -i /etc/omci-ng/agent/open.json \
+		-e '@.changes[@.target="uci:gpon.onu.mib_file"].old' 2>/dev/null) "
 	for f in /etc/mibs/*; do
-		[ -f "$f" ] && [ ! -e "/rom$f" ] || continue
+		[ -f "$f" ] || continue
+		case "$named" in *" ${f##*/} "*) ;; *) [ ! -e "/rom$f" ] || continue ;; esac
 		grep -qxF "$f" "$1" || echo "$f" >> "$1"
 	done
 	return 0

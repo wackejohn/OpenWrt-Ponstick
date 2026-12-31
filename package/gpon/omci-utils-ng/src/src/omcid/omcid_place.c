@@ -1,8 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 #include "omcid_place.h"
-#if defined(__mips__)
-#include "gpon/pon_hal.h"
-#endif
 #include "omcid_present.h"
 #include "omcid_overlay.h"
 #include "omcid_svc.h"
@@ -10,7 +7,7 @@
 #include "omcid_uni.h"   /* the VEIP -> LAN map */
 #include "omcid_mcast.h" /* the multicast handlers' own state (the subscriber's LAN, the ACL rows) */
 #include "omcid_mcc.h"   /* the joins' client VID back to the OLT's (omci_mcc_tv_cvid_set) */
-#include "omcid_vlan.h"  /* the ME 84 forward operation's table (omcid_tf_op_mask) */
+#include "omcid_vlan.h"  /* the actions of the router's VLAN rules, walked by the verdicts; ME 84's forward operation (omcid_tf_op_mask) */
 #include "omcid_equip.h" /* ... and the OMCC version's bit that picks it */
 #include "omcid_persona.h"
 #include "omcid_qos.h"     /* the GEM port network CTP map (the hysteresis reads its GEM ports' counters) */
@@ -1079,9 +1076,9 @@ static bool bridge_traffic(u16 bridge)
 			if (omci_qos_map_index_get(c, QOS_MAP_GEMCTP, g[k].ctp, &v) != OMCI_API_SUCCESS)
 				continue;
 			for (int cur = 1; cur >= 0; cur--) {
-				u64 tx = 0, rx = 0;
-				if (omci_api_gem_port_pmhd_cnt_get(c, v & 0xffffu, false, cur != 0, &tx, &rx, NULL, NULL, NULL) == 0 &&
-				    (tx || rx))
+				u64 cnt[PLAT_GEM_N];
+				if (plat_count_get(omcid_plat(c), PLAT_CT_GEM, v & 0xffffu, cur ? PLAT_SPAN_NOW : PLAT_SPAN_LAST, cnt) == 0 &&
+				    (cnt[PLAT_GEM_TX_FRAMES] || cnt[PLAT_GEM_RX_FRAMES]))
 					return true;
 			}
 		}
@@ -2595,7 +2592,7 @@ static void join_realise(struct omci_ctx *ctx, struct mib *mib)
 		u32 v = g_join.vid[i];
 		for (u32 j = 0; j < g_fid.n && !have; j++)
 			have = g_fid.vid[j] == v;
-		if (!have && omci_api_issue(ctx, OMCID_IOC_GPE_VLAN_FID_ADD, &v, sizeof v) == 0 && g_fid.n < JOIN_VIDS)
+		if (!have && omci_api_vlan_fid_add(ctx, &v) == 0 && g_fid.n < JOIN_VIDS)
 			g_fid.vid[g_fid.n++] = g_join.vid[i];
 	}
 	if (omci_olt_vendor_is(ctx, KB_VENDOR_ALCL))
@@ -3346,14 +3343,14 @@ static u8 p_vlan_op(struct me **t78, u32 *held)
 		return PV_NONE;
 	*held = key;
 	/* a ME 78 holds it (its handler bound it to P's LAN port: association 0 / 10 / 11 by its own id, 3 by the
-	 * bridge port — omci_api_vlan_tagging_operation_conf_data_update), and it is in the MIB */
+	 * bridge port — omcid_ev78_update), and it is in the MIB */
 	if (key >> 16 == 78 && (*t78 = olt_find(M.mib, 78, (u16)key)) != NULL)
 		return PV_78;
 	return PV_OTHER;
 }
 
 /* does a bridge port's effective filter pass every tagged VID (no ME 84 programmed: a count of 0 programs none —
- * omci_api_vlan_tagging_filter_data_update) */
+ * omcid_me_vlan.c vtfd_drive) */
 static bool port_any(u16 me47)
 {
 	u16 v[12], mask;
@@ -4036,11 +4033,6 @@ static void place_tv(const struct omcid_intent *in)
 	}
 	J = e.J;
 	R = e.R;
-	/* Explicit multicast-to-auth VLAN (mc_vlan='A[@P]:M', in->mc_olt_vid != 0): when OLT ME 309 passes upstream
-	 * IGMP transparently (us_ctrl == 0), keep upstream IGMP on the auth/router VLAN A (in->mc_vid) rather than
-	 * letting plain_us(untagged) rewrite it into an unrelated default untagged VLAN (e.g. VLAN 22). When tvlan
-	 * maps A (e.g. 43:43@5 or 85:43@5), carry its upstream target VID/PCP into lan_mc_ingress so IGMP frames hit
-	 * the same 802.1p mapper GEM port instead of being overridden with PCP 0. */
 	if (!in->mc_untag && e.g.us_ctrl == 0) {
 		const struct omcid_vid_map *tr = NULL;
 		for (u32 i = 0; i < in->n_tr; i++) {
@@ -4065,9 +4057,9 @@ static void place_tv(const struct omcid_intent *in)
 	 * to P's plain VLAN handling): strip (a no-op on an untagged frame), or replace the VID (an untagged frame gets the tag) */
 	if (in->mc_untag) {
 		ds = 1;
-	} else if (in->mc_router_pcp >= 0 && in->mc_router_pcp <= 7) {
+	} else if (in->mc_pcp >= 0 && in->mc_pcp <= 7) {
 		ds = 3;
-		dtci = (u16)(((u32)in->mc_router_pcp << 13) | (in->mc_vid & 0x0fffu));
+		dtci = (u16)(((u32)in->mc_pcp << 13) | (in->mc_vid & 0x0fffu));
 	} else {
 		ds = 4;
 		dtci = (u16)(((e.g.ds_ctrl >= 2 ? (u32)(e.g.ds_tci >> 13) : 0u) << 13) | in->mc_vid);
@@ -4237,6 +4229,21 @@ bool omcid_place_me78_rows(const struct mib *mib, u16 inst, u8 (*rows)[16], u32 
 	return true;
 }
 
+u32 omcid_place_own_tables(const struct mib *mib, u16 *vid, u32 max)
+{
+	u32 n = g_fid.gen == mib->gen ? MIN(g_fid.n, max) : 0;
+	memcpy(vid, g_fid.vid, n * sizeof vid[0]);
+	return n;
+}
+
+u32 omcid_place_router_table(struct mib *mib)
+{
+	const u16 cls = M.has_m78 ? 78 : 171, inst = M.has_m78 ? M.m78 : M.p171;
+	if (!g_map.compiled || g_map.mib_gen != mib->gen || !(M.has_m78 || M.has_p171) || !mib_me_find(mib, cls, inst))
+		return 0;
+	return (u32)cls << 16 | inst;
+}
+
 static void m78_refresh(struct omci_ctx *ctx, struct mib *mib, u16 inst)
 {
 	struct me *t = mib_me_find(mib, 78, inst);
@@ -4350,32 +4357,6 @@ static void mc_describe(struct omcid_pl_svc *s, const struct pl_port *p)
 		for (u8 i = 0; i < s->nds; i++)
 			s->ds[i].router_vid = !prof || g->zte ? OMCID_PL_VID_NULL :
 					      g->ds_ctrl == 0 ? s->ds[i].olt_vid : mc_ds_router(g->ds_ctrl, g->ds_tci, s->ds[i].olt_vid);
-	if (sub && prof && g_map.intent.mc_router_vid) {
-		for (u8 i = 0; i < s->nds; i++) {
-			s->ds[i].router_vid = g_map.intent.mc_router_vid;
-			if (g_map.intent.mc_router_pcp >= 0)
-				s->ds[i].pcp = g_map.intent.mc_router_pcp;
-		}
-		s->rules |= 1u << 6;
-		g_map.mc_owner_placed = true;
-	}
-#if defined(__mips__)
-	else if (pon_hal_is_active() && p && M.has_lan && p->bridge == M.lan_bridge && s->ngem && g_map.intent.mc_router_vid) {
-		if (g_map.intent.mc_olt_vid) {
-			s->nds = 0;
-			svc_vid(s->ds, &s->nds, (s32)g_map.intent.mc_router_vid, (s32)g_map.intent.mc_olt_vid,
-				g_map.intent.mc_router_pcp);
-		} else {
-			for (u8 i = 0; i < s->nds; i++) {
-				s->ds[i].router_vid = g_map.intent.mc_router_vid;
-				if (g_map.intent.mc_router_pcp >= 0)
-					s->ds[i].pcp = g_map.intent.mc_router_pcp;
-			}
-		}
-		s->rules |= 1u << 6;
-		g_map.mc_owner_placed = true;
-	}
-#endif
 	if (prof)
 		svc_vid(s->us, &s->nus, OMCID_PL_VID_ANY,
 			g->us_ctrl == 0 ? OMCID_PL_VID_ANY : g->us_ctrl <= 3 ? (s32)(g->us_tci & 0x0fffu) : OMCID_PL_VID_NULL,
@@ -6167,7 +6148,7 @@ void omcid_place_lan_bound(struct omci_ctx *ctx, u16 bp_inst)
 	g_bound.bp = bp_inst;
 }
 
-/* the LAN an ME 171 association names (omci_api_ext_vlan_cfg_data_update's: 2 the PPTP UNI map, 10 the VEIP map — or the
+/* the LAN an ME 171 association names (omcid_ev171_update's: 2 the PPTP UNI map, 10 the VEIP map — or the
  * module's only VEIP for one it lacks —, 3 the IP host's LAN 4, 0 a UNI-side bridge port's point) */
 static bool ev_assoc_lan(struct omci_ctx *ctx, struct mib *mib, u16 self, u8 assoc, u16 ptr, u32 *lan)
 {

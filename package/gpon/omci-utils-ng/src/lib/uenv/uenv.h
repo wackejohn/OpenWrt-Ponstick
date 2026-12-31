@@ -113,7 +113,7 @@ void uenv_seal(u8 *img, u32 envsize, bool redundant, u8 flag);
 u32 uenv_crc_stored(const u8 *img);
 
 /* ---- device layer (SYS) ---- */
-#if defined(__mips__)
+#if defined(NG_SYS)
 #define UENV_ALLOW_MTD_WRITE 0x1     /* without it a char-device env is read-only */
 #define UENV_FORCE_BOOLEAN 0x2       /* treat two regular files as NOR: erase = 0xFF fill + obsolete byte (tests) */
 #define UENV_SYNC_COPIES 0x4         /* fw_env's dirty rule: also write when the copies' data differ */

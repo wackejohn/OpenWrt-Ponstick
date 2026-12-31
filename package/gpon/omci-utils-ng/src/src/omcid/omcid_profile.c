@@ -2,6 +2,7 @@
 #include "omcid.h"
 #include "omcid_profile.h"
 #include "omcid_config.h"
+#include "omcid_modmib.h"
 #include "omcid_persona.h"
 #include "omcid_present.h"
 #include "omcid_library.h"
@@ -910,14 +911,9 @@ static void prof_core(struct omcid_profile *p, const struct omcid_prof_opts *c)
 	}
 }
 
-const char *omcid_prof_shape_uni(const struct omcid_persona *d)
-{
-	return d && d->module_mib ? d->uni_type : NULL;
-}
-
 const char *omcid_prof_model_uni(const struct omcid_persona *d, u8 *from)
 {
-	*from = d && (d->module_mib || d->uni_type) ? (u8)OMCID_BY_MODEL : (u8)OMCID_BY_MODULE;
+	*from = d && d->uni_type ? (u8)OMCID_BY_MODEL : (u8)OMCID_BY_MODULE;
 	return d ? d->uni_type : NULL;
 }
 
@@ -1282,11 +1278,9 @@ static void shape_build(struct pview *v)
 	v->tmpl = base_of(c->tmpl);
 	v->ip_hosts = c->xf.ip_hosts ? c->xf.ip_hosts : 1;
 	if (c->tmpl_src == OMCID_SRC_AUTO) {
-		bool veip = str_eq(v->tmpl, OMCID_CFG_AUTO_VEIP);
+		bool veip = str_eq(v->tmpl, OMCID_MODMIB_VEIP_INI);
 		v->uni_type = veip ? "veip" : "pptp";
 		v->veip_layout = !veip ? NULL : c->xf.prx126 ? "prx126" : "stock";
-	} else if (c->tmpl_src == OMCID_SRC_PERSONA) {
-		v->uni_type = omcid_prof_shape_uni(v->d);   /* (the module template the base names: the port type it states) */
 	}
 }
 
@@ -1300,8 +1294,6 @@ static const char *shape_unread(const struct pview *v, const struct profile_fiel
 		return "a MIB template is named: this is the template's";
 	if (ut)
 		return NULL;
-	if (c->tmpl_src == OMCID_SRC_PERSONA)
-		return "the device names the module's template";
 	return v->veip_layout ? NULL : "it applies to the veip port type only";
 }
 
@@ -2035,7 +2027,7 @@ static void keys_build(struct omcid_profile *p, const struct omcid_cfg *c)
 		else
 			k2_item(&k, label, 'V', r->val.text, (u32)strlen(r->val.text));
 	}
-	/* the shape: the template of /etc/mibs by its name; the transforms */
+	/* the shape: the template by its name; the transforms */
 	k2_item(&k, false, 'N', v.tmpl ? v.tmpl : "", v.tmpl ? (u32)strlen(v.tmpl) : 0u);
 	k2_u32(&k, 'x', v.prx126);
 	k2_u32(&k, 'o', (u32)v.slot);
@@ -2084,7 +2076,7 @@ static void keys_build(struct omcid_profile *p, const struct omcid_cfg *c)
 		for (u32 i = 0; i < OMCID_PL__N; i++)
 			if (dev_sample(d, i, b, LEN[i]))
 				k_item(&h, (char)('0' + i), b, LEN[i]);
-		k_str(&h, 'N', d->module_mib);
+		k_str(&h, 'N', NULL);   /* (a member no model has any more: the keys that exports keep as based_on stay what they were) */
 		k_str(&h, 'u', d->uni_type);
 		k_str(&h, 'y', d->veip_layout);
 		k_str(&h, 'o', d->pon_slot);
@@ -2409,7 +2401,6 @@ static const char *const CELL_STATE[] = { "value", "per unit", "not known" };   
  * (each fills it and reads it before it returns; neither calls the other) */
 static char g_cell_form[GK_PERSONA_LIST_MAX + 64];
 /* (the port type where nothing states one: what the model says of the row) */
-#define CELL_UNI_NOT_KNOWN "The model's own MIB layout states no port type: the layout itself decides."
 
 /* a value of an attribute row in the row's form, from its bytes: an identity text in its grammar (omng_ident_render), a hex
  * cell as its digits, a number in decimal (big-endian) */
@@ -2627,10 +2618,8 @@ static void cell_shape(const struct omcid_rb_ops *rb, const struct pview *v, u32
 	rb->str(rb->u, "id", f->id);
 	model_open(rb, f->report);
 	cv_word(rb, s->under);
-	/* (no value under him: the template's own value — the module's, in the table's words — or a base that names a module template
-	 * and states no port type) */
-	model_close(rb, s->under || s->under_from == OMCID_BY_MODULE ? (u8)OMCID_CELL_VALUE : (u8)OMCID_CELL_NOT_KNOWN, s->under_from,
-		    s->under_from == OMCID_BY_MODULE ? f->module : s->under ? NULL : CELL_UNI_NOT_KNOWN, NULL);
+	/* (no value under him: the template's own value — the module's, in the table's words) */
+	model_close(rb, (u8)OMCID_CELL_VALUE, s->under_from, s->under_from == OMCID_BY_MODULE ? f->module : NULL, NULL);
 	if (own) {
 		rb->table_open(rb->u, "owner");
 		rb->str(rb->u, "class", f->report);
@@ -3218,19 +3207,12 @@ static void lib_service_point(const struct omcid_rb_ops *rb, const struct omcid_
 {
 	u8 from;
 	const char *u = omcid_prof_model_uni(d, &from);
-	u32 cls = u && str_eq(u, "pptp") ? 11u : u && str_eq(u, "veip") ? 329u : 0u;   /* (THE validator's words) */
 	if (from != OMCID_BY_MODEL) {
 		rb->null(rb->u, "service_point");
 		return;
 	}
 	rb->table_open(rb->u, "service_point");
-	if (cls) {
-		rb->u32(rb->u, "class", cls);
-		rb->null(rb->u, "words");
-	} else {
-		rb->null(rb->u, "class");
-		rb->str(rb->u, "words", CELL_UNI_NOT_KNOWN);
-	}
+	rb->u32(rb->u, "class", str_eq(u, "veip") ? 329u : 11u);   /* (THE validator's words) */
 	rb->table_close(rb->u);
 }
 
@@ -4358,9 +4340,7 @@ int omcid_profile_export_rb(const struct omcid_rb_ops *rb, const struct omcid_cf
 		rb->str(rb->u, "unsupported", omcid_library_unsup_word(p->unsupported));
 	if (p->dying_gasp_by != OMCID_BY_MODULE)
 		rb->boolean(rb->u, "dying_gasp", p->dying_gasp);
-	if (c->tmpl_src != OMCID_SRC_AUTO)
-		rb->str(rb->u, "module_mib", v.tmpl);
-	else if (v.uni_type && (str_eq(v.uni_type, "veip") || c->uni_type[0] || (d && d->uni_type)))
+	if (v.uni_type && (str_eq(v.uni_type, "veip") || c->uni_type[0] || (d && d->uni_type)))
 		rb->str(rb->u, "uni_type", v.uni_type);
 	if (c->tmpl_src == OMCID_SRC_AUTO && v.prx126)
 		rb->str(rb->u, "veip_layout", "prx126");

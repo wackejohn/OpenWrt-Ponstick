@@ -51,7 +51,7 @@ extern const struct omng_fw_home omng_fw_homes[];
 
 /* ---- the plan (PURE) ---- */
 #define OMNG_FW_OPS 48
-enum omng_fw_opk { OMNG_FW_DELETE, OMNG_FW_ADD_LIST, OMNG_FW_DEL_LIST };   /* ucf's op enum is MIPS-only */
+enum omng_fw_opk { OMNG_FW_DELETE, OMNG_FW_ADD_LIST, OMNG_FW_DEL_LIST };   /* ucf's op enum is NG_SYS */
 struct omng_fw_op { enum omng_fw_opk op; char sec[24], opt[16], val[64]; };
 struct omng_fw_plan {
 	u32 nfw, nnet;

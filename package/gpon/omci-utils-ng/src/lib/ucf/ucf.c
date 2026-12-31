@@ -679,7 +679,7 @@ int ucf_apply_delta(ucf_pkg *p, const char *text, u32 len, u32 *applied, u32 *sk
 }
 
 /* ================================================================================== file layer (SYS) */
-#if defined(__mips__)
+#if defined(NG_SYS)
 #define UCI_CONFDIR "/etc/config"
 #define UCI_SAVEDIR "/tmp/.uci"
 #define UCI_FILEMODE 0600

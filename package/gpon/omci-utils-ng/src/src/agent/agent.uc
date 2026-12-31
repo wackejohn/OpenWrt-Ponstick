@@ -51,9 +51,7 @@ const DEFAULT_REVERT_S = 300, MAX_REVERT_S = 3600;
 // killed (its session) and what it had gathered is packed after the restore. The verdict line goes beside the archive
 // (E<n>.verdict), to the system log and to the closing reply. Both are deleted by: rm /etc/omci-ng/agent/evidence/E<n>.*
 const BOUNDED_MAX_S = 120, BOUNDED_MIN_S = 30, COLLECT_S = 25, ARCHIVE_MAX_KB = 192, FREE_RESERVE_KB = 64;
-// DOC_MAX: agent.json's bound — the logger packs a status document only up to 64 KiB (pon_watch.c OMNG_MAX_BYTES), and the
-// document carries EVERY experiment the journal holds (W1032 F11: the user's decision, every try / confirm / revert in the report;
-// it carried the last 20). Only past this bound do the oldest entries stay out (the journal's two generations stay far below it).
+const EVIDENCE_KEEP = 3, EVIDENCE_MAX_KB = 256;
 const HISTORY_MAX = 16384, OLD_MAX = 32768, DOC_MAX = 60 * 1024;
 const RUN_TAIL = 4096;          // the bytes of a run's stdout and of its stderr the reply carries: all the run keeps (cmd_run)
 // <door table: gen_ref.py renders it into the reference's safety topic — edit HERE, then run the generator>
@@ -141,7 +139,7 @@ const DOORS = {
 			[ 'of=/dev/mtd(block)?[2-9]', 'dd onto a firmware partition' ],
 			[ 'flash_erase.*/dev/mtd[2-9]', 'flash_erase of a firmware partition' ],
 			[ 'flash_test run', 'omng flash_test run' ],
-			[ 'flash_map ((copy|upgrade|start|layout) run|preinit|finish)', 'omng flash_map copy / upgrade / start / layout run, preinit, finish (the other slot, which slot boots or the layout)' ],
+			[ 'flash_map ((copy|upgrade|start|layout) run|preinit|finish|kernel_size [0-9a-fA-F])', 'omng flash_map copy / upgrade / start / layout run, preinit, finish, kernel_size VALUE (the other slot, which one boots, the layout, what the boot loader reads)' ],
 			[ 'config_onu (uboot_set|uboot_undo|uboot_sf|uboot_defaults)', 'config_onu uboot_set / uboot_undo / uboot_sf / uboot_defaults (boot loader scripts)' ],
 			[ 'unit_env restore ', 'omng unit_env restore (rewrites the boot scripts flashargs / addmisc)' ],
 			[ 'unit_env reset .*--other-slot', 'omng unit_env reset --other-slot (erases the other firmware slot)' ],
@@ -348,9 +346,10 @@ const A = {
 	hist1: ROOT + '/etc/omci-ng/agent/history.1.jsonl',
 	old: ROOT + '/etc/omci-ng/agent/old',
 	seq: ROOT + '/etc/omci-ng/agent/seq',
-	// W1440 part TU: a bounded trial's evidence (the archive and its verdict line; the owner's private data: 0700 / 0600, read by
-	// no export — the logger packs its own tree and two named /etc/omci-ng files only) and its collector's pid file (RAM)
-	evidence: ROOT + '/etc/omci-ng/agent/evidence',
+	// a bounded trial's evidence (the archive and its verdict line; the owner's private data: 0700 / 0600, read by
+	// no export — the logger packs its own tree and two named /etc/omci-ng files only) and its collector's pid file (RAM). Not under
+	// /etc/omci-ng: that is kept as settings, and two of these archives would leave an upgrade no room for them
+	evidence: ROOT + '/root/agent-evidence',
 	collect_pid: ROOT + '/var/run/omci-ng/agent.collect.pid',
 	run: ROOT + '/var/run/omci-ng',
 	doc: ROOT + '/var/run/omci-ng/agent.json',
@@ -2355,12 +2354,30 @@ function collector() {
 function free_kb() {
 	if (ROOT != '' && getenv('OMNG_AGENT_TEST_FREE_KB') != null)
 		return int(getenv('OMNG_AGENT_TEST_FREE_KB'));
-	for (let d in [ A.evidence, A.dir, ROOT + '/etc/omci-ng', ROOT + '/etc' ]) {
+	for (let d in [ A.evidence, ROOT + '/root', ROOT + '/etc' ]) {
 		const v = fs.statvfs(d);
 		if (type(v) == 'object' && v.bavail != null)
 			return int(v.bavail * v.frsize / 1024);
 	}
 	return null;
+}
+
+// the evidence of older trials makes room: the newest archives stay, few and small enough that the next trial, the settings and an
+// upgrade still have the overlay they need
+function evidence_prune() {
+	const size = {};
+	for (let f in fs.lsdir(A.evidence) ?? []) {
+		const m = match(f, /^E([0-9]+)\.(tgz|verdict)$/);
+		if (m)
+			size[m[1]] = (size[m[1]] ?? 0) + (fs.stat(A.evidence + '/' + f)?.size ?? 0);
+	}
+	let n = 0, sum = 0;
+	for (let id in sort(keys(size), (a, b) => +b - +a)) {
+		sum += size[id];
+		if (n++ && (n > EVIDENCE_KEEP || sum > EVIDENCE_MAX_KB * 1024))
+			for (let x in [ 'tgz', 'verdict' ])
+				fs.unlink(sprintf('%s/E%s.%s', A.evidence, id, x));
+	}
 }
 
 // what refuses a bounded trial before anything is written (null: nothing): a change read only at the next boot (the trial
@@ -2423,6 +2440,8 @@ function collector_stop(e) {
 		}
 	}
 	fs.unlink(A.collect_pid);
+	// what a killed (or, at the boot step, interrupted) collector left half-written: the restore needs that room
+	fs.unlink(A.evidence + '/' + e.id + '.tgz.tmp');
 	return was;
 }
 
@@ -2459,6 +2478,7 @@ function bounded_close(e, by, outcome, was_running, t_up) {
 		length(differs) ? 'no (' + join(', ', differs) + ')' : 'yes');
 	mkdir_p(A.evidence, 0700);
 	write_atomic(A.evidence + '/' + e.id + '.verdict', line + '\n', 0600);
+	evidence_prune();
 	logline(line);
 	return { line: line, reverted_at_s: at, archive: st ? e.bounded.archive : null, archive_bytes: st ? st.size : null,
 		settings_equal: !length(differs), differs: differs, collection: how };
@@ -2729,6 +2749,8 @@ function cmd_try(args) {
 		const needs_reboot = length(filter(changes, (c) => c.effect == 'next_boot' || c.effect == 'uboot')) > 0;
 		// W1440 part TU: a bounded trial reverts without a reboot, and its evidence needs room and its collector
 		if (bounded) {
+			if (!o.dry_run)
+				evidence_prune();
 			const why = bounded_refusal(changes, needs_reboot);
 			if (why)
 				return { ok: false, code: 'refused', error: why, errors: [ why ], rc: 6, changes: view };

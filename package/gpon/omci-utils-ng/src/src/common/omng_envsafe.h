@@ -32,17 +32,15 @@
 
 #include "base/base.h"
 #include "parse/parse.h"
-#include "crc32/crc32.h"
 #include "uenv/uenv.h"
 #include <string.h>
 #include <stdio.h>
 
-enum omng_envsafe { OMNG_ENVSAFE_OK = 0, OMNG_ENVSAFE_UNREADABLE = 1, OMNG_ENVSAFE_DISAGREE = 2, OMNG_ENVSAFE_GEOMETRY = 3 };
+enum omng_envsafe { OMNG_ENVSAFE_OK = 0, OMNG_ENVSAFE_UNREADABLE, OMNG_ENVSAFE_GEOMETRY };
 
 static inline const char *omng_envsafe_name(int v)
 {
-	return v == OMNG_ENVSAFE_OK ? "ok" : v == OMNG_ENVSAFE_UNREADABLE ? "unreadable" : v == OMNG_ENVSAFE_DISAGREE ? "disagree"
-	     : v == OMNG_ENVSAFE_GEOMETRY ? "geometry" : "?";
+	return v == OMNG_ENVSAFE_OK ? "ok" : v == OMNG_ENVSAFE_UNREADABLE ? "unreadable" : v == OMNG_ENVSAFE_GEOMETRY ? "geometry" : "?";
 }
 
 /*@ How many 64 KiB env copies a "uboot_env" partition of `size` bytes holds, by its SIZE alone (never a board name): 2 = the
@@ -79,31 +77,19 @@ static inline bool omng_envsafe_hexvar(const u8 *data, u32 dlen, const char *nam
 }
 
 /* The verdict on the env as uenv_open read it: img0 / img1 the two configured copies (img1 NULL = a single-copy config),
- * envsize their size, fw_sel the copy uenv (= fw_env.c) selected (<0: none valid), nor = the copies are a BOOLEAN-flag
- * pair (NOR: uenv's scheme), the only case U-Boot 2011.12's rule applies to (uenv's readers_select does the same),
- * geo[] each copy's absolute offset.
+ * envsize their size, sel the copy it reads (<0: none valid), geo[] each copy's absolute offset.
  * Returns OMNG_ENVSAFE_*; why (cap > 0) gets one sentence for the log (never a variable's VALUE other than env_offs*). */
-static inline int omng_envsafe_check(const u8 *img0, const u8 *img1, u32 envsize, int fw_sel, bool nor,
+static inline int omng_envsafe_check(const u8 *img0, const u8 *img1, u32 envsize, int sel,
 				     const struct omng_envsafe_geo geo[2], char *why, u32 cap)
 {
 	bool red = img1 != NULL;
 	u32 hdr = red ? 5 : 4;
 	if (why && cap) why[0] = 0;
-	if (envsize <= hdr + 1 || fw_sel < 0 || fw_sel > (red ? 1 : 0)) {
+	if (envsize <= hdr + 1 || sel < 0 || sel > (red ? 1 : 0)) {
 		if (why) snprintf(why, cap, "no copy of the U-Boot environment has a valid CRC at the configured place and size");
 		return OMNG_ENVSAFE_UNREADABLE;
 	}
-	if (red && nor) {
-		int ub = uenv_select_uboot(img0, img1, envsize);
-		bool ok0 = crc32_ieee(0, img0 + 5, envsize - 5) == uenv_crc_stored(img0);
-		bool ok1 = crc32_ieee(0, img1 + 5, envsize - 5) == uenv_crc_stored(img1);
-		if (ok0 && ok1 && ub >= 0 && ub != fw_sel && memcmp(img0 + 5, img1 + 5, envsize - 5) != 0) {
-			if (why) snprintf(why, cap, "both copies are valid with flags (%u,%u) and different contents: U-Boot boots copy %d, "
-					     "fw_setenv would edit copy %d", img0[4], img1[4], ub, fw_sel);
-			return OMNG_ENVSAFE_DISAGREE;
-		}
-	}
-	const u8 *data = (fw_sel ? img1 : img0) + hdr;
+	const u8 *data = (sel ? img1 : img0) + hdr;
 	u32 dlen = envsize - hdr;
 	u64 o0 = 0, o1 = 0;
 	bool p0, p1;

@@ -89,7 +89,7 @@ int co_cred_serial_wire(const char *s, u8 out[8]);
  * test; ten 0x00 bytes are NOT the default) */
 bool co_cred_ploam_is_default(const u8 b[10]);
 
-#if defined(__mips__)
+#if defined(NG_SYS)
 /* co_cred_sys.c: the check itself, once per boot (marker /var/run/omci-ng/cred_change.boot). 0 = compared (or already this
  * boot); 1 = nothing compared (env unreadable, no salt) or this boot's record not saved. Logs one line, writes
  * /var/run/omci-ng/cred_change.json and, when it changed, /etc/omci-ng/cred_change.state (0600). */

@@ -1,0 +1,28 @@
+{ "version": 1, "plan": {
+  "number": 0, "unsaid": 0, "pon": 0, "gem_payload_max": 4095,
+  "end": [
+    {"key": "router/47/0x0001#3", "bridge": "bridge/45/0x0001#4", "vup": "vup/171/0x0001#5", "vdown": "vdown/171/0x0001#6", "vup_join": null, "vdown_tv": null, "fup": {"untagged": true, "tagged": 0, "mask": 0, "tci": []}, "fdown": {"untagged": true, "tagged": 0, "mask": 0, "tci": []}, "drop": 0, "mac": [], "learn": true, "mac_limit": 0},
+    {"key": "management/0/0x0000#2", "bridge": null, "vup": null, "vdown": null, "vup_join": null, "vdown_tv": null, "fup": {"untagged": true, "tagged": 0, "mask": 0, "tci": []}, "fdown": {"untagged": true, "tagged": 0, "mask": 0, "tci": []}, "drop": 0, "mac": [], "learn": false, "mac_limit": 0}
+  ],
+  "bridge": [
+    {"key": "bridge/45/0x0001#4", "flood_unknown": true, "aging_s": 300, "own": []}
+  ],
+  "svc": [
+    {"key": "service/47/0x0002#12", "bridge": "bridge/45/0x0001#4", "fup": {"untagged": false, "tagged": 2, "mask": 4095, "tci": [100]}, "fdown": {"untagged": false, "tagged": 2, "mask": 4095, "tci": [100]}, "drop": 0, "mac": [], "learn": true, "mac_limit": 0, "gem_up": ["gem/268/0x0101#7", "gem/268/0x0101#7", "gem/268/0x0101#7", "gem/268/0x0101#7", "gem/268/0x0101#7", "gem/268/0x0101#7", "gem/268/0x0101#7", "gem/268/0x0101#7"], "untagged_prio": 0, "by_dscp": false, "dscp_prio": "0000000000000000000000000000000000000000000000000000000000000000", "gem_down": ["gem/268/0x0101#7"]},
+    {"key": "service/47/0x0003#13", "bridge": "bridge/45/0x0001#4", "fup": {"untagged": false, "tagged": 2, "mask": 4095, "tci": [200]}, "fdown": {"untagged": false, "tagged": 2, "mask": 4095, "tci": [200]}, "drop": 0, "mac": [], "learn": false, "mac_limit": 0, "gem_up": [null, null, null, null, null, null, null, null], "untagged_prio": 0, "by_dscp": false, "dscp_prio": "0000000000000000000000000000000000000000000000000000000000000000", "gem_down": ["gem/268/0x0102#11"]}
+  ],
+  "gem": [
+    {"key": "gem/268/0x0101#7", "id": 1000, "up": true, "down": true, "multicast": false, "vup": null, "vdown": null, "queue_up": "queue/277/0x8000#8", "queue_down": "queue/277/0x0080#10", "lup": {"rate": 0, "peak": 12500000, "burst": 0, "peak_burst": 32768}, "ldown": {"rate": 0, "peak": 12500000, "burst": 0, "peak_burst": 32768}, "key_ring": 0},
+    {"key": "gem/268/0x0102#11", "id": 4001, "up": false, "down": true, "multicast": true, "vup": null, "vdown": null, "queue_up": null, "queue_down": "queue/277/0x0080#10", "lup": {"rate": 0, "peak": 0, "burst": 0, "peak_burst": 0}, "ldown": {"rate": 0, "peak": 0, "burst": 0, "peak_burst": 0}, "key_ring": 0}
+  ],
+  "tcont": [
+    {"key": "tcont/262/0x8000#9", "alloc_id": 1024, "weighted": true}
+  ],
+  "queue": [
+    {"key": "queue/277/0x8000#8", "tcont": "tcont/262/0x8000#9", "prio": 0, "weight": 1, "green": {"from": 262144, "all": 655392, "chance": 41}, "yellow": {"from": 655392, "all": 655392, "chance": 0}, "average": 9},
+    {"key": "queue/277/0x0080#10", "tcont": null, "prio": 0, "weight": 1, "green": {"from": 262176, "all": 262176, "chance": 0}, "yellow": {"from": 262176, "all": 262176, "chance": 0}, "average": 15}
+  ],
+  "vset": [
+    {"key": "vup/171/0x0001#5", "dscp_prio": "0000000000000000000000000000000000000000000000000000000000000000", "r": [{"is": [], "eth": [], "drop": false, "pop": 0, "put": [{"vid_from": 0, "vid": 100, "tpid_from": 0, "tpid": 33024, "pcp_from": 0, "pcp": 0, "de_from": 0, "de": 0}]}, {"is": [{"vid": 65535, "tpid": 65535, "pcp": 255, "de": 255}], "eth": [], "drop": true, "pop": 0, "put": []}, {"is": [{"vid": 65535, "tpid": 65535, "pcp": 255, "de": 255}, {"vid": 65535, "tpid": 65535, "pcp": 255, "de": 255}], "eth": [], "drop": false, "pop": 0, "put": []}]},
+    {"key": "vdown/171/0x0001#6", "dscp_prio": "0000000000000000000000000000000000000000000000000000000000000000", "r": [{"is": [{"vid": 100, "tpid": 65535, "pcp": 255, "de": 255}], "eth": [], "drop": false, "pop": 1, "put": []}, {"is": [{"vid": 65535, "tpid": 65535, "pcp": 255, "de": 255}, {"vid": 65535, "tpid": 65535, "pcp": 255, "de": 255}], "eth": [], "drop": false, "pop": 0, "put": []}]}
+  ] } }

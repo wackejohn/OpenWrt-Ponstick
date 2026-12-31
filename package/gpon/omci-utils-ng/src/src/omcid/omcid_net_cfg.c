@@ -4,19 +4,10 @@
  * the daemon's real libubus glue and hands their requests to the image's own netifd (test/netifd_box/netifd_box.py). Each option is
  * named by its KEY (omcid_net_ops.h): its name and its netifd type are the table's, never the builder's. */
 #include "omcid_net_cfg.h"
-#if defined(__mips__)
-#include "gpon/pon_hal.h"
-#endif
-
-static inline const char *net_cfg_dev(void)
-{
-#if defined(__mips__)
-	if (pon_hal_is_active())
-		return PON_HAL_MGMT_IFNAME;
-#endif
-	return OMCID_NET_DEVICE;
-}
+#include "omcid_uni.h"
 #include "str/str.h"
+
+__attribute__((weak)) const char *omcid_plat_mgmt_device(void) { return OMCID_NET_DEVICE; }
 #include <string.h>
 #include <stdio.h>
 
@@ -73,7 +64,7 @@ bool omcid_iph_cfg_build(struct omcid_iph_cfg *c, const u8 *nd)
 	c->n = 0;
 	if (!omcid_iph_addressed(nd))
 		return false;                                    /* static with no address: no interface */
-	OPT1(c, OMCID_NK_DEVICE, net_cfg_dev());
+	OPT1(c, OMCID_NK_DEVICE, omcid_plat_mgmt_device());
 	if (nd[0] & 1u) {
 		OPT1(c, OMCID_NK_PROTO, "dhcp");
 		if (nd[7]) {
@@ -117,7 +108,7 @@ bool omcid_ip6h_cfg_build(struct omcid_ip6h_cfg *c, const u8 *nd)
 	c->n = 0;
 	if (!omcid_ip6h_addressed(nd))
 		return false;
-	OPT1(c, OMCID_NK_DEVICE, net_cfg_dev());
+	OPT1(c, OMCID_NK_DEVICE, omcid_plat_mgmt_device());
 	OPT1(c, OMCID_NK_PROTO, st ? "static" : "dhcpv6");
 	if (!st && nd[7]) {
 		memcpy(c->cid, nd + 7, 25);                      /*@ OMCID-FIX(ip host strlen): bounded to 25 */

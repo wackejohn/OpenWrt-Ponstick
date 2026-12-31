@@ -723,7 +723,7 @@ const VIEW_SPEC = {
 					useProfile: function() { self.persona = self.doc.from; self.changed();
 						gpon.announce(_('This profile is chosen: Save & Apply makes it the one in use.')); },
 					identity: self.identityKinds(),
-					useIdentity: function(list) { self.useIdentity(list); },
+					useIdentity: function(list) { return self.useIdentity(list); },
 					onSealed: function(f) { ppr.open({ kind: 'model_data', device: (self.now && self.now.name) || null, label: self.doc.label, file: f }); },
 					strip: function(f) { self.doc.file = f; return self.stripNode(); },
 					fold: null,
@@ -783,19 +783,25 @@ const VIEW_SPEC = {
 	},
 
 	/* "Use them": the original's identity as this unit's — a cell kept on the unit into its option (gpon.onu.*), a card value into
-	 * gpon.onu.unit_cell; staged, the footer saves */
+	 * gpon.onu.unit_cell; staged, the footer saves. An option holds a text: of a value with bytes behind its text it takes the
+	 * text, of one that is zero bytes alone nothing -> those values, for the profile to state */
 	useIdentity: function(list) {
-		const self = this;
+		const self = this, left = [];
 		this.identity = this.identity || {};
 		list.forEach(function(d) {
-			if (d.cell && d.cell.store === 'unit' && /^gpon\.onu\./.test(String(d.cell.home || '')))
-				self.identity[String(d.cell.home).split('.')[2]] = d.text;
+			if (d.cell && d.cell.store === 'unit' && /^gpon\.onu\./.test(String(d.cell.home || ''))) {
+				const takes = function(t) { return t !== '' && gpon.vKey(d.cell.home)('onu', t) === true; };
+				const head = d.text.replace(/\\x00.*$/, '');
+				self.identity[String(d.cell.home).split('.')[2]] = takes(d.text) ? d.text : takes(head) ? head : '';
+				if (!takes(d.text)) left.push(d);
+			}
 			else if (!d.cell) {
-				const c = String(d.coord).split('.'), item = c[0] + '.' + d.inst + '.' + c[c.length - 1] + '=' + d.text;
+				const c = String(d.coord).split('.'), item = c[0] + '.' + d.inst + '.' + c[c.length - 1] + '=' + (d.text || '\\0');
 				self.unitCells = self.unitCells.filter(function(x) { return x.split('=')[0] !== item.split('=')[0]; }).concat([ item ]);
 			}
 		});
 		this.changed();
+		return left;
 	},
 
 	/* the strip, the same for everyone: Try it on the line -> its verdict -> Keep it -> Send this improvement to the project */

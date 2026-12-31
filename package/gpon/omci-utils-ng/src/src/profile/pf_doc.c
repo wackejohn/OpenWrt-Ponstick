@@ -28,7 +28,8 @@ bool pf_is_text_key(const char *k, u32 n)
 	       (n > 4 && !memcmp(k + n - 4, "_src", 4));
 }
 
-static const char *const STRUCT_KEYS[] = { "name", "label", "evidence", "mib_rows_text", "rows_in_force", "model", "id", NULL };
+/* module_mib: an older profile may hold it; it is installed as it came, and omcid says that it no longer reads it */
+static const char *const STRUCT_KEYS[] = { "name", "label", "evidence", "mib_rows_text", "rows_in_force", "model", "id", "module_mib", NULL };
 _Static_assert(PF_FILE_MAX == PF_DEVICE_MAX + 32u * 1024u, "an export holds its device and the rest (pf.h)");
 
 bool pf_device_key_ok(const char *key, u32 n)

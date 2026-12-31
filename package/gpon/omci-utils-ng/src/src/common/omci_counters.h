@@ -79,11 +79,5 @@ u32 omio_me_slot(u16 cls);
 
 /* Count one message. msg/len = the OMCI message (no length word). O(1), no syscall, no allocation. s may not be NULL. */
 void omio_count(struct omio_stats *s, u32 dir, const u8 *msg, u32 len);
-/* Count one upstream exchange buffer {u32 length; u8 message[]} as passed to the send ioctl (exchange_len = the exchange's
- * length word). */
-void omio_count_send(struct omio_stats *s, const u8 *p_data, u32 exchange_len);
-/* the downstream element (p_data, n valid bytes) as the event FIFO delivers it (an id-4 frame, cut by its two length words; a
- * payload under 12 bytes = short_msg); s NULL = parse only */
-void omio_count_recv(struct omio_stats *s, const u8 *p_data, u32 n);
 
 #endif

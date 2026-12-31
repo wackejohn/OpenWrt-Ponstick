@@ -1,49 +1,20 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/*@ omcid_hook.c — OUR omcid's OMCI hook, its PURE half (TASKS #658 F19, W907: omcid_sys_hook.c held both halves, and the two
- * sandboxes #included that product file with its imports renamed): the routing of the two OMCI ids (omio_hook), the record points
- * (P0: the downstream frame, right after the ONU FIFO read; the upstream message as the driver took it) and the OMCI counters
- * (src/common/omci_counters.h — a struct of this process since TASKS #632 W832). No system call: the driver is the caller's
- * `next`, and what the hook hands on is the OWNER's to define — omio_record (omcid_sys_log.c) and the owner's own counts
- * (omcid_api_omci_count / omcid_api_omci_send_failed, omcid_ubusapi.c). Linked by OUR omcid and its harness builds
- * (omcid_sys_hook.c starts it, with the crash fail-fast). TASKS #672 (W970 §1.2, W975): the policy stage that rewrote answers
- * at P2 and kept the virtual MEs at P0 is gone with the rules — every message passes unchanged.
- * What lib_hook's src/omci_io/omio_entry.c did inside our omcid since TASKS #608 (built there with OMIO_INPROC + OMIO_POL), moved
- * when src/omci_io/ was deleted (TASKS #632 step 3, W830): the .so-only halves (the ioctl() export, dlsym, raw_ioctl, the cfg
- * page, the bank, the datagrams, the version-2 ring) went with lib_hook.so; the names keep their omio_ prefix.
- * omcid has one thread and every reader of the counters is that thread (omcid_sys_stats.c, omcid_sys_detect.c): plain increments
- * and plain stores (TASKS #658 F7 — the page's ll/sc increments, its seqlock and its fences served readers in OTHER processes,
- * which W832 ended).
- */
 #include "omcid_hook.h"
-#include "omci_counters.h"   /* the OMCI counters */ /*@ TASKS #632, W832 */
+#include "omci_counters.h"   /* the OMCI counters */
 #include "omci_wire.h"
 #include "base/base.h"
-#include "gpon/gpon.h"
+#include "omcid.h"
+#include "omcid_detect.h"
+#include <errno.h>
 #include <string.h>
 
 
-_Static_assert(GPON_FIO_ONU_EVENT_FIFO == OMIO_IOC_EVENT, "event fifo id");
-_Static_assert(OMIO_HOOK_SEND == OMIO_IOC_SEND && OMIO_HOOK_EVENT == OMIO_IOC_EVENT, "omcid_hook.h's ids are omci_wire.h's");
-_Static_assert(GPON_ONU_EVENT_OMCI_RECEIVE == OMIO_EV_RX, "receive id");
-/* The binary's command id. nr is 0x24, not the 0x2A in the older header. */
-_Static_assert(MIPS_IOW(4, 0x24, 1984) == OMIO_IOC_SEND, "send id");
-
-typedef omio_next_fn ioctl_fn;
-
-
-/* big-endian words of a message / an event-FIFO element */
-static u32 rd32(const u8 *p)
-{
-	return ((u32)p[0] << 24) | ((u32)p[1] << 16) | ((u32)p[2] << 8) | (u32)p[3];
-}
-
+/* a big-endian halfword of a message */
 static u16 rd16(const u8 *p)
 {
 	return (u16)(((u16)p[0] << 8) | (u16)p[1]);
 }
 
-/*@ ---- the OMCI counters (TASKS #632, W832: src/common/omci_counters.h) — the counting of lib_hook's stats page (its
- * hook/step3_page.c until W832); the page's mapping is gone: the counters are THIS struct, in omcid's own memory ---- */
 /* class id -> slot, for ids below OMIO_ME_CLASS_LIMIT (one load; unlisted ids read 0 = "other") */
 #define SLOT(c, s) [c] = s
 static const u8 me_slot_tab[OMIO_ME_CLASS_LIMIT] = {
@@ -63,8 +34,8 @@ u32 omio_me_slot(u16 cls)
 }
 
 /* One error-ring record (omci_counters.h struct omio_err). Runs only for a response with a non-zero result. always_inline,
- * and no call inside (the ME word is built from byte loads, not rd32): an out-of-line call made omio_count a non-leaf with
- * a stack frame that EVERY counted message paid (+5/+6 instructions measured, IMPL_STATUS_HUB.md step 2a). seq = 2n+2 names
+ * and no call inside (the ME word is built from byte loads): an out-of-line call made omio_count a non-leaf with
+ * a stack frame that EVERY counted message paid (5 to 6 instructions more). seq = 2n+2 names
  * the record (a reader tells a slot of an earlier lap, or one never written, by it). No payload byte is stored: message
  * bytes 4..7 are the ME class and instance. */
 static inline __attribute__((always_inline)) void ring_put(struct omio_stats *s, u32 dir, u32 action, u32 r,
@@ -126,38 +97,6 @@ void omio_count(struct omio_stats *s, u32 dir, const u8 *m, u32 len)
 	}
 }
 
-void omio_count_send(struct omio_stats *s, const u8 *p_data, u32 exchange_len)
-{
-	u32 mlen, avail;
-	if (!s || !p_data || exchange_len < 4u) return;
-	mlen = rd32(p_data);
-	avail = exchange_len - 4u;
-	if (mlen < avail) avail = mlen;
-	omio_count(s, OMIO_DIR_UP, p_data + 4, avail);
-}
-
-/* the downstream element's count, as omio_on_recv_count counted it (its parse of the FIFO header, verbatim; the event verdict
- * that followed it is the hook's own omio_on_recv since step 3) */
-void omio_count_recv(struct omio_stats *st, const u8 *p_data, u32 n)
-{
-	u32 id, hlen, payload, inner, frame_len;
-
-	if (!p_data || n < 12u) return;
-	id = rd32(p_data);
-	if (id != OMIO_EV_RX) return;
-	hlen = rd32(p_data + 4);
-	payload = n - 8u;
-	if (hlen < payload) payload = hlen;
-	if (payload < 4u + 8u) {
-		if (st) st->short_msg++;
-		return;
-	}
-	frame_len = payload - 4u;
-	inner = rd32(p_data + 8);
-	if (inner >= 4u && inner - 4u < frame_len) frame_len = inner - 4u;
-	if (st) omio_count(st, OMIO_DIR_DOWN, p_data + 12, frame_len);
-}
-
 static struct omio_stats g_counts;
 
 const struct omio_stats *omio_counters(void)
@@ -213,60 +152,6 @@ void omio_counters_restore(const struct omio_stats *prev)
 	omio_counters_add(&g_counts, prev);
 }
 
-/* the send path's count after the driver returned rc (omci_ioctl, verbatim) */
-static inline __attribute__((always_inline)) void page_count_send(int rc, const u8 *p_data, u32 length)
-{
-	if (rc < 0) g_counts.send_fail++;
-	else omio_count_send(&g_counts, p_data, length);
-}
-
-/* the receive path's count (omci_ioctl: omio_on_recv_count's counting half) */
-static inline __attribute__((always_inline)) void page_count_recv(const u8 *p_data, u32 n)
-{
-	omio_count_recv(&g_counts, p_data, n);
-}
-
-/*@ TASKS #632 N2.6 (DESIGN_N2 §2.11): the record points hand each message to the OWNER's recording (omcid_hook.h omio_record:
- * OUR omcid's own log, which also posts the omcid.omci event; the hook changes no message, so no record is CHANGED) */
-
-/* {u32 length; u8 message[]}: the message's bytes (the smaller of the length word and what the exchange holds) */
-static inline __attribute__((always_inline)) u32 ex_avail(const u8 *p_data, u32 exchange_len)
-{
-	u32 mlen = (u32)p_data[0] << 24 | (u32)p_data[1] << 16 | (u32)p_data[2] << 8 | p_data[3], avail = exchange_len - 4u;
-	return mlen < avail ? mlen : avail;
-}
-
-/* an upstream exchange as sent */
-static __attribute__((noinline)) void rec_send(const u8 *p_data, u32 exchange_len)
-{
-	if (!p_data || exchange_len < 4u)
-		return;
-	(void)omio_record(OMIO_DIR_UP, 0, p_data + 4, ex_avail(p_data, exchange_len));
-}
-
-/* one event-FIFO element: an id-4 OMCI frame as received (omio.c omio_on_recv's own cut: the element's length word, then the
- * payload's own length word) */
-static __attribute__((noinline)) void rec_recv(const u8 *p, u32 n)
-{
-	u32 hlen, payload, inner, frame_len;
-	if (!p || n < 12u)
-		return;
-	if (((u32)p[0] << 24 | (u32)p[1] << 16 | (u32)p[2] << 8 | p[3]) != OMIO_EV_RX)
-		return;
-	hlen = (u32)p[4] << 24 | (u32)p[5] << 16 | (u32)p[6] << 8 | p[7];
-	payload = n - 8u;
-	if (hlen < payload)
-		payload = hlen;
-	if (payload < 4u + 8u)
-		return;
-	frame_len = payload - 4u;
-	inner = (u32)p[8] << 24 | (u32)p[9] << 16 | (u32)p[10] << 8 | p[11];
-	if (inner >= 4u && inner - 4u < frame_len)
-		frame_len = inner - 4u;
-	omcid_api_omci_count(OMIO_DIR_DOWN, p + 12, frame_len);   /*@ TASKS #632 step 3: omcid.json `omci` (the monitor's signal) */
-	(void)omio_record(OMIO_DIR_DOWN, 0, p + 12, frame_len);
-}
-
 void omio_inproc_record_held(const u8 *msg, u32 len)
 {
 	if (!msg || len > 2048u)
@@ -274,69 +159,46 @@ void omio_inproc_record_held(const u8 *msg, u32 len)
 	(void)omio_record(OMIO_DIR_UP, OMIO_TRF_DROPPED | OMIO_TRF_INTERNAL, msg, len);
 }
 
-void omio_hal_recv(const u8 *msg, u32 len)
+/* ---- the two ends of the channel ---- */
+int omci_tx_wire(struct omci_ctx *ctx, const u8 *wire, u32 n)
 {
-	if (!msg || !len)
-		return;
-	omio_count(&g_counts, OMIO_DIR_DOWN, msg, len);
-	omcid_api_omci_count(OMIO_DIR_DOWN, msg, len);
-	(void)omio_record(OMIO_DIR_DOWN, 0, msg, len);
-}
-
-void omio_hal_send(int rc, const u8 *msg, u32 len)
-{
-	if (rc < 0) {
+	int rc = plat_omci_send(ctx->plat, wire, n);
+	if (rc != PLAT_OK) {                   /* a message the chip refused did not go either */
 		g_counts.send_fail++;
 		omcid_api_omci_send_failed();
-		return;
-	}
-	if (!msg || !len)
-		return;
-	omio_count(&g_counts, OMIO_DIR_UP, msg, len);
-	omcid_api_omci_count(OMIO_DIR_UP, msg, len);
-	(void)omio_record(OMIO_DIR_UP, 0, msg, len);
-}
-
-/* The two OMCI ids. Out of line so that ioctl() itself stays a frameless tail jump for every other request. */
-static __attribute__((noinline)) int omci_ioctl(int fd, unsigned long request, void *arg, ioctl_fn next)
-{
-	struct gpon_exchange ex;
-	int rc;
-
-	if ((u32)request == OMIO_IOC_SEND) {
-		if (!arg)
-			return next(fd, request, arg);
-		memcpy(&ex, arg, sizeof ex);
-		rc = next(fd, request, arg);
-		/*@ counted, and recorded as it was sent into the owner's log (TASKS #632 N2.6) */
-		page_count_send(rc, ex.p_data, ex.length);         /* the OMCI counters (omci_counters.h) */
-		if (rc < 0)
-			omcid_api_omci_send_failed();              /*@ TASKS #632 step 3: omcid.json `omci` (the monitor's signal) */
-		else if (ex.p_data && ex.length >= 4u)
-			omcid_api_omci_count(OMIO_DIR_UP, (const u8 *)ex.p_data + 4, ex_avail(ex.p_data, ex.length));
-		if (rc >= 0)
-			rec_send(ex.p_data, ex.length);
 		return rc;
 	}
+	omio_count(&g_counts, OMIO_DIR_UP, wire, n);
+	omcid_api_omci_count(OMIO_DIR_UP, wire, n);
+	(void)omio_record(OMIO_DIR_UP, 0, wire, n);
+	return 0;
+}
 
-	rc = next(fd, request, arg);
-	if (rc < 0 || !arg) return rc;
-	memcpy(&ex, arg, sizeof ex);
-	if (ex.error < 0 || !ex.p_data) return rc;
-	page_count_recv(ex.p_data, ex.length);             /* the OMCI counters (omci_counters.h) */
-	rec_recv(ex.p_data, ex.length);                     /*@ TASKS #632 N2.6: into the owner's log */
+int omci_tx(struct omci_ctx *ctx, const u8 *msg, u32 len)
+{
+	u32 n = omci_tx_wire_len(msg, len);
+	int rc;
+	if (!n)
+		return -EINVAL;
+	rc = omci_tx_wire(ctx, msg, n);
+	if (rc >= 0)
+		omcid_det_tx(msg, n);
 	return rc;
 }
 
-/* In-process (omio_hook.h): the program already routed — only an omio_hook_id() request arrives here, and it is handled
- * exactly as the .so's ioctl() handles it. No second test of the id: a caller that hands over a third id is the caller's
- * defect, and the omcid routing test (src/omcid/hooktest) sees it as an extra receive counted and recorded. */
-int omio_hook(int fd, u32 req, void *arg, omio_next_fn next)
+#define RX_MAX 1972u
+bool omci_rx(const u8 *msg, u32 len)
 {
-	return omci_ioctl(fd, req, arg, next);
+	if (len < 8u) {
+		g_counts.short_msg++;
+		return true;
+	}
+	omio_count(&g_counts, OMIO_DIR_DOWN, msg, len);
+	omcid_api_omci_count(OMIO_DIR_DOWN, msg, len);
+	(void)omio_record(OMIO_DIR_DOWN, 0, msg, len);
+	return len <= RX_MAX;
 }
 
-/*@ the pure half's start (omcid_hook.h): this process counts (omio_counters_restore adds the earlier ones of this boot) */
 void omio_hook_init(void)
 {
 	g_counts.attaches = 1u;

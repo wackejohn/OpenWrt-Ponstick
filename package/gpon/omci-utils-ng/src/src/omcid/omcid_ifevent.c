@@ -26,9 +26,6 @@
 #include "omcid_misc.h"    /* omcid_bridge_iphost_follow */
 #include "str/str.h"
 #include <string.h>
-#if defined(__mips__)
-#include "gpon/pon_hal.h"
-#endif
 
 /* ============================================================================================ the event's fields */
 /*@ (2026-10-14) The ubus wire codec that lived here is gone: the daemon receives the event through libubus
@@ -140,13 +137,10 @@ int omcid_ifevent(struct omci_ctx *ctx, struct mib *mib, const char *ifname, boo
 	 * one that carries a DHCP lease (stock2 ran the DHCP on "host" itself) and refreshes THE IP host too. The ifup of "host"
 	 * (stock2's key, kept: the device's addresses are read again) is also its carrier back after an O5 loss, when netifd has
 	 * removed the dynamic interfaces: it hands them over again first. "lan" (stock2's instance 1) is no interface of ours. */
-	if (str_eq(ifname, "host"))
+	const char *m_if = omcid_plat_mgmt_ifname();
+	if (str_eq(ifname, "host") || str_eq(ifname, m_if))
 		omcid_iphost_link_up(mib);
-	else if (!str_eq(ifname, OMCID_NET_IPHOST)
-#if defined(__mips__)
-		 && !(pon_hal_is_active() && (str_eq(ifname, "mgmt") || str_eq(ifname, PON_HAL_MGMT_IFNAME)))
-#endif
-	)
+	else if (!str_eq(ifname, OMCID_NET_IPHOST))
 		return -16;                                      /* 0x40a5b8 -> 0xffff -> -16 */
 	/*@ OMCID-FIX(one ip host): the instance is THE IP host (omcid_me_uni.c), stock2's the interface's number; none -> as absent */
 	me = omcid_iphost_me(mib);
@@ -169,7 +163,8 @@ int omcid_ifevent(struct omci_ctx *ctx, struct mib *mib, const char *ifname, boo
  * (iph_ifname); the OLT's dynamic omci_host rides on it (@host) and is handed over again by the arm above. */
 int omcid_ifevent_follow(struct omci_ctx *ctx, struct mib *mib, const char *ifname, bool up)
 {
-	if (!up || !str_eq(ifname, "host"))
+	const char *m_if = omcid_plat_mgmt_ifname();
+	if (!up || (!str_eq(ifname, "host") && !str_eq(ifname, m_if)))
 		return 0;
 	return omcid_bridge_iphost_follow(ctx, mib);
 }

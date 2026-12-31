@@ -233,11 +233,7 @@ static int do_snapshot(void)
 	}
 	u32 hdr = g_x.e.redundant ? 5 : 4;
 	bool written = false;
-	/* the copy U-Boot BOOTS (uenv_select_uboot); the two rules agree on every state uenv / fw_env / U-Boot leave, and where
-	 * they do not (omng_envsafe.h DISAGREE: every env write is refused then) the snapshot describes the booted one */
-	int sel = g_x.e.redundant ? uenv_select_uboot(g_x.e.img[0], g_x.e.img[1], g_x.e.envsize) : g_x.e.current;
-	if (sel < 0) sel = g_x.e.current;
-	r = omng_unitsnap_write(omng_unitsnap_path, g_x.e.img[sel] + hdr, g_x.e.envsize - hdr,
+	r = omng_unitsnap_write(omng_unitsnap_path, g_x.e.img[g_x.e.current] + hdr, g_x.e.envsize - hdr,
 				have ? chip_for_snapshot(&c, uid) : NULL, &written);
 	omng_uenv_release(&g_x);
 	if (r) {

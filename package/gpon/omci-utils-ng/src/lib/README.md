@@ -6,9 +6,7 @@ musl** — the memory and string functions, `getenv`, the formatter (`snprintf` 
 user 2026-10-21: "all or none"; `rt/` — our runtime until then — is deleted).
 
 `#include "<name>/<name>.h"` (the build passes `-Ilib`); one archive, `build/mips/libng.a`. PURE libraries also compile for
-the x86_64 host tests (`make test-host`); SYS libraries are MIPS only. Tests: `tests/lib_test.c` (`make test-host test-mips`),
-`make test-lib-regress` (the U-Boot env writer's fault injection and model, the UCI commit race, the failing clock, slog on a
-full `/dev/log` queue), `make test-slog-mutants`.
+the x86_64 host; SYS libraries are for programs (`NG_SYS`), the module's and the PC's.
 
 | library | tier | what | why ours |
 |---|---|---|---|

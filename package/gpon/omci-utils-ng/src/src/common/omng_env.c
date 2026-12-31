@@ -20,7 +20,7 @@
 #include <sys/file.h>
 #include <sys/sysmacros.h>
 
-#if defined(__mips__)
+#if defined(NG_SYS)
 #define LOCK_PATH "/var/lock/fw_printenv.lock"   /* fw_env_main.c's, the one both images' fw_* tools take */
 
 void (*omng_env_written_hook)(struct omng_uenv *x);
@@ -245,8 +245,7 @@ int omng_uenv_safety(const struct omng_uenv *x, char *why, u32 cap)
 		return OMNG_ENVSAFE_UNREADABLE;
 	}
 	for (u32 i = 0; i < e->cfg.ndev && i < 2; i++) copy_geo(&e->cfg.dev[i], &geo[i]);
-	return omng_envsafe_check(e->img[0], e->redundant ? e->img[1] : NULL, e->envsize, e->current,
-				  e->redundant && e->scheme == UENV_FLAG_BOOLEAN, geo, why, cap);
+	return omng_envsafe_check(e->img[0], e->redundant ? e->img[1] : NULL, e->envsize, e->current, geo, why, cap);
 }
 
 /* 8. */
@@ -441,7 +440,12 @@ int omng_env_boot_check(const char *flag, const char *tag)
 		v = OMNG_ENVSAFE_UNREADABLE;
 		snprintf(why, sizeof why, "the U-Boot environment cannot be read through /etc/fw_env.config (%d)", r);
 	} else {
+		const struct uenv *e = &x.e;
 		v = omng_uenv_safety(&x, why, sizeof why);
+		if (e->redundant && e->scheme == UENV_FLAG_BOOLEAN && memcmp(e->img[0] + 5, e->img[1] + 5, e->envsize - 5) &&
+		    uenv_select(e->img[0], e->img[1], e->envsize, e->scheme, NULL) != e->current)
+			slog(LOG_NOTICE, "%s%sboth copies of the U-Boot environment are marked as current and they differ (a write was cut short): "
+			     "the one U-Boot starts from is used, copy %d", tag ? tag : "", tag ? ": " : "", e->current);
 	}
 	if (omng_env_doc_hook) omng_env_doc_hook(r ? NULL : &x, r, false);
 	omng_uenv_release(&x);

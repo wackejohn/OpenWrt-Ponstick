@@ -1,10 +1,9 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 #include "omcid_pm.h"
-#include "omcid_equip.h"   /* omci_api_sync_time (one copy) */
 #include "omcid_alarm.h"   /* omcid_notify_extended: the notification-format latch */
 #include "omcid_pool.h"     /* the PM contexts past the static part */
 #include "omcid_persona.h"
-#include "omcid_present.h"   /* the OLT's view of a PM parent: a shown-only UNI port exists too */
+#include "omcid_present.h"
 #include "base/base.h"
 #include <string.h>
 #include <sys/socket.h>
@@ -132,7 +131,6 @@ static struct {
 	bool ext_fmt;
 	omcid_pm_iphost_fn iph;
 	void *iuser;
-	u32 rules;               /* OMCID_PM_* (omcid_pm.h): 0 = stock2's */
 } pm;
 
 /* ------------------------------------------------------------------------------------------------- byte helpers */
@@ -149,12 +147,6 @@ static void wrn(u8 *p, u8 n, u64 v)
 		p[i] = (u8)v;
 		v >>= 8;
 	}
-}
-/* a driver-kept count into its n-byte attribute: its low bytes (stock2), or at most the attribute's maximum (OMCID_PM_CLAMP) */
-static void put_cnt(u8 *p, u8 n, u64 v, bool clamp)
-{
-	u64 m = n >= 8u ? ~0ull : ((1ull << (8u * n)) - 1u);
-	wrn(p, n, clamp && v > m ? m : v);
 }
 
 static const struct me_attr *attr_of(const struct me_class *cls, u8 n)
@@ -223,9 +215,6 @@ void omcid_pm_set_notify(omcid_pm_notify_fn fn, void *user, bool extended)
 	pm.nuser = user;
 	pm.ext_fmt = extended;
 }
-
-void omcid_pm_set_rules(u32 rules) { pm.rules = rules; }
-u32 omcid_pm_rules(void) { return pm.rules; }
 
 void omcid_pm_set_iphost_source(omcid_pm_iphost_fn fn, void *user)
 {
@@ -416,60 +405,88 @@ static int persona_fetch(struct omci_ctx *ctx, struct mib *mib, struct me *me, b
 	for (u8 n = 1; n <= 16; n++)
 		need |= lc->src[n - 1] != OMCID_PMSRC_NONE;
 	for (struct me *g = need ? mib_me_next(mib, 268, NULL) : NULL; g; g = mib_me_next(mib, 268, g)) {
-		u32 gpix, lost = 0;
-		u64 txf = 0, rxf = 0, rxb = 0, txb = 0;
+		u64 v[PLAT_GEM_N];
+		u32 gpix;
 		if (omci_pm_gemctp_gpix(ctx, g->instance, &gpix) != 0)
 			continue;
-		if (omci_api_gem_port_pmhd_cnt_get(ctx, gpix, false, curr, &txf, &rxf, &rxb, &txb, &lost) != 0)
+		if (plat_count_get(omcid_plat(ctx), PLAT_CT_GEM, gpix, curr ? PLAT_SPAN_NOW : PLAT_SPAN_LAST, v) != 0)
 			return PM_ERR_DRV;
-		sum[OMCID_PMSRC_GEM_RXF_SUM] += rxf;
-		sum[OMCID_PMSRC_GEM_TXF_SUM] += txf;
+		sum[OMCID_PMSRC_GEM_RXF_SUM] += v[PLAT_GEM_RX_FRAMES];
+		sum[OMCID_PMSRC_GEM_TXF_SUM] += v[PLAT_GEM_TX_FRAMES];
 	}
 	for (u8 n = 3; n <= 16; n++) {
 		const struct me_attr *a = attr_of(me->cls, n);
 		u8 s = lc->src[n - 1];
 		if (a && s)
-			put_cnt(data + a->offset, a->size, sum[s], (pm.rules & OMCID_PM_CLAMP) != 0u);
+			wrn(data + a->offset, a->size, sum[s] & (a->size >= 8 ? ~0ull : ((1ull << (8u * a->size)) - 1u)));
 	}
+	return 0;
+}
+
+enum { DROPS = PLAT_PORT_N, NONE };
+#define SIX(i) (i), (i) + 1, (i) + 2, (i) + 3, (i) + 4, (i) + 5
+static const u8 port_24[14] = { PLAT_PORT_RX_CRC, PLAT_PORT_COL_GIVEN_UP, PLAT_PORT_COL_LATE, PLAT_PORT_RX_LONG, PLAT_PORT_RX_NO_BUFFER,
+	PLAT_PORT_TX_NO_BUFFER, PLAT_PORT_COL_ONE, PLAT_PORT_COL_MANY, PLAT_PORT_SQE, PLAT_PORT_DEFERRED, PLAT_PORT_TX_ERROR,
+	PLAT_PORT_NO_CARRIER, PLAT_PORT_RX_ALIGN, PLAT_PORT_RX_ERROR };
+static const u8 port_89[1] = { PLAT_PORT_RX_NOT_PPPOE };
+static const u8 port_296[14] = { DROPS, PLAT_PORT_RX_BYTES, PLAT_PORT_RX_FRAMES, PLAT_PORT_RX_BC, PLAT_PORT_RX_MC, PLAT_PORT_RX_SHORT,
+	PLAT_PORT_RX_FRAGMENT, PLAT_PORT_RX_LONG, SIX(PLAT_PORT_RX_64) };
+static const u8 port_321[14] = { PLAT_PORT_TX_DROPPED, PLAT_PORT_TX_BYTES, PLAT_PORT_TX_FRAMES, PLAT_PORT_TX_BC, PLAT_PORT_TX_MC, NONE, NONE,
+	PLAT_PORT_TX_LONG, SIX(PLAT_PORT_TX_64) };
+static const u8 port_322[14] = { DROPS, PLAT_PORT_RX_BYTES, PLAT_PORT_RX_FRAMES, PLAT_PORT_RX_BC, PLAT_PORT_RX_MC, PLAT_PORT_RX_CRC,
+	PLAT_PORT_RX_SHORT, PLAT_PORT_RX_LONG, SIX(PLAT_PORT_RX_64) };
+#undef SIX
+
+static int port_fetch(struct omci_ctx *ctx, u32 uni, enum plat_span span, const u8 *what, u32 n, u8 *out)
+{
+	u64 v[NONE + 1];
+	if (plat_count_get(omcid_plat(ctx), PLAT_CT_PORT, uni, span, v) != 0)
+		return PM_ERR_DRV;
+	v[DROPS] = v[PLAT_PORT_RX_SHORT] + v[PLAT_PORT_RX_LONG] + v[PLAT_PORT_RX_CRC];
+	v[NONE] = 0;
+	for (u32 i = 0; i < n; i++)
+		set_be32(out + 4u * i, (u32)v[what[i]]);
 	return 0;
 }
 
 static int counters_fetch(struct omci_ctx *ctx, struct mib *mib, struct me *me, bool curr, u8 *data, struct pm_slot *s)
 {
+	const enum plat_span span = curr ? PLAT_SPAN_NOW : PLAT_SPAN_LAST;
+	struct plat *p = omcid_plat(ctx);
 	u64 o[14];
 	u16 id = me->instance;
+	u32 uni = 0;
 	int rc = 0;
-	/* the narrowing of a driver-kept count (put_cnt). An INTERNAL class's fetch fills its absolute snapshot, never clamped:
-	 * internal_update takes the differences (its sum saturates under both rules) */
-	bool clamp = (pm.rules & OMCID_PM_CLAMP) && !is_internal(me->class_id);
 	switch (me->class_id) {
 	case PM_CLS_ETH_PMHD:
+	case PM_CLS_ETH_PMHD2:
 	case PM_CLS_ETH_PMHD3:
+		if (omcid_present_shown_only(11, id)) {
+			if (me->class_id == PM_CLS_ETH_PMHD2)
+				set_be32(data + 3, 0);
+			else
+				memset(data + 3, 0, 14u * 4u);
+			return 0;
+		}
+		if (omci_map_index_get(ctx, OMCI_MAP_PPTPETHUNI, id, &uni) != OMCI_API_SUCCESS)
+			return PM_ERR_DRV;
+		if (me->class_id == PM_CLS_ETH_PMHD2)
+			return port_fetch(ctx, uni, span, port_89, 1, data + 3);
+		return port_fetch(ctx, uni, span, me->class_id == PM_CLS_ETH_PMHD ? port_24 : port_296, 14, data + 3);
 	case PM_CLS_EFR_DS:
-	case PM_CLS_EFR_US:
-		/* a model's further PPTP UNIs (shown-only, no LAN port behind them): counters read 0, success */
+	case PM_CLS_EFR_US: {
+		u8 lan = 0;
 		if (omcid_present_shown_only(11, id)) {
 			memset(data + 3, 0, 14u * 4u);
 			return 0;
 		}
-		rc = me->class_id == PM_CLS_ETH_PMHD ? omci_api_ethernet_pmhd_cnt_get(ctx, id, curr, false, o) :
-		     me->class_id == PM_CLS_ETH_PMHD3 ? omci_api_ethernet_pmhd3_cnt_get(ctx, id, curr, false, o) :
-		     me->class_id == PM_CLS_EFR_DS ? omci_api_ethernet_ds_pmhd_cnt_get(ctx, id, curr, false, o) :
-		     omci_api_ethernet_us_pmhd_cnt_get(ctx, id, curr, false, o);
-		if (rc != 0)
-			return PM_ERR_DRV;
-		for (u32 k = 0; k < 14u; k++)
-			put_cnt(data + 3 + 4 * k, 4, o[k], clamp);
-		return 0;
-	case PM_CLS_ETH_PMHD2:
-		if (omcid_present_shown_only(11, id)) {
-			set_be32(data + 3, 0);
+		rc = omci_pm_bp_lan_get(ctx, id, &lan);
+		if (rc == OMCI_API_NOT_FOUND) {        /* not a router port's bridge port: 0, no error */
+			memset(data + 3, 0, 14u * 4u);
 			return 0;
 		}
-		if (omci_api_ethernet_pmhd2_cnt_get(ctx, id, curr, false, &o[0]) != 0)
-			return PM_ERR_DRV;
-		put_cnt(data + 3, 4, o[0], clamp);
-		return 0;
+		return rc != 0 ? PM_ERR_DRV : port_fetch(ctx, lan, span, me->class_id == PM_CLS_EFR_DS ? port_321 : port_322, 14, data + 3);
+	}
 	case PM_CLS_BRIDGE_PMHD: {
 		u32 v = 0;
 		if (omci_api_mac_bridge_pmhd_cnt_get(ctx, id, false, curr, &v) != 0)
@@ -478,14 +495,15 @@ static int counters_fetch(struct omci_ctx *ctx, struct mib *mib, struct me *me, 
 		return 0;
 	}
 	case PM_CLS_BP_PMHD: {
-		u64 fwd, delay, recv, rdisc, mtu = 0;
+		static const u8 mtu[1] = { PLAT_PORT_RX_LONG };
+		u64 fwd, delay, recv, rdisc;
 		u32 tp_type, tp_ptr;
 		if (omci_api_mac_bridge_port_pmhd_cnt_get(ctx, id, curr, false, &fwd, &delay, &recv, &rdisc) != 0)
 			return PM_ERR_DRV;
-		put_cnt(data + 3, 4, fwd, clamp);
-		put_cnt(data + 7, 4, delay, clamp);
-		put_cnt(data + 15, 4, recv, clamp);
-		put_cnt(data + 19, 4, rdisc, clamp);
+		set_be32(data + 3, (u32)fwd);
+		set_be32(data + 7, (u32)delay);
+		set_be32(data + 15, (u32)recv);
+		set_be32(data + 19, (u32)rdisc);
 		rc = me_attr_u(mib, 47, id, 3, &tp_type);
 		if (rc != 0)
 			return rc;
@@ -496,57 +514,52 @@ static int counters_fetch(struct omci_ctx *ctx, struct mib *mib, struct me *me, 
 		rc = me_attr_u(mib, 47, id, 4, &tp_ptr);
 		if (rc != 0)
 			return rc;
-		if (omci_api_mac_bridge_port_eth_pmhd_mtu_exceeded_discard_cnt_get(ctx, (u16)tp_ptr, curr, false, &mtu) != 0)
+		if (omci_map_index_get(ctx, OMCI_MAP_PPTPETHUNI, (u16)tp_ptr, &uni) != OMCI_API_SUCCESS)
 			return PM_ERR_DRV;
-		put_cnt(data + 11, 4, mtu, clamp);
-		return 0;
+		return port_fetch(ctx, uni, span, mtu, 1, data + 11);
 	}
 	case PM_CLS_GEM_PMHD: {
-		u32 gpix, lost = 0;
-		u64 rxf = 0, rxb = 0, txb = 0;
+		u32 gpix;
 		set_be32(data + 7, 0);
 		set_be32(data + 26, 0);
 		if (fetch_gpix(ctx, mib, id, &gpix) != 0 ||
-		    omci_api_gem_port_pmhd_cnt_get(ctx, gpix, false, curr, NULL, &rxf, &rxb, &txb, &lost) != 0)
+		    plat_count_get(p, PLAT_CT_GEM, gpix, span, o) != 0)
 			return PM_ERR_DRV;
-		put_cnt(data + 11, 5, rxf, clamp);
-		put_cnt(data + 16, 5, rxb, clamp);
-		put_cnt(data + 21, 5, txb, clamp);
-		set_be32(data + 3, lost);
+		wrn(data + 11, 5, o[PLAT_GEM_RX_FRAMES]);
+		wrn(data + 16, 5, o[PLAT_GEM_RX_BYTES]);
+		wrn(data + 21, 5, o[PLAT_GEM_TX_BYTES]);
+		set_be32(data + 3, (u32)o[PLAT_GEM_LOST]);
 		return 0;
 	}
 	case PM_CLS_CTP_PMHD: {
 		u32 gpix;
-		u64 txf, rxf, rxb, txb;
 		if (fetch_gpix(ctx, mib, id, &gpix) != 0 ||
-		    omci_api_gem_port_pmhd_cnt_get(ctx, gpix, false, curr, &txf, &rxf, &rxb, &txb, NULL) != 0)
+		    plat_count_get(p, PLAT_CT_GEM, gpix, span, o) != 0)
 			return PM_ERR_DRV;
-		wrn(data + 11, 8, rxb);
-		wrn(data + 19, 8, txb);
-		put_cnt(data + 3, 4, txf, clamp);
-		put_cnt(data + 7, 4, rxf, clamp);
+		wrn(data + 11, 8, o[PLAT_GEM_RX_BYTES]);
+		wrn(data + 19, 8, o[PLAT_GEM_TX_BYTES]);
+		set_be32(data + 3, (u32)o[PLAT_GEM_TX_FRAMES]);
+		set_be32(data + 7, (u32)o[PLAT_GEM_RX_FRAMES]);
 		set_be32(data + 27, 0);
 		return 0;
 	}
 	case PM_CLS_GAL_PMHD:
-		if (omci_api_gal_ethernet_pmhd_cnt_get(ctx, id, curr, false, &o[0]) != 0)
+		if (plat_count_get(p, PLAT_CT_GEM_DROPS, 0, span, o) != 0)
 			return PM_ERR_DRV;
-		put_cnt(data + 3, 4, o[0], clamp);
+		set_be32(data + 3, (u32)o[0]);
 		return 0;
-	case PM_CLS_FEC_PMHD: {
-		u64 f[4] = { 0, 0, 0, 0 };
-		u16 secs = 0;
-		rc = omci_api_fec_pmhd_cnt_get(ctx, id, false, curr, f, &secs);
+	case PM_CLS_FEC_PMHD:
+		memset(o, 0, sizeof o);
+		rc = plat_count_get(p, PLAT_CT_FEC, 0, span, o);
 		for (u32 k = 0; k < 4u; k++)
-			put_cnt(data + 3 + 4 * k, 4, f[k], clamp);
-		set_be16(data + 19, secs);
+			set_be32(data + 3 + 4 * k, (u32)o[k]);
+		set_be16(data + 19, (u16)o[PLAT_FEC_SECONDS]);
 		return rc != 0 ? PM_ERR_DRV : 0;
-	}
 	case PM_CLS_ENERGY_PMHD:
-		if (omci_api_energy_consumption_pmhd_cnt_get(ctx, id, curr, false, &o[0], &o[1]) != 0)
+		if (plat_count_get(p, PLAT_CT_SLEEP, 0, span, o) != 0)
 			return PM_ERR_DRV;
-		put_cnt(data + 3, 4, o[0], clamp);
-		put_cnt(data + 7, 4, o[1], clamp);
+		set_be32(data + 3, (u32)o[0]);
+		set_be32(data + 7, (u32)o[1]);
 		return 0;
 	case PM_CLS_EXT_PMHD:
 	case PM_CLS_EXT_PMHD64: {
@@ -758,12 +771,14 @@ static void thr_update_walk(struct omci_ctx *ctx, struct mib *mib, u16 inst)
 	}
 }
 
+/* The parent of an extended history: G.988 names the PPTP Ethernet UNI, the bridge, its port, the two GEM interworking points and
+ * the VEIP. An OLT may name the ANI-G too, for all that crosses the PON, and the ONTs it does that to count there. */
 static bool ext_parent_known(u16 pc)
 {
-	if (pc == 11 || pc == 46 || pc == 47 || pc == 266 || pc == 281 || pc == 329)
+	if (pc == 11 || pc == 46 || pc == 47 || pc == 263 || pc == 266 || pc == 281 || pc == 329)
 		return true;
 	return omcid_persona_quirk(OMCID_PQ_EXT_PM_ANY_PARENT) &&
-	       (pc == 98 || pc == 162 || pc == 263 || pc == 65297);
+	       (pc == 98 || pc == 162 || pc == 65297);
 }
 
 static int ext_parent_check(struct mib *mib, const u8 *ctrl)
@@ -771,10 +786,10 @@ static int ext_parent_check(struct mib *mib, const u8 *ctrl)
 	u16 pc = get_be16(ctrl + 2), pi = get_be16(ctrl + 4);
 	if (!ext_parent_known(pc))
 		return omcid_persona_quirk(OMCID_PQ_EXT_PM_ANY_PARENT) ? PM_ERR_NOT_FOUND : PM_ERR_INVALID;
-	/* the HN8145X6N handlers check the parent class alone (OMCI_ME_ExtendEthPMCreate @0x5af10,
-	 * OMCI_ME_ExtendEthPMSet @0x5b5fc: the class switch, no OmciMibCheckInstExist); a parent the OLT sees is present */
 	if (omcid_persona_quirk(OMCID_PQ_EXT_PM_ANY_PARENT))
 		return 0;
+	if (pc == 263 && omcid_persona_unsupported() == OMCID_UNSUP_REFUSE)
+		return PM_ERR_INVALID;
 	return omcid_present_olt_has(mib, pc, pi) ? 0 : PM_ERR_NOT_FOUND;
 }
 
@@ -1128,14 +1143,9 @@ void omcid_pm_tick(struct omci_ctx *ctx, struct mib *mib, u32 elapsed_ms)
 static void sync_one(struct omci_ctx *ctx, struct mib *mib, struct me *me)
 {
 	struct pm_slot *s = slot_of(me);
-	if (!s)
-		return;
-	memset(s->tca, 0, sizeof s->tca);
-	/* OMCID_PM_SYNC_CLEARS: an INTERNAL class's current and previous interval cleared, its baseline taken now (internal_sync,
-	 * what its Create runs — MaxLinear's pm_me_reset, which asks no accumulation mode: an extended PM in continuous accumulation
-	 * starts over too). The driver keeps the others: FIO_ONU_SYNC_TIME_SET restarts them */
-	if ((pm.rules & OMCID_PM_SYNC_CLEARS) && is_internal(me->class_id))
-		internal_sync(ctx, mib, me, s);
+	(void)ctx; (void)mib;
+	if (s)
+		memset(s->tca, 0, sizeof s->tca);
 }
 
 void omcid_pm_sync_reset(struct omci_ctx *ctx, struct mib *mib)
@@ -1154,7 +1164,7 @@ int omcid_pm_sync_time(struct omci_ctx *ctx, struct mib *mib)
 	omcid_pm_sync_reset(ctx, mib);
 	if (mib)
 		mib_unlock(mib);
-	return omci_api_sync_time(ctx);
+	return plat_took(plat_quarter_restart(omcid_plat(ctx)));
 }
 
 /* ============================================================================================== the classes */

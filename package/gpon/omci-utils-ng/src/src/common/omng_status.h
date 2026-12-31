@@ -84,7 +84,7 @@ void omng_env_close(strbuf *sb, u32 uptime_s, u32 updated_s);
 #define OMNG_STATUS_MODE 0644u
 #define OMNG_STATUS_MODE_SECRET 0600u
 
-#if defined(__mips__)
+#if defined(NG_SYS)
 /* Replace `path` with buf[0..len): write path.tmp (O_TRUNC, OMNG_STATUS_MODE — fchmod()ed, so a temp left by an older
  * writer cannot keep a wider mode), rename over path. No fsync (tmpfs; the file dies with the boot). If the directory is
  * missing it is created (mkdir -p of the path's parent) and the write retried once. Returns 0 or -errno; a failed write

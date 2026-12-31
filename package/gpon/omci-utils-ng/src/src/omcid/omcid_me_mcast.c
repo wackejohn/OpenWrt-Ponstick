@@ -1274,21 +1274,22 @@ int omci_mcast_port_tv_set(struct omci_ctx *ctx, struct mib *mib, u16 bp, u16 la
  * The ZTE leg (DATA @0x41ef36-0x41efaa): the ME 65282 found at @0x41eea2 (the same lookup that zeroed the DS control) is read
  * whole through its getters under its lock (me_data_read 0x40ab28, 26 B @0x41ef52; an error returned as is — 65282 has no
  * getter, so the stored bytes), then 0x4438f0(me_id, LAN, control mode = byte 0, n = byte 1, the rows = bytes 2..25); an
- * error -> -13 "DS ExtVLAN update failed" (@0x41ef94-0x41efa8). */
-/* #CLONE-DELTA(owner multicast VLAN) (user 2026-11-11: the 19.07 firmware's mvlan / mvlansource, as its vlan.sh
- * funWithmVlan did them): with gpon.onu.mcast_vlan set (omci_mcast_owner_vlan_set) the DS leg is the owner's — A[@P] (mvlan):
- * DS control 3 (replace TCI with PCP P) when router_pcp in 0..7, else DS control 4 (replace the VID, G.988 9.3.27 attr 16)
- * with VID A, in place of the profile's control AND of a ZTE ME 65282's rows; M (mvlansource) besides: the profile's
- * dynamic ACL row 0 as vlan.sh wrote it (mop_owner_dacl). The US leg (the joins) stays the OLT's. */
-static u16 mc_own_router, mc_own_olt;   /* gpon.onu.mcast_vlan: A, M (0 = none) */
-static s8 mc_own_pcp = -1;              /* gpon.onu.mcast_vlan: @P (-1 = unset, 0..7 = replace TCI) */
-static u8 mc_own_igmp_ver = 0;          /* gpon.onu.igmp_version: 0 = follow OLT, 1..3 = force */
+ * error -> -13 "DS ExtVLAN update failed" (@0x41ef94-0x41efa8).
+ * OMCID-FIX(a non-router subscriber binds nothing) — TASKS #842, a stock2 defect NOT copied: stock2 lets EVERY subscriber whose
+ *   bridge port's TP maps to a LAN port (uni2lan = id - 1 for any class, so a VEIP 0x0101 is LAN 0 as the PPTP 0x0101 is) write
+ *   that LAN's ONE multicast pair, its static flows and its port reset. On a MIB with a VEIP the PT Inovação OLT builds a second
+ *   bridge (the VEIP + an IP host) with its own ME 309 / 310, controls 0 / 0; the profile's refresh timer re-runs every ME 310 in
+ *   instance order, so that subscriber writes last and switches the router's pair off (four filed runs, 2026-11:
+ *   port_scoping/a4_specs/W1410_parts/TV1.md §1).
+ *   Ours: ONE owner — the subscriber of the bridge port that holds the LAN port, by the rule the bridge ports use
+ *   (omcid_place_lan_owner, R1: the compile's router port, before a compile P0's). Any other subscriber is stored and answered,
+ *   never programmed: its update keeps its data and returns; one that held the pair while it was the owner gives it up
+ *   (msc_unbind), and the owner takes it from any other holder before it programs. After each compile the owner's subscriber runs
+ *   again when its binding does not match (omci_mcast_lan_owner_sync). The OLT's answers are stock2's. */
+static u16 mc_own_router, mc_own_olt;   /* mc_vlan A[@P]:M (0 = unset) */
+static s8  mc_own_pcp = -1;
+static u8  mc_own_igmp_ver = 0;         /* gpon.onu.igmp_version: 0 = follow OLT, 1..3 = force */
 
-/* vlan.sh's `omci meads 309 $me309 7 40 00 $muti_port $sb309 00 00 00 00 e0 00 01 00 ef ff ff ff 00 00 00 00 00 00`: a Set of
- * the dynamic ACL's row 0 (it replaces the OLT's row 0, as there) = the GEM port of the first multicast GEM IW TP (ME 281 ->
- * its ME 268's port ID), VID M, any source, 224.0.1.0-239.255.255.255, no imputed bandwidth. It admits the operator's
- * multicast VLAN; the VID the router gets is attribute 16's. Through the handler an OLT's Set reaches (mop_acl_set). No
- * multicast GEM TP yet: nothing (vlan.sh: the same), the next 310 update writes it. A 65531 profile: none (vlan.sh: ME 309). */
 static void mop_owner_dacl(struct omci_ctx *ctx, struct mib *mib, u16 prof_id)
 {
 	struct omci_mop_inst *in = mop_inst(prof_id);
@@ -1306,7 +1307,6 @@ static void mop_owner_dacl(struct omci_ctx *ctx, struct mib *mib, u16 prof_id)
 	if (mop_acl_set(ctx, mib, in, false, row) == 0)
 		(void)mcc_mode_follow(ctx);
 }
-
 static int msc_update(struct omci_ctx *ctx, struct mib *mib, struct me *me, const u8 *nd, u16 mask)
 {
 	struct omci_msc_inst *in = msc_inst(me->instance);
@@ -1363,21 +1363,21 @@ static int msc_update(struct omci_ctx *ctx, struct mib *mib, struct me *me, cons
 	 * this subscriber (omcid_place.h R7's TV arm); the profile, and every OLT read of it, keep the OLT's values. Not under a
 	 * ZTE ME 65282 (its own downstream tags: the choice is refused there) */
 	in->owner = !zte && omcid_place_mc_tags(mib, me->instance, &us_ctrl, &us_tci, &ds_ctrl, &ds_tci);
+	if (!in->owner && mc_own_router) {
+		in->owner = true;
+		if (mc_own_pcp >= 0 && mc_own_pcp <= 7) {
+			ds_ctrl = 3;
+			ds_tci = (u16)(((u16)(mc_own_pcp & 7) << 13) | (mc_own_router & 0x0fffu));
+		} else {
+			ds_ctrl = 4;
+			ds_tci = mc_own_router;
+		}
+	}
 	in->tags = true;
 	in->us_ctrl = us_ctrl;
 	in->us_tci = us_tci;
 	in->ds_ctrl = ds_ctrl;
 	in->ds_tci = ds_tci;
-	if (mc_own_router) {
-		in->owner = true;
-		if (mc_own_pcp >= 0 && mc_own_pcp <= 7) {
-			in->ds_ctrl = ds_ctrl = 3;
-			in->ds_tci = ds_tci = (u16)(((u16)(mc_own_pcp & 7) << 13) | (mc_own_router & 0x0fffu));
-		} else {
-			in->ds_ctrl = ds_ctrl = 4;
-			in->ds_tci = ds_tci = mc_own_router;
-		}
-	}
 	in->rc = omci_api_mcast_ext_vlan_set(ctx, me->instance, (u16)in->lan, us_ctrl, us_tci, ds_ctrl, ds_tci);
 	if (in->rc != 0)
 		return OMCID_MCAST_ERR_DRV;
@@ -1392,27 +1392,6 @@ static int msc_update(struct omci_ctx *ctx, struct mib *mib, struct me *me, cons
 	if (mask & MSC_MOP_BIT)
 		return omci_mcc_port_reset(ctx, me->instance);
 	return 0;
-}
-
-void omci_mcast_owner_vlan_set(struct omci_ctx *ctx, struct mib *mib, u16 router_vid, s8 router_pcp, u16 olt_vid)
-{
-	if (router_pcp < 0 || router_pcp > 7)
-		router_pcp = -1;
-	if (!router_vid) {
-		olt_vid = 0;
-		router_pcp = -1;
-	}
-	if (router_vid == mc_own_router && router_pcp == mc_own_pcp && olt_vid == mc_own_olt)
-		return;
-	mc_own_router = router_vid;
-	mc_own_pcp = router_pcp;
-	mc_own_olt = olt_vid;
-	if (!mib)
-		return;
-	/* M taken away leaves the ACL row it wrote, as vlan.sh did (the OLT's own row 0 is gone; its next Set or registration
-	 * brings it back) */
-	for (struct me *m = mib_me_next(mib, 310, NULL); m; m = mib_me_next(mib, 310, m))
-		(void)msc_update(ctx, mib, m, m->data, 0);
 }
 
 void omci_mcast_owner_igmp_ver_set(u8 ver)
@@ -1431,6 +1410,25 @@ int omci_mcast_msc_retag(struct omci_ctx *ctx, struct mib *mib, u16 inst)
 	if (!m)
 		return -11;
 	return msc_update(ctx, mib, m, m->data, 0);
+}
+
+void omci_mcast_owner_vlan_set(struct omci_ctx *ctx, struct mib *mib, u16 router_vid, s8 router_pcp, u16 olt_vid)
+{
+	if (router_pcp < 0 || router_pcp > 7)
+		router_pcp = -1;
+	if (!router_vid) {
+		olt_vid = 0;
+		router_pcp = -1;
+	}
+	if (router_vid == mc_own_router && router_pcp == mc_own_pcp && olt_vid == mc_own_olt)
+		return;
+	mc_own_router = router_vid;
+	mc_own_pcp = router_pcp;
+	mc_own_olt = olt_vid;
+	if (!mib)
+		return;
+	for (struct me *m = mib_me_next(mib, 310, NULL); m; m = mib_me_next(mib, 310, m))
+		(void)msc_update(ctx, mib, m, m->data, 0);
 }
 
 void omci_mcast_lan_owner_sync(struct omci_ctx *ctx, struct mib *mib)

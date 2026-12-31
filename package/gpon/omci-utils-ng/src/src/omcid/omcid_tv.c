@@ -8,11 +8,12 @@
 #include "omcid_uni.h"     /* omcid_v6_fmt */
 #include "omcid_oltreq.h"  /* omcid_oltreq_mono */
 #include "omcid_rbjson.h"
+#include "plat/plan/plan_feed.h"
 #include "../common/omng_status.h"
 #include "sysglue/omcid_rb.h"
 #include <stdio.h>
 #include <string.h>
-#if defined(__mips__)
+#if defined(NG_SYS)
 #include "slog/slog.h"
 #include <syslog.h>
 #include <unistd.h>
@@ -501,10 +502,10 @@ static void ctr_read(struct omci_ctx *ctx, u32 now_ms)
 			continue;   /* (more than OMCID_TV_SVC_MAX: the document shows only that many) */
 		for (u8 g = 0; ok && g < s->ngem; g++) {
 			u32 gpix = 0;
-			u64 gf = 0, gb = 0;
-			ok = omci_pm_gemctp_gpix(ctx, s->gem[g].ctp, &gpix) == 0 && omci_api_gem_rx_total_get(ctx, gpix, &gf, &gb) == 0;
-			f += gf;
-			b += gb;
+			u64 v[PLAT_GEM_N] = { 0 };
+			ok = omci_pm_gemctp_gpix(ctx, s->gem[g].ctp, &gpix) == 0 && plat_count_get(omcid_plat(ctx), PLAT_CT_GEM, gpix, PLAT_SPAN_TOTAL, v) == 0;
+			f += v[PLAT_GEM_RX_FRAMES];
+			b += v[PLAT_GEM_RX_BYTES];
 		}
 		if (ok) {
 			c->has_prev = c->ok && f >= c->frames && b >= c->bytes;   /* (a total that went down: its port made again) */
@@ -521,9 +522,10 @@ static void ctr_read(struct omci_ctx *ctx, u32 now_ms)
 		c->ok = ok;
 	}
 	if (any) {   /* the module's one LAN port unless the subscriber names another */
-		u64 mc = 0;
+		u64 v[PLAT_PORT_N] = { 0 }, mc;
 		u32 l = lan >= 0 ? (u32)lan : 0u;
-		bool ok = omci_api_lan_tx_mc_total_get(ctx, l, &mc) == 0;
+		bool ok = plat_count_get(omcid_plat(ctx), PLAT_CT_PORT, l, PLAT_SPAN_TOTAL, v) == 0;
+		mc = v[PLAT_PORT_TX_MC];
 		T.lan_prev = ok && T.lan_ok && T.lan == l && mc >= T.lan_mc;
 		T.lan_pmc = T.lan_mc;
 		T.lan_pms = T.lan_ms;
@@ -728,20 +730,8 @@ static void igmp_json(const struct omcid_rb_ops *rb)
 	} else {
 		static const char *const STEP[OMCI_MCC_STEP_N] = { "subscriber", "list", "bridge", "table", "memory", "forward",
 								   "query" };
-		static const struct { u32 cmd; const char *name; } REQ[] = {
-			{ OMCID_IOC_GPE_IPV4_MC_PORT_ADD, "gpe_ipv4_mc_port_add" },
-			{ OMCID_IOC_GPE_IPV4_MC_PORT_DELETE, "gpe_ipv4_mc_port_delete" },
-			{ OMCID_IOC_GPE_IPV4_MC_FILTER_ADD, "gpe_ipv4_mc_filter_add" },
-			{ OMCID_IOC_GPE_IPV6_MC_PORT_ADD, "gpe_ipv6_mc_port_add" },
-			{ OMCID_IOC_GPE_IPV6_MC_PORT_DELETE, "gpe_ipv6_mc_port_delete" },
-			{ OMCID_IOC_GPE_IPV6_MC_FILTER_ADD, "gpe_ipv6_mc_filter_add" },
-			{ OMCID_IOC_GPE_VLAN_FID_ADD, "gpe_vlan_fid_add" },
-		};
-		const char *req = NULL;
+		const char *req = st->failed_last_has_req ? omci_api_mc_request_name(st->failed_last_req) : NULL;
 		char hex[12];
-		for (u32 k = 0; st->failed_last_has_req && k < ARRAY_LEN(REQ) && !req; k++)
-			if (REQ[k].cmd == st->failed_last_req)
-				req = REQ[k].name;
 		if (st->failed_last_has_req && !req) {
 			snprintf(hex, sizeof hex, "0x%08x", (unsigned)st->failed_last_req);
 			req = hex;
@@ -871,6 +861,17 @@ static void tv_json(const struct omcid_rb_ops *rb)
 		snprintf(id, sizeof id, s->unbridged ? "mc:0x%04x" : "bp:0x%04x", (unsigned)(s->unbridged ? s->tp_inst : s->me47));
 		rb->str(rb->u, "service", id);   /* the Service Map's id */
 		rb->str(rb->u, "source", "olt");
+		{       /* the Service Map's words for it, where the chip has its say as well */
+			const char *code = NULL;
+			char w[sizeof s->why];
+			int took = plan_service(s->me47, &code, w, sizeof w);
+			if (s->unbridged && took > 0)
+				took = 0;       /* (on no bridge port: what was said is another service's) */
+			if (took >= 0) {
+				rb->str(rb->u, "delivered", took > 1 ? "no" : s->delivered);
+				rb->str(rb->u, "why", took ? w : s->why);
+			}
+		}
 		rb->array_open(rb->u, "gems");
 		for (u8 k = 0; k < s->ngem; k++)
 			rb->u32(rb->u, NULL, s->gem[k].id);
@@ -892,6 +893,8 @@ static void tv_json(const struct omcid_rb_ops *rb)
 	else
 		rb->null(rb->u, "updated_s");
 }
+
+void omcid_tv_doc_again(void) { T.dirty = true; }
 
 void omcid_tv_ubus(const struct omcid_rb_ops *rb)
 {
@@ -916,7 +919,7 @@ static bool doc_write(void)
 {
 	bool ok = true;
 	T.updated_s = omcid_oltreq_mono();
-#if defined(__mips__)
+#if defined(NG_SYS)
 	_Static_assert(OMCID_TV_DOC_CAP <= OMCID_DOC_SCRATCH_MAX, "the TV document's bound fits the documents' array");
 	char *const buf = omcid_doc_scratch;   /* (omcid_rbjson.h: shared with the other status files' writers) */
 	u32 n;

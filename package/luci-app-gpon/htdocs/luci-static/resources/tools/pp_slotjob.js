@@ -242,6 +242,54 @@ function writing(name, keep, left) {
 	});
 }
 
+/* whose file it is, as the module's own upgrade check says (fwtool.sh). It informs: any file that can be started can be installed */
+function signatureOf(plan) {
+	const job = jobOf(plan);
+	return (job && job.image && job.image.signature && job.image.signature.state) || null;
+}
+
+function signatureNode(plan) {
+	switch (signatureOf(plan)) {
+	case 'signed': return P(_('Signed by the Peter-Pon project.'));
+	case 'unsigned': return P(_('Not signed: a private build, or a file with a language built in.'));
+	case 'changed': return P(_('This file was changed or damaged after it was signed. Download it again if you did not change it.'), 'alert-message warning');
+	case 'unknown_key': return P(_('This file is signed with a key this module does not know.'), 'alert-message warning');
+	}
+	return '';
+}
+
+/* an image the module refuses anyway is not asked about here: LuCI's dialog shows why, and has its own box to force it */
+function asks(plan) {
+	return [ 'changed', 'unknown_key' ].indexOf(signatureOf(plan)) >= 0 && !jobOf(plan).image.code;
+}
+
+function signatureLine(plan) {
+	return asks(plan) ? '' : signatureNode(plan);
+}
+
+function signatureAsk(plan) {
+	if (!asks(plan))
+		return Promise.resolve(true);
+	return new Promise(function(resolve) {
+		let yes = false;
+		gpon.dialog({ title: _('Install this file?'), body: signatureNode(plan), onClose: function() { if (!yes) resolve(false); },
+			actions: [ { label: _('Cancel'), cancel: true }, { label: _('Install it anyway'), cls: 'cbi-button-negative important', fn: function() { yes = true; resolve(true); } } ] });
+	});
+}
+
+function noRoomText() {
+	return _('The settings do not fit beside this firmware, so it can only be installed without them. To keep them, remove files you added and start again.');
+}
+
+/* the plan for the uploaded image: with the settings; when they are what does not fit, without them (plan.bare) */
+function upgradePlan() {
+	const ask = function(settings) { return L.resolveDefault(callUpgradePlan(settings, false), null); };
+	const full = function(plan) { return ((jobOf(plan) || {}).refused || []).some(function(r) { return r.code === 'no_fit'; }); };
+	return ask(true).then(function(plan) {
+		return !full(plan) ? plan : ask(false).then(function(p) { return (jobOf(p) && !full(p)) ? Object.assign(p, { bare: true }) : plan; });
+	});
+}
+
 /* false: this module has nothing to choose (one slot, a RAM boot, an image LuCI's own dialog has to judge) */
 const NO_CHOICE = [ 'one_slot', 'single_slot', 'ram_boot', 'no_mtd', 'no_uboot_mtdparts', 'running_unknown', 'layout_unsupported', 'image' ];
 
@@ -256,10 +304,11 @@ function upgradeDialog(o) {
 	const name = fwName(job.image, _('this image')), slot = 'image' + (job.target != null ? job.target : other.slot);
 	const holds = fwName(other, null);
 	let way = null;
-	const keep = E('input', { 'type': 'checkbox', 'checked': '' });
+	const keep = E('input', { 'type': 'checkbox', 'checked': plan.bare ? null : '', 'disabled': plan.bare ? '' : null });
 	const yes = E('input', { 'type': 'checkbox', 'change': function() { ready(); } });
 	const more = E('div', { 'class': 'gsj-more', 'hidden': '' }, [
 		E('label', {}, [ keep, E('span', {}, [ _('Keep the settings') ]) ]),
+		plan.bare ? E('span', { 'class': 'gsj-sub' }, [ noRoomText() ]) : '',
 		foreign ? E('label', {}, [ yes, E('span', {}, [ _('Replace the firmware there, which is not ours: %s').format(holds || slot) ]) ]) : ''
 	]);
 	const secs = (job.seconds > 0) ? _('The module keeps working while it is written (about %d s). Then you restart into it when you want.').format(job.seconds)
@@ -336,7 +385,8 @@ function jobNotice(box) {
 }
 
 return baseclass.extend({
-	callUpgradePlan: callUpgradePlan,
+	upgradePlan: upgradePlan,
+	noRoomText: noRoomText,
 	refusalText: refusalText,
 	jobError: jobError,
 	phaseText: phaseText,

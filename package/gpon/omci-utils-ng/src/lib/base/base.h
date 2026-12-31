@@ -9,6 +9,12 @@
 #ifndef LIB_BASE_H
 #define LIB_BASE_H
 
+/* Without NG_SYS the parts of a source that open devices, files and sockets are left out (the host's unit tests). A program for the module
+ * built so would be empty and say nothing. */
+#if defined(__mips__) && !defined(NG_SYS)
+#error "a program for the module is compiled with -DNG_SYS (the Makefile's STATICFL has it)"
+#endif
+
 #include <stdint.h>
 #include <stddef.h>
 #include <stdarg.h>

@@ -583,13 +583,13 @@ void gk_format_text(const struct gpon_key *f, char *out, size_t cap)
 	case GKF_MCVLAN: snprintf(out, cap, "a VLAN from 0 to 4094 (optionally @0-7 for PCP and :1-4094 for OLT source VLAN), u, or x"); break;
 	case GKF_TVLAN: snprintf(out, cap, "pairs router:operator[@priority], outer.operator:operator, router:operator.router, u:operator.inner or x:operator, comma separated, at most 16"); break;
 	case GKF_MGMT: snprintf(out, cap, "a VLAN from 1 to 4094"); break;
-	case GKF_MCAST: snprintf(out, cap, "a VLAN from 1 to 4094, or router[@0-7]:operator (e.g. 43@5:40)"); break;
 	case GKF_IPV4: snprintf(out, cap, f->lo ? "an IPv4 address, optionally /prefix" : "an IPv4 address"); break;
 	case GKF_MAC: snprintf(out, cap, "a unicast MAC address (six hex pairs, colon separated)"); break;
 	case GKF_A0: snprintf(out, cap, f->lo == SFP_A0V_OUI ? "three hex bytes xx:xx:xx" : f->lo == SFP_A0V_DATE ?
 			      "YYMMDD and an optional 1-2 character lot code" : "up to %u printable characters, not starting with a space",
 			      f->lo == SFP_A0V_REV ? 4u : 16u); break;
 	case GKF_BR: snprintf(out, cap, "a number from 1 to 255, or factory"); break;
+	case GKF_A0BYTE: snprintf(out, cap, "a number from 0 to 255 (or 0x00 to 0xff), or factory"); break;
 	case GKF_PERSONA: {
 		/*@ (lo 1: a custom profile's section name too, W1334 §5.6) */
 		const char *prof = f->lo ? ", or a custom profile's name (u_ and 1 to 22 of a-z, 0-9, _)" : "";
@@ -686,11 +686,10 @@ void gk_form_spec(const struct gpon_key *f, char *out, size_t cap)
 				sb_printf(&sb, n++ ? ",%u" : "%u", v);
 		break;
 	case GKF_UVLAN: sb_printf(&sb, "uvlan:0:%u", OMCID_INTENT_VID_MAX); break;
-	/*@ TASKS #740 + A[@P]:M + W1437 x: mcvlan accepts 0..4094[@0-7][:1-4094], u, or x */
+	/* TASKS #740 + A[@P]:M + W1437 x: mcvlan accepts 0..4094[@0-7][:1-4094], u, or x */
 	case GKF_MCVLAN: sb_printf(&sb, "mcvlan:0:%u:x", OMCID_INTENT_VID_MAX); break;
 	case GKF_TVLAN: sb_printf(&sb, "tvlan:0:%u:%u:%u", OMCID_INTENT_VID_MAX, OMCID_INTENT_PCP_MAX, OMCID_INTENT_TR_MAX); break;
 	case GKF_MGMT: sb_printf(&sb, "mgmt:%u:%u", OMCID_INTENT_MGMT_MIN, OMCID_INTENT_VID_MAX); break;
-	case GKF_MCAST: sb_printf(&sb, "mcast:%u:%u", OMCID_INTENT_MGMT_MIN, OMCID_INTENT_VID_MAX); break;
 	case GKF_IPV4: sb_puts(&sb, f->lo ? "ipv4:prefix" : "ipv4"); break;
 	case GKF_MAC: sb_puts(&sb, "mac"); break;
 	case GKF_A0:
@@ -698,6 +697,7 @@ void gk_form_spec(const struct gpon_key *f, char *out, size_t cap)
 			  f->lo < SFP_A0V_N ? sfp_a0v_fields[f->lo].len : 0u);
 		break;
 	case GKF_BR: sb_printf(&sb, "br:%u:%u", SFP_BR_MIN, SFP_BR_MAX); break;
+	case GKF_A0BYTE: sb_puts(&sb, "a0byte:0:255"); break;
 	/* the two words + the installed library's device names, as an enum (LuCI's validator has the kind already) */ /*@ W1153 */
 	case GKF_PERSONA: sb_printf(&sb, "enum:auto|generic%s%s", g_pdev_set && g_pdev[0] ? "|" : "", g_pdev_set ? g_pdev : ""); break;
 	/* the row kind, the most items, the words a row of that kind may name (omng_prof_rows.h) */ /*@ W1189 */
@@ -979,14 +979,12 @@ static int check_row(const struct gpon_key *f, const char *key, const char *valu
 		/* the refusal names what the stock firmware sent for any other code (co_pure.h CO_OMCC_STOCK_ELSE) */ /*@ TASKS #707 */
 		snprintf(r, sizeof r, "not %s (%s)", fmt, CO_OMCC_STOCK_ELSE);
 		return dec_in(value, 0, 255) && co_omcc_known((u32)strtoul(value, NULL, 10)) ? GK_OK : refuse(why, cap, key, value, r);
-	case GKF_UVLAN: case GKF_TVLAN: case GKF_MGMT: case GKF_MCVLAN: case GKF_MCAST: {
+	case GKF_UVLAN: case GKF_TVLAN: case GKF_MGMT: case GKF_MCVLAN: {
 		static struct omcid_intent in;      /* (1.4 KB: not on a module thread's stack) */
 		int rc = omcid_svc_intent_parse(f->kind == GKF_UVLAN ? value : NULL, f->kind == GKF_TVLAN ? value : NULL,
 						f->kind == GKF_MGMT ? value : NULL, &in);
 		if (f->kind == GKF_MCVLAN)
-			rc = omcid_svc_intent_parse_mc(value, &in);   /* TASKS #740 (in: the empty intent the call above left) */
-		else if (f->kind == GKF_MCAST)
-			rc = omcid_intent_mcast_parse(value, &in);
+			rc = omcid_svc_intent_parse_mc(value, &in);   /*@ TASKS #740 (in: the empty intent the call above left) */
 		if (rc == 0)
 			return GK_OK;
 		if (in.n_ref) {
@@ -1023,6 +1021,10 @@ static int check_row(const struct gpon_key *f, const char *key, const char *valu
 	case GKF_BR: {
 		u8 v;
 		return sfp_br_parse(value, &v) != SFP_BR_SRC_INVALID ? GK_OK : refuse(why, cap, key, value, r);
+	}
+	case GKF_A0BYTE: {
+		u8 v;
+		return sfp_eo_parse(value, &v) != SFP_EO_SRC_INVALID ? GK_OK : refuse(why, cap, key, value, r);
 	}
 	case GKF_PERSONA:
 		/*@ W1153: the two words, or a name of the list the program set (the installed library's devices). W1334 §5.6 (lo 1:

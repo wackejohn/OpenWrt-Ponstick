@@ -203,7 +203,7 @@
 /* the kind and the side start at 1: a row that omits either is a finding (keys_test.c R) */
 enum gk_kind { GKF_UINT = 1, GKF_NUM, GKF_ENUM, GKF_FLAG, GKF_WORD, GKF_TEXT, GKF_SAFE, GKF_FILE, GKF_IDENT, GKF_SERIAL, GKF_PLOAM,
 	       GKF_OMCC, GKF_UVLAN, GKF_TVLAN, GKF_MGMT, GKF_IPV4, GKF_MAC, GKF_A0, GKF_BR, GKF_PERSONA, GKF_MCVLAN, GKF_PROW,
-	       GKF_HEX, GKF_PCELL, GKF_PPOLICY, GKF_UCELL, GKF_MCAST };
+	       GKF_HEX, GKF_PCELL, GKF_PPOLICY, GKF_UCELL, GKF_A0BYTE };
 enum gk_side { GKS_OLT = 1, GKS_ROUTER, GKS_MODULE };
 enum gk_judge { GKJ_LINE = 0, GKJ_CREDENTIAL, GKJ_ROUTER, GKJ_TV, GKJ_REBOOT, GKJ_HOST };
 
@@ -497,7 +497,7 @@ const struct gpon_key GPON_KEYS[] = {
 	 *  migration table deletes the switch, and a version stored while it was off, from a kept configuration) */
 	{ .key = "gpon.onu.omcid_version", .trigger = "change", .effect = "reregister", .owner = "omcid", .reader = GK_OMC,
 	  .flags = GK_DECL | GK_LUCI | GK_OLT, .kind = GKF_IDENT, .lo = 1u, .hi = 14u, .side = GKS_OLT,
-	  .meaning = GK_T("The software version the OLT reads for image 0 (ME 7, 14 bytes), and for image 1 when omcid_version2 is empty; empty = the presented ONT model's, else omcid's own"),
+	  .meaning = GK_T("The software version the OLT reads for image 0 (ME 7, 14 bytes), and for image 1 when omcid_version2 is empty; with a value image 0 is also presented as the running and committed one, whichever slot this module runs; empty = the presented ONT model's, else omcid's own"),
 	  .detail = GK_T("The software version the OLT reads; some OLTs accept only their own ONTs' versions. Where to find it: on the"
 		  " web page of the operator's ONT, next to \"Software version\", for example V5R019C10S125. Up to 14"
 		  " characters; switched off, the model's value is sent.\n\"\\xHH\" writes a byte that cannot be typed; \"\\0\""
@@ -693,33 +693,27 @@ const struct gpon_key GPON_KEYS[] = {
 	  .risk = GK_T("it creates a host-side interface (also=): a wrong VLAN can take traffic away from the router; use --heartbeat"),
 	  .also = GK_T("config_onu creates the network interface mgmt (device @host, a DHCP client, firewall zone wan); "
 		  "clearing the option removes it") },
-	{ .key = "gpon.onu.mgmt_mac", .trigger = "change", .effect = "live", .owner = "omcid", .reader = GK_OMC,
-	  .flags = GK_DECL | GK_LUCI, .judge = GKJ_ROUTER, .kind = GKF_MAC, .side = GKS_OLT,
-	  .meaning = GK_T("MAC address for the module's management interface (pon_mgmt / TR-069, six hex pairs); empty = follows a cloned LCT MAC or derived from the module's base MAC") },
-	{ .key = "gpon.onu.pon_mac", .trigger = "change", .effect = "live", .owner = "netifd",
-	  .reader = "owrt:package/gpon/omci-utils-ng/files/prx300/omcid.init",
-	  .flags = GK_DECL | GK_LUCI, .judge = GKJ_CREDENTIAL, .kind = GKF_MAC, .side = GKS_OLT,
-	  .meaning = GK_T("MAC address for the PRX300 PON interface pon0 (six hex pairs, for MAC-authenticated OLTs); empty = uses the module's U-Boot ethaddr") },
-	{ .key = "gpon.onu.lct_vlan", .trigger = "change", .effect = "live", .owner = "netifd",
-	  .reader = "owrt:package/gpon/omci-utils-ng/files/prx300/omcid.init",
-	  .flags = GK_DECL | GK_LUCI, .judge = GKJ_ROUTER, .kind = GKF_MGMT, .side = GKS_ROUTER,
-	  .meaning = GK_T("Local management (LCT) VLAN ID on the router-side SFP+ port (1-4094); empty = untagged only") },
-	{ .key = "gpon.onu.lct_vlan_mode", .trigger = "change", .effect = "live", .owner = "netifd",
-	  .reader = "owrt:package/gpon/omci-utils-ng/files/prx300/omcid.init",
-	  .flags = GK_DECL | GK_LUCI, .judge = GKJ_ROUTER, .kind = GKF_ENUM, .arg = "extra|replace", .side = GKS_ROUTER,
-	  .meaning = GK_T("How LCT VLAN is attached: extra = add a separate lct_vlan interface and keep untagged lan; replace = switch br-lan port to lct.<vid> (tagged only)") },
-	{ .key = "gpon.onu.lct_vlan_proto", .trigger = "change", .effect = "live", .owner = "netifd",
-	  .reader = "owrt:package/gpon/omci-utils-ng/files/prx300/omcid.init",
-	  .flags = GK_DECL | GK_LUCI, .judge = GKJ_ROUTER, .kind = GKF_ENUM, .arg = "dhcp|static", .side = GKS_ROUTER,
-	  .meaning = GK_T("Addressing protocol for the additional lct_vlan interface: dhcp (default) or static") },
-	{ .key = "gpon.onu.lct_vlan_ipaddr", .trigger = "change", .effect = "live", .owner = "netifd",
-	  .reader = "owrt:package/gpon/omci-utils-ng/files/prx300/omcid.init",
-	  .flags = GK_DECL | GK_LUCI, .judge = GKJ_ROUTER, .kind = GKF_IPV4, .lo = 1u, .side = GKS_ROUTER,
-	  .meaning = GK_T("Static IPv4 address (with optional /prefix, e.g. 192.168.100.2/24) for the additional lct_vlan interface") },
-	{ .key = "gpon.onu.lct_vlan_gateway", .trigger = "change", .effect = "live", .owner = "netifd",
-	  .reader = "owrt:package/gpon/omci-utils-ng/files/prx300/omcid.init",
-	  .flags = GK_DECL | GK_LUCI, .judge = GKJ_ROUTER, .kind = GKF_IPV4, .side = GKS_ROUTER,
-	  .meaning = GK_T("Optional IPv4 gateway address for the additional static lct_vlan interface") },
+	{ .key = "gpon.onu.mgmt_mac", .trigger = "change", .effect = "live", .owner = "config_onu", .reader = GK_CO,
+	  .flags = GK_DECL | GK_LUCI, .kind = GKF_MAC, .side = GKS_OLT,
+	  .meaning = GK_T("Custom MAC address for the module's management/IP-host interface (synced to network.host_dev.macaddr); empty = keep default") },
+	{ .key = "gpon.onu.host_vlans", .trigger = "change", .effect = "live", .owner = "omcid", .reader = GK_OMC,
+	  .flags = GK_DECL | GK_LUCI, .kind = GKF_TEXT, .hi = 64u, .side = GKS_OLT,
+	  .meaning = GK_T("Comma-separated PON VLAN IDs (1-4094, up to 8, e.g. 41,45) exposed as 802.1Q virtual NICs host.<vid> on the module for local PPPoE/DHCP/TR-069; empty = none") },
+	{ .key = "gpon.onu.lct_vlan", .trigger = "change", .effect = "live", .owner = "config_onu", .reader = GK_CO,
+	  .flags = GK_DECL | GK_LUCI, .kind = GKF_MGMT, .side = GKS_ROUTER,
+	  .meaning = GK_T("Local management (LCT) VLAN ID on the router-side SFP port (1-4094); empty = untagged only") },
+	{ .key = "gpon.onu.lct_vlan_mode", .trigger = "change", .effect = "live", .owner = "config_onu", .reader = GK_CO,
+	  .flags = GK_DECL | GK_LUCI, .kind = GKF_ENUM, .arg = "extra|replace", .def = "|extra", .side = GKS_ROUTER,
+	  .meaning = GK_T("How LCT VLAN is attached: extra = add separate lct_vlan interface; replace = hardware tagged-only lct0") },
+	{ .key = "gpon.onu.lct_vlan_proto", .trigger = "change", .effect = "live", .owner = "config_onu", .reader = GK_CO,
+	  .flags = GK_DECL | GK_LUCI, .kind = GKF_ENUM, .arg = "dhcp|static", .def = "|dhcp", .side = GKS_ROUTER,
+	  .meaning = GK_T("Addressing protocol for the extra lct_vlan interface: dhcp or static") },
+	{ .key = "gpon.onu.lct_vlan_ipaddr", .trigger = "change", .effect = "live", .owner = "config_onu", .reader = GK_CO,
+	  .flags = GK_DECL | GK_LUCI, .kind = GKF_IPV4, .lo = 1u, .side = GKS_ROUTER,
+	  .meaning = GK_T("Static IPv4 address with optional /prefix for the extra lct_vlan interface") },
+	{ .key = "gpon.onu.lct_vlan_gateway", .trigger = "change", .effect = "live", .owner = "config_onu", .reader = GK_CO,
+	  .flags = GK_DECL | GK_LUCI, .kind = GKF_IPV4, .side = GKS_ROUTER,
+	  .meaning = GK_T("Optional IPv4 gateway for the extra static lct_vlan interface") },
 	/*@ the EEPROM monitor (a module of omci_ngd since TASKS #657 C6, W933) re-reads these on an sfp_eeprom commit: omci_ngd's
 	 * procd trigger runs `/etc/init.d/omci_ngd sfp_reload` (its old SIGHUP; /etc/init.d/gpon's reload until C6, sfp_eeprom.sh's
 	 * until TASKS #657 step B) */
@@ -852,9 +846,10 @@ const struct gpon_key GPON_KEYS[] = {
 	 * sfp_re_sync) */
 	{ .key = "sfp_eeprom.default.router_eeprom", .trigger = "change", .effect = "next_boot", .owner = "sfp_i2c", .reader = GK_SFPI2C,
 	  .flags = GK_DECL | GK_LUCI,
-	  .kind = GKF_ENUM, .arg = "full|off", .def = "|full", .side = GKS_ROUTER,
-	  .meaning = GK_T("The router's access to the module's EEPROM: full (or empty) = normal; off = the module never drives the router's I2C lines, and "
-		  "the router reads no identity and no live values from it"),
+	  .kind = GKF_ENUM, .arg = "full|id|off", .def = "|full", .side = GKS_ROUTER,
+	  .meaning = GK_T("The router's access to the module's EEPROM: full (or empty) = normal; id = a hardware block of the module answers with the "
+		  "identity alone, no live values, and leaves the bus's other devices alone; off = the module never drives the router's I2C lines and the "
+		  "router reads nothing from it"),
 	  .detail = GK_T("Every SFP module gives the router a small data page: maker, type, speed and live readings. The router reads it over"
 		  " an I2C bus.\nSome routers use the same bus for other parts of their own. If that bus locks up with the module fitted,"
 		  " \"Off\" keeps the module away from it. The internet service itself does not use this bus."),
@@ -900,12 +895,13 @@ const struct gpon_key GPON_KEYS[] = {
 	/*@ #526 IO7 (#597): the conventions for "no password" */
 	{ .key = "gpon.onu.ploam_password", .trigger = "change", .effect = "reregister", .owner = "config_onu", .reader = GK_CO,
 	  .flags = GK_DECL | GK_LUCI | GK_SECRET, .judge = GKJ_CREDENTIAL, .kind = GKF_PLOAM, .side = GKS_OLT,
-	  .meaning = GK_T("The PLOAM password / Registration ID the module registers with (up to 36 bytes): as text (up to 36 printable characters) or as hex (up to 72 hex digits), per ploam_password_fmt"),
-	  .detail = GK_T("The registration password (also called SLID or Registration ID) some operators check when the module"
-		  " connects. Enter it as the operator supplied it; the line under the field shows the 36 bytes sent.\nA"
+	  .meaning = GK_T("The PLOAM password the module registers with (10 bytes): as text (up to 10 printable characters) or as hex (20 hex digits), per ploam_password_fmt"),
+	  .detail = GK_T("The registration password (also called SLID or registration ID) some operators check when the module"
+		  " connects. Enter it as the operator supplied it; the line under the field shows the 10 bytes sent.\nA"
 		  " password the router writes into the module replaces this setting." GK_PART
-		  "No password from the operator: leave it empty, and the module sends zero bytes. Some OLTs expect"
-		  " \"0\" characters (0x30) or spaces (0x20) instead: if registration fails with an empty password, try those."),
+		  "No password from the operator: leave it empty, and the module sends ten zero bytes. Some OLTs expect ten"
+		  " \"0\" characters (0x30, the module's factory value) or ten spaces (0x20) instead: if registration fails"
+		  " with an empty password, try those."),
 	  .when = GK_T("Request_Password followed by Deactivate_ONU-ID or Disable_Serial_Number (events --kinds ploam_msg; assistant "
 		  "id.password)"),
 	  .verify = GK_T("events --kinds ploam_msg: no Deactivate after Request_Password; the line reaches O5"),
@@ -914,11 +910,11 @@ const struct gpon_key GPON_KEYS[] = {
 	{ .key = "gpon.onu.ploam_password_fmt", .trigger = "change", .effect = "reregister", .owner = "config_onu", .reader = GK_CO,
 	  .flags = GK_DECL | GK_LUCI, .kind = GKF_ENUM, .arg = "text|hex", .side = GKS_OLT,
 	  .meaning = GK_T("How ploam_password is written: text (or empty) or hex"),
-	  .detail = GK_T("Text: the password as typed, up to 36 characters; a shorter one is padded with zero bytes.\nHex: up to 72 hex"
-		  " digits (1-36 bytes), for a password the operator supplies in hex or one with bytes that cannot be typed. 0x followed by"
+	  .detail = GK_T("Text: the password as typed, up to 10 characters; a shorter one is padded with zero bytes.\nHex: 20 hex"
+		  " digits, for a password the operator supplies in hex or one with bytes that cannot be typed. 0x followed by"
 		  " fewer digits (for example 0x1234) is padded with zeros.\nSwitching the format keeps the same bytes; the"
-		  " line under the password shows the 36 bytes sent."),
-	  .when = GK_T("the password the operator gave is in the other notation (text, or up to 36 bytes as hex digits)"),
+		  " line under the password shows the 10 bytes sent."),
+	  .when = GK_T("the password the operator gave is in the other notation (text, or the 10 bytes as 20 hex digits)"),
 	  .verify = GK_T("as for gpon.onu.ploam_password: the line reaches O5"),
 	  .risk = GK_T("changing the format alone changes the bytes sent: convert the password in the same change") },
 	/*@ network.lct.ifname, the legacy name of network.lct.device (90-gpon-network no longer writes it — W911; a restored stock2 /
@@ -973,24 +969,52 @@ const struct gpon_key GPON_KEYS[] = {
 	/* the TV's delivery at the router's port — omcid's TV arm of R7 (omcid_place.h), live like uvlan / tvlan */ /*@ TASKS #740 (W1160) */
 	{ .key = "gpon.onu.mc_vlan", .trigger = "change", .effect = "live", .owner = "omcid", .reader = GK_OMC,
 	  .flags = GK_DECL | GK_LUCI, .judge = GKJ_TV, .kind = GKF_MCVLAN, .side = GKS_ROUTER,
-	  .meaning = GK_T("How the router gets the TV (multicast): u = untagged, 0-4094[@0-7][:1-4094] = on that VLAN with optional egress PCP and OLT source VLAN (e.g. 43@5:40), x = not delivered (the router's channel requests are not passed on); empty = as the OLT set it up"),
+	  .meaning = GK_T("How the router gets the TV (multicast): u = untagged, 0-4094[@0-7][:1-4094] = on that VLAN with optional egress PCP and OLT source VLAN, x = not delivered (the router's channel requests are not passed on); empty = as the OLT set it up"),
 	  .when = GK_T("TV is set up (doc:tv services[]) but channels do not play and the router expects TV on another VLAN or untagged, or the router should not get the TV at all"),
 	  .verify = GK_T("doc:tv watching.channels and their traffic after the change: the trial's verdict does not watch the TV"),
 	  .risk = GK_T("the router's TV stops if it expects the delivery it had") },
-	{ .key = "gpon.onu.mcast_vlan", .trigger = "change", .effect = "live", .owner = "omcid", .reader = GK_OMC,
-	  .flags = GK_DECL | GK_LUCI, .judge = GKJ_TV, .kind = GKF_MCAST, .side = GKS_ROUTER,
-	  .meaning = GK_T("The VLAN the router gets the operator's multicast (TV) on: A[@P] = every multicast VLAN as VLAN A (optional 802.1p priority P 0-7), A[@P]:M = the same, and the operator's multicast VLAN M admitted (router side first, as tvlan; VLAN 1-4094, e.g. 43@5:40); empty = as the OLT set it up") },
 	{ .key = "gpon.onu.igmp_version", .trigger = "change", .effect = "live", .owner = "omcid", .reader = GK_OMC,
-	  .flags = GK_DECL | GK_LUCI, .judge = GKJ_TV, .kind = GKF_ENUM, .arg = "1|2|3", .side = GKS_ROUTER,
-	  .meaning = GK_T("IGMP version for multicast (1, 2 or 3); empty = follow the OLT") },
-	{ .key = "gpon.onu.nto1_vlan", .trigger = "change", .effect = "live", .owner = "omcid", .reader = GK_OMC,
-	  .flags = GK_DECL | GK_LUCI, .judge = GKJ_ROUTER, .kind = GKF_ENUM, .arg = "auto|1|0", .side = GKS_ROUTER,
-	  .meaning = GK_T("N:1 VLAN mode (shared-VLAN MAC learning): auto = enable when tvlan maps multiple router VLANs to one OLT VLAN; 1 = force on; 0 = off (1:1)") },
+	  .flags = GK_DECL | GK_LUCI, .kind = GKF_ENUM, .arg = "1|2|3", .side = GKS_ROUTER,
+	  .meaning = GK_T("Optional IGMP version override (1, 2, or 3) for multicast snooping/proxy; empty = follow the OLT's ME 309") },
+	{ .key = "gpon.onu.pon_mac", .trigger = "change", .effect = "live", .owner = "netifd",
+	  .reader = "owrt:package/gpon/omci-utils-ng/files/prx300/omcid.init",
+	  .flags = GK_DECL | GK_LUCI, .judge = GKJ_CREDENTIAL, .kind = GKF_MAC, .side = GKS_OLT,
+	  .meaning = GK_T("MAC address for the PRX300 PON interface pon0 (six hex pairs, for MAC-authenticated OLTs); empty = uses the module's U-Boot ethaddr") },
+	{ .key = "gpon.onu.mcast_vlan", .trigger = "change", .effect = "live", .owner = "omcid", .reader = GK_OMC,
+	  .flags = GK_DECL | GK_LUCI, .judge = GKJ_TV, .kind = GKF_MCVLAN, .side = GKS_ROUTER,
+	  .meaning = GK_T("The VLAN the router gets the operator's multicast (TV) on: A[@P] = every multicast VLAN as VLAN A (optional 802.1p priority P 0-7), A[@P]:M = the same, and the operator's multicast VLAN M admitted (router side first, as tvlan; VLAN 1-4094, e.g. 43@5:40); empty = as the OLT set it up") },
 	{ .key = "gpon.onu.mcast_no_learn", .trigger = "change", .effect = "live", .owner = "netifd",
 	  .reader = "owrt:package/gpon/omci-utils-ng/files/prx300/omcid.init",
 	  .flags = GK_DECL | GK_LUCI, .judge = GKJ_TV, .kind = GKF_FLAG, .def = "|0", .side = GKS_ROUTER,
 	  .meaning = GK_T("PRX300: 1 = skip GSWIP source MAC learning for IPv4 multicast UDP on downstream-only GEMs (prevents gateway MAC flapping); 0 = off") },
+	{ .key = "gpon.onu.nto1_vlan", .trigger = "change", .effect = "live", .owner = "omcid", .reader = GK_OMC,
+	  .flags = GK_DECL | GK_LUCI, .kind = GKF_ENUM, .arg = "auto|1|0", .def = "|auto", .side = GKS_ROUTER,
+	  .meaning = GK_T("N:1 VLAN mode (shared-VLAN MAC learning): auto = enable when tvlan maps multiple router VLANs to one OLT VLAN; 1 = force on; 0 = off (1:1)") },
 	/* config_onu's own debug lines (stock2's [config_onu cmd] syslogs) and the monitor's (its reader: mon_core.c) */
+	{ .key = "gpon.onu.host_link", .trigger = "change", .effect = "live", .owner = "config_onu", .reader = GK_KN,
+	  .rescue = true, .stage = "router", .label = GK_T("Link speed to the router"),
+	  .helps = GK_T("The link to the router does not come up, or comes up at the wrong speed."),
+	  .tech = GK_T("Automatic follows the router: the module tries 2.5 Gbit/s and 1 Gbit/s until the link holds. A fixed speed ends that search and is also the speed the module shows the router in its EEPROM."),
+	  .untested = true,
+	  .flags = GK_DECL | GK_LUCI, .judge = GKJ_HOST, .kind = GKF_ENUM, .arg = "auto|1g|2g5|2g5_aneg_off", .def = "|auto", .side = GKS_ROUTER,
+	  .meaning = GK_T("The lane of the module's link to the router (LAN port 0): auto (or empty, the default) = the module tries 2.5 Gbit/s and 1 Gbit/s until the link holds; 1g = 1 Gbit/s only (1000BASE-X, or SGMII when the router sends SGMII pages); 2g5 = 2.5 Gbit/s only (2500BASE-X); 2g5_aneg_off = the same without auto-negotiation: the port then reads as up whenever it is on; applied at once (the lane taken down and brought up again), and the EEPROM's nominal bit rate follows it while sfp_eeprom.default.a0_br_nominal is empty (1g: the stored value, else 2.5 Gbit/s)"),
+	  .detail = GK_T("Automatic suits nearly every router. Choose a speed only when the link does not hold or settles at the wrong one.\n2.5 Gbit/s without auto-negotiation is for routers that do not negotiate at this speed. The module cannot tell then whether the link is up, and always shows it as up.\nThe router must run the same speed. A router that takes the speed from the module reads it when it starts: restart the router after the change, or set the speed on the router's port.\nThe change is a trial: if you do not keep it, because the module cannot be reached any more, it goes back by itself."),
+	  .when = GK_T("the router's link to the module does not come up or settles at the wrong speed (get file:/proc/driver/onu/host_lane: in_sync, speed)"),
+	  .verify = GK_T("get file:/proc/driver/onu/host_lane: speed as chosen, in_sync yes (unknown with 2g5_aneg_off); the router's link speed; then confirm over the new link"),
+	  .risk = GK_T("a speed the router does not run cuts the module off: the trial reverts at its deadline unless confirmed over the new link (no verdict keeps it)"),
+	  .also = GK_T("the EEPROM's nominal bit rate (A0h byte 12) while sfp_eeprom.default.a0_br_nominal is empty: once the lane changed, config_onu asks the EEPROM monitor to read the choice again (co_knobs.c co_knob_host_link, sfp_daemon.c br_live)") },
+	{ .key = "sfp_eeprom.default.a0_enh_options", .trigger = "change", .effect = "live", .owner = "sfp_i2c", .reader = GK_SFPI2C,
+	  .rescue = true, .stage = "router", .label = GK_T("Status signals shown to the router"),
+	  .helps = GK_T("The router intermittently drops its link to the module on its own."),
+	  .tech = GK_T("Sets the enhanced options of EEPROM page A0h (byte 93), which tell a router whose SFP cage lacks the TX fault and loss of signal pins to poll those states in page A2h instead."),
+	  .flags = GK_DECL | GK_LUCI, .kind = GKF_A0BYTE, .side = GKS_ROUTER,
+	  .meaning = GK_T("The enhanced options byte the module tells the router (A0h byte 93: bit 6 soft TX disable, bit 5 soft TX fault, bit 4 soft loss of signal): 0-255 or 0x00-0xff, factory or empty (the module's stored value); emulated EEPROM only") },
+	{ .key = "gpon.onu.us_pause", .trigger = "change", .effect = "live", .owner = "config_onu", .reader = GK_KN,
+	  .rescue = true, .stage = "router", .label = GK_T("Hold the router back when the upload queue fills"),
+	  .helps = GK_T("Uploads to far servers are much slower than to near ones."),
+	  .tech = GK_T("The module's upload queue is short. When the module's packet memory fills, it sends the router Ethernet PAUSE frames, so the router holds the packets instead of the module dropping them."),
+	  .flags = GK_LUCI, .judge = GKJ_HOST, .kind = GKF_ENUM, .arg = "auto|on|off", .def = "|auto", .side = GKS_ROUTER,
+	  .meaning = GK_T("auto or empty (the default): the chip sends the router PAUSE frames while more than 6,144 of its 18,432 packet buffers are in use; on = always on; off = disabled") },
 	{ .key = "gpon.onu.vlandebug", .trigger = "change", .effect = "live", .owner = "config_onu", .reader = GK_CO,
 	  .flags = GK_LUCI, .kind = GKF_FLAG, .def = "|0", .side = GKS_MODULE,
 	  .meaning = GK_T("1 = config_onu and the monitor log the commands they run"),
@@ -1990,6 +2014,7 @@ bool gk_list_item_id(const struct gpon_key *f, const char *item, char *id, size_
 /* the form of cell COORD's value (PROFILE_FIELDS: its own form, else its option's — gk_form_spec) into out, and
  * whether the cell is one of the six common ones (*common, may be NULL): true; false = not a cell of the identity */ /*@ W1334 §5.6 */
 bool gk_cell_form(const char *coord, char *out, size_t cap, bool *common);
+#define GK_CELL_FORM_MAX 128u
 /* a custom profile section's name — u_ + 1 to 22 of a-z 0-9 _ (the prefix reserved: no fixed section starts so) */ /*@ W1334 §5.6 */
 bool gk_profile_section(const char *name, size_t n);
 /* key gpon.u_NAME.OPTION -> OPTION (a pointer into key), NAME into section (cap bytes, may be NULL); NULL for any other key */

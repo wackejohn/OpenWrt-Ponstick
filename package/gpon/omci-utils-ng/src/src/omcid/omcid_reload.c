@@ -9,13 +9,9 @@
 #include "../common/omng_ident.h"
 #include "../common/gpon_keys.h"   /* THE option validator (gk_check) */
 #include "../config_onu/co_pure.h"
-#include "../common/omng_line.h"   /* omng_line_leave, the one leave of the line (step 3) */
 #include "str/str.h"
 #include <string.h>
 #include <stdio.h>
-#if defined(__mips__)
-#include "gpon/pon_hal.h"
-#endif
 
 /* ============================================================================================== the plan */
 void omcid_rl_add(struct omcid_rl_plan *p, const char *key)
@@ -403,12 +399,6 @@ static int cenv(const struct omcid_cfg_io *io, const char *name, char *out, u32 
 	return 0;
 }
 
-static bool drv_get(struct omci_ctx *ctx, u8 sn[8], u8 pw[CO_PLOAM_LEN])
-{
-	return omci_api_issue_fd(ctx, OMCID_FD_ONU, OMCID_IOC_GTC_SN_GET, sn, 8) == 0 &&
-	       omci_api_issue_fd(ctx, OMCID_FD_ONU, OMCID_IOC_GTC_PW_GET, pw, CO_PLOAM_LEN) == 0;
-}
-
 void omcid_cred_wipe(struct omcid_cred *c)
 {
 	explicit_bzero(c->snb, sizeof c->snb);
@@ -419,13 +409,13 @@ void omcid_cred_plan(struct omci_ctx *ctx, const struct omcid_cfg_io *io, struct
 {
 	static char v[256], fmt[64];
 	char sn[CO_SN_TEXT_LEN];
-	u8 dsn[8], dpw[CO_PLOAM_LEN];
+	struct plat_id d;
 	bool asked = c->asked;
 	memset(c, 0, sizeof *c);
 	c->asked = asked;
 	if (!asked)
 		return;
-	if (!drv_get(ctx, dsn, dpw)) {
+	if (plat_id_get(ctx->plat, PLAT_ID_SERIAL | PLAT_ID_PASSWORD, &d) != 0) {
 		c->outcome = OMCID_CRED_NO_DRIVER;
 		return;
 	}
@@ -436,7 +426,7 @@ void omcid_cred_plan(struct omci_ctx *ctx, const struct omcid_cfg_io *io, struct
 	else
 		(void)cenv(io, "nSerial", v, sizeof v);
 	c->sn_form = co_sn_boot_wire(v, c->snb) == 0;
-	c->sn = c->sn_form && memcmp(c->snb, dsn, 8) != 0;
+	c->sn = c->sn_form && memcmp(c->snb, d.serial, 8) != 0;
 	(void)cuci(io, "gpon.onu.ploam_password_fmt", fmt, sizeof fmt);
 	co_trim(fmt);
 	{
@@ -446,32 +436,25 @@ void omcid_cred_plan(struct omci_ctx *ctx, const struct omcid_cfg_io *io, struct
 		bool cfg = !cut && co_pw_config(fmt, raw, words, sizeof words, b) == CO_ID_SET;   /* RAW: a space is a character */
 		if (cfg)
 			strlcpy(v, words, sizeof v);
-		else if (cenv(io, "nPassword", v, sizeof v) != 0 || !v[0]) {
-#if defined(__mips__)
-			if (pon_hal_is_active())
-				strlcpy(v, "0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00", sizeof v);
-			else
-#endif
-				strlcpy(v, CO_PW_VENDOR_DEFAULT_WORDS, sizeof v);
-		}
+		else if (cenv(io, "nPassword", v, sizeof v) != 0 || !v[0])
+			strlcpy(v, CO_PW_VENDOR_DEFAULT_WORDS, sizeof v);
 		explicit_bzero(raw, sizeof raw);
 		explicit_bzero(words, sizeof words);
 		explicit_bzero(b, sizeof b);
 	}
 	c->pw_form = co_pw_boot_bytes(v, c->pwb) == 0;
-	c->pw = c->pw_form && memcmp(c->pwb, dpw, CO_PLOAM_LEN) != 0;
+	c->pw = c->pw_form && (CO_PLOAM_LEN > 10u ? memcmp(c->pwb, d.registration, 36) != 0 : memcmp(c->pwb, d.password, 10) != 0);
 	explicit_bzero(v, sizeof v);
-	explicit_bzero(dsn, sizeof dsn);
-	explicit_bzero(dpw, sizeof dpw);
+	explicit_bzero(&d, sizeof d);
 	if (!c->sn && !c->pw) {
 		c->outcome = OMCID_CRED_SAME;
 		return;
 	}
 	{
-		u32 st[3] = { 0, 0, 0 };
-		if (omci_api_issue_fd(ctx, OMCID_FD_ONU, OMCID_IOC_PLOAM_STATE_GET, st, sizeof st) != 0)
+		struct plat_signin st;
+		if (plat_signin_get(ctx->plat, &st) != 0)
 			c->outcome = OMCID_CRED_NO_STATE;
-		else if (st[0] == 7)
+		else if (st.state == 7)
 			c->outcome = OMCID_CRED_O7;          /* forced out of O7 the transmitter stays off */
 	}
 	if (c->outcome != OMCID_CRED_NONE)
@@ -480,17 +463,19 @@ void omcid_cred_plan(struct omci_ctx *ctx, const struct omcid_cfg_io *io, struct
 
 void omcid_cred_set(struct omci_ctx *ctx, struct omcid_cred *c, u8 how)
 {
-	bool ok = true;
-	u8 sn[8], pw[CO_PLOAM_LEN];
-	if (c->sn)
-		ok = omci_api_issue_fd(ctx, OMCID_FD_ONU, OMCID_IOC_GTC_SN_SET, c->snb, 8) == 0 && ok;
-	if (c->pw)
-		ok = omci_api_issue_fd(ctx, OMCID_FD_ONU, OMCID_IOC_GTC_PW_SET, c->pwb, CO_PLOAM_LEN) == 0 && ok;
+	struct plat_id id;
+	bool ok;
+	memset(&id, 0, sizeof id);
+	memcpy(id.serial, c->snb, 8);
+	memcpy(id.password, c->pwb, 10);
+	if (CO_PLOAM_LEN > 10u)
+		memcpy(id.registration, c->pwb, 36);
+	ok = plat_id_set(ctx->plat, (c->sn ? PLAT_ID_SERIAL : 0u) | (c->pw ? PLAT_ID_PASSWORD : 0u), &id) == 0;
 	/* verify the EFFECT, not the return code */
-	if (!drv_get(ctx, sn, pw) || (c->sn && memcmp(sn, c->snb, 8)) || (c->pw && memcmp(pw, c->pwb, CO_PLOAM_LEN)))
+	if (plat_id_get(ctx->plat, PLAT_ID_SERIAL | PLAT_ID_PASSWORD, &id) != 0 || (c->sn && memcmp(id.serial, c->snb, 8)) ||
+	    (c->pw && (CO_PLOAM_LEN > 10u ? memcmp(id.registration, c->pwb, 36) : memcmp(id.password, c->pwb, 10))))
 		ok = false;
-	explicit_bzero(sn, sizeof sn);
-	explicit_bzero(pw, sizeof pw);
+	explicit_bzero(&id, sizeof id);
 	c->outcome = ok ? how : OMCID_CRED_FAILED;
 }
 
@@ -575,25 +560,14 @@ void omcid_cred_line(const struct omcid_cred *c, char *out, u32 cap)
 }
 
 /* ============================================================================================== the re-registration */
-static int line_get(struct omci_ctx *ctx)
-{
-	u32 le = 0;
-	if (omci_api_issue_fd(ctx, OMCID_FD_ONU, OMCID_IOC_ONU_LINE_ENABLE_GET, &le, 4) != 0)
-		return -1;
-	return le == 1 ? 1 : 0;   /* omci_api_start's own test (le == 1) */
-}
-
-static bool line_set(struct omci_ctx *ctx, u32 on)
-{
-	return omci_api_issue_fd(ctx, OMCID_FD_ONU, OMCID_IOC_ONU_LINE_ENABLE_SET, &on, 4) == 0;
-}
-
 static u64 rr_now(const struct omcid_rr_ops *o) { return o && o->now_ms ? o->now_ms(o->user) : 0; }
 static void rr_sleep(const struct omcid_rr_ops *o, u32 ms) { if (o && o->sleep_ms && ms) o->sleep_ms(o->user, ms); }
 
-static int rr_line_ioctl(void *u, u32 req, void *buf, u32 len)
+/* the line: 1 on, 0 off, -1 not read */
+static int line_read(struct omci_ctx *ctx)
 {
-	return omci_api_issue_fd(u, OMCID_FD_ONU, req, buf, len);
+	bool on = false;
+	return plat_line_get(ctx->plat, &on) != 0 ? -1 : on;
 }
 
 void omcid_rereg_run(struct omci_ctx *ctx, struct omcid_cred *cred, const struct omcid_rr_ops *ops, struct omcid_rr_res *r)
@@ -602,19 +576,17 @@ void omcid_rereg_run(struct omci_ctx *ctx, struct omcid_cred *cred, const struct
 	bool notify = omcid_notify_enabled();
 	memset(r, 0, sizeof *r);
 	/* 1: the line read */
-	r->line = (s8)line_get(ctx);
+	r->line = (s8)line_read(ctx);
 	r->up = true;
 	omcid_notify_enable(false);
 	if (ops && ops->teardown)
 		ops->teardown(ops->user);
+	/* 3: the line off, and read back off. No goodbye to the OLT: the line is back within a second */
 	if (r->line == 1) {
-		const struct omng_line_ops lo = { rr_line_ioctl, ctx };
-		struct omng_line_res lr;
-		(void)omng_line_leave(&lo, &lr);
+		r->down = plat_line_set(ctx->plat, false) == 0 && line_read(ctx) == 0;
 		toff = rr_now(ops);           /* the line went off: step 6's gap counts from here */
-		r->down = lr.line_asked && lr.line_off;
 		if (!r->down)
-			r->up = line_get(ctx) == 1;   /* never switched off: whatever it reads is what it is */
+			r->up = line_read(ctx) == 1;   /* never switched off: whatever it reads is what it is */
 	}
 	/* 4: the old session's queued OMCI frames — the driver FIFO's (the daemon's drain) and the core queue's (`pe 0`) */
 	r->dropped = omcid_core_session_drop();
@@ -634,16 +606,16 @@ void omcid_rereg_run(struct omci_ctx *ctx, struct omcid_cred *cred, const struct
 		u64 now = rr_now(ops);
 		if (now - toff < OMCID_REREG_GAP_MS)
 			rr_sleep(ops, (u32)(OMCID_REREG_GAP_MS - (now - toff)));
-		r->up = line_set(ctx, 1) && line_get(ctx) == 1;
+		r->up = plat_line_set(ctx->plat, true) == 0 && line_read(ctx) == 1;
 		if (!r->up) {
 			r->retried = true;
 			rr_sleep(ops, OMCID_REREG_GAP_MS);
-			r->up = line_set(ctx, 1) && line_get(ctx) == 1;
+			r->up = plat_line_set(ctx->plat, true) == 0 && line_read(ctx) == 1;
 		}
 	}
 	r->build_rc = ops && ops->build ? ops->build(ops->user) : 0;
 	if (r->build_rc == 0) {
-		r->start_rc = omci_api_start(ctx);
+		r->start_rc = plat_start(ctx->plat, &r->started);
 		if (r->start_rc == 0)
 			(void)omci_mcc_reinit(ctx);
 	}
@@ -674,13 +646,12 @@ void omcid_rereg_teardown(struct omci_ctx *ctx, struct mib *m)
 int omcid_rereg_build(struct omci_ctx *ctx, struct mib *m, void (*apply)(struct omci_ctx *ctx, void *user), void *user)
 {
 	int rc, init;
-	/* a new process's omci_api state (omci_ctx_open memsets the whole ctx; only this part is per-session — the fds, the
-	 * driver seams and the run-time options stay) */
+	/* a new process's omci_api state (omcid_ctx_init memsets the whole ctx; only this part is per-session — the
+	 * platform and the run-time options stay) */
 	memset(&ctx->api, 0, sizeof ctx->api);
 	if (apply)
 		apply(ctx, user);
-	/* the start-up's driver reads and the event start (omci_init -> omci_api_init) */
-	init = omci_api_init_seq(ctx);
+	init = omcid_begin(ctx);
 	rc = mib_init_ex(ctx, m);
 	return rc ? rc : init;
 }

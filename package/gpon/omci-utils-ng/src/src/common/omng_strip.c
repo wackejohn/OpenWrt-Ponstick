@@ -1062,7 +1062,7 @@ int omng_strip_path(const struct omng_strip_schema *s, const char *tool, const c
 /* ------------------------------------------------------------------------------------------------ main (I/O only) */
 /* per platform: die() (one stderr line, exit 2), slurp() (a whole regular file of at most STRIP_MAX_FILE bytes into fresh
    memory; NULL on any failure, a file that grew while read included), get_mem(), put_out() (all of it, or false) */
-#if defined(__mips__)
+#if defined(NG_SYS)
 static _Noreturn void die(const char *msg)
 {
 	dprintf(2, "omng_strip: %s\n", msg);

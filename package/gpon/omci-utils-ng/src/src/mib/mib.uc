@@ -361,7 +361,6 @@ function lock_drop(opts) {
 // ================================================================================================================
 // the MIB template: "<class> <inst> <attr 1> … <attr 16>" per line ('#' comments; a leading "?" = present but hidden from the
 // MIB upload); numbers 0x… hex, 0… octal, else decimal; strings: "…" or '…' as one token, \s = space, \0 = NUL, \xNN = a byte
-// (the conventions the vendor files state in their header, e.g. etc/mibs/data_1v_8q.ini)
 // ================================================================================================================
 function tpl_tokens(l) {
 	if (index(l, '"') < 0 && index(l, "'") < 0) {

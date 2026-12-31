@@ -1,30 +1,19 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/*@ omcid_untag.c — the router's own discovery frames: the service-level check of a router-side change
- * (omcid_untag.h; TASKS #692, W1090, W1112, W1131). PURE tier: the frames come in through omcid_ut_observe (the socket layer,
- * omcid_sys_mcc.c, only observes them: the rows the bits select COPY), the exception bits go out through the driver's request
- * path (omci_api_lan_exception_setup, the profile alone: no port is re-bound) — and only once obs_ready has read that the
- * packet engine copies the matched frames to the "exc" netdev's queues (omcid_untag.h, THE OBSERVER'S PRECONDITION).
- * OMCID-FIX(router discovery watch): stock2 has no such observer — nothing judged a router-side setting change by the
- * router's own requests (port_scoping/omcid_build/OMCID_FIXES.md).
- */
 #include "omcid_untag.h"
 #include "omcid.h"
-#include "omcid_lct.h"   /* omci_api_lan_exception_setup (a profile's masks, OMCID_LAN_EXC_NO_PORT: no port leg), LAN_EXC_CFG_GET */
-#include "omcid_mcast.h" /* FIO_GPE_EXCEPTION_QUEUE_CFG_GET */
-#include "omcid_qos.h"   /* FIO_GPE_ANI_EXCEPTION_CFG_GET, struct gpe_ani_exception_cfg */
+#include "omcid_plat.h"
 #include <string.h>
 
 #define UT_MACS       4u
-#define UT_RETRY_MS   5000u     /* a refused exception write is tried again after this */
+#define UT_RETRY_MS   5000u     /* a refused wish is tried again after this */
 
 static struct {
 	struct omcid_ut_state pub;
 	u8   mac[UT_MACS][6];      /* the MACs that asked (the router; a second one behind it) */
 	u8   nmac;
 	u32  chk_t;
-	bool exc;                  /* the exception bits are set */
-	u8   lan_prof;             /* ... on this LAN profile (the one the router's port is bound to, read by obs_ready) */
-	u32  exc_fail_t;           /* the last refused write (0 = none) */
+	bool exc;                  /* the platform copies the frames */
+	u32  exc_fail_t;           /* the last refused wish (0 = none) */
 	bool exc_failed;
 	u32  flags;                /* bits for the next tick: 2 document */
 } U;
@@ -40,40 +29,25 @@ void omcid_ut_reset(void)
 	U.pub.check_vid = -2;
 }
 
-bool omcid_ut_index(const u8 *frame, u32 len)
-{
-	u32 i;
-	if (!frame || len < 4)
-		return false;
-	i = frame[3] & 31u;
-	return i == OMCID_UT_EXC_DHCP || i == OMCID_UT_EXC_PPPOE || i == OMCID_UT_EXC_PPPOE_BC;
-}
-
-/* the exception header (as the multicast core reads it, omcid_mcc.c pkt_parse): byte 3 bits 4..0 the exception index, bit 5
- * an 8-byte header (else 4), bits 7..6 the direction (both clear = from the UNI); byte 7 the Ethertype's offset in the
- * Ethernet frame (12 untagged, 16 / 20 / 24 one to three tags) */
-int omcid_ut_parse(const u8 *d, u32 len, struct omcid_ut_frame *f)
+int omcid_ut_parse(const struct plat_frame *in, struct omcid_ut_frame *f)
 {
 	const u8 *eth, *p, *end;
-	u32 hl, eo, et;
-	if (!d || !f || len < 8u || !omcid_ut_index(d, len))
-		return -1;   /* (byte 7 is read whatever the header's length: the multicast core reads it from a zero-padded copy) */
+	u32 eo, et;
+	if (!in || !f || (in->why != PLAT_FR_DHCP && in->why != PLAT_FR_PPPOE) || in->tags > 3)
+		return -1;
 	memset(f, 0, sizeof *f);
-	hl = (d[3] & 0x20u) ? 8u : 4u;
-	eo = d[7];
-	if (eo != 12 && eo != 16 && eo != 20 && eo != 24)
+	eo = 12u + 4u * in->tags;
+	if (in->len < eo + 2u)
 		return -1;
-	if (len < hl + eo + 2u)
-		return -1;
-	end = d + len;
-	eth = d + hl;
-	f->up = (d[3] >> 6) == 0;
+	eth = in->eth;
+	end = eth + in->len;
+	f->up = in->from_router;
 	memcpy(f->dst, eth, 6);
 	memcpy(f->src, eth + 6, 6);
-	f->vid = eo >= 16 ? (s32)(be16(eth + 14) & 0x0fffu) : -1;
+	f->vid = in->tags ? (s32)(be16(eth + 14) & 0x0fffu) : -1;
 	et = be16(eth + eo);
 	p = eth + eo + 2;
-	if (et == 0x8863) {                     /*@ PPPoE discovery (RFC 2516 §5): ver/type, code, session, length */
+	if (et == 0x8863) {
 		if (p + 6 > end)
 			return -1;
 		f->proto = OMCID_UT_P_PPPOE;
@@ -189,34 +163,6 @@ void omcid_ut_check_arm(u32 now_ms)
 	U.flags |= 2u;
 }
 
-/* THE OBSERVER'S PRECONDITION (omcid_untag.h): true = each of the three rows copies (snooping 1) to a queue the "exc" netdev
- * reads, the router's LAN port's profile is read (into U.lan_prof) and every GEM port of omcid's is on the GEM profile; false =
- * anything else, a refused read included — then no bit may go on */
-static bool obs_ready(struct omci_ctx *ctx)
-{
-	static const u8 rows[3] = { OMCID_UT_EXC_PPPOE_BC, OMCID_UT_EXC_DHCP, OMCID_UT_EXC_PPPOE };
-	const struct omci_map *g = &ctx->api.qos.gemctp;
-	struct gpe_lan_exception_cfg_751 l;
-	for (u32 i = 0; i < 3u; i++) {
-		u32 q[5] = { rows[i], 0, 0, 0, 0 };   /* {index} -> {index, queue, snooping, no_exception_policer, remove_meta} */
-		if (omci_api_issue(ctx, OMCID_IOC_GPE_EXCEPTION_QUEUE_CFG_GET, q, sizeof q) != 0 || q[2] != 1u ||
-		    q[1] < OMCID_UT_EXC_QUEUE_LO || q[1] > OMCID_UT_EXC_QUEUE_HI)
-			return false;
-	}
-	memset(&l, 0, sizeof l);
-	l.lan_port_index = OMCID_UT_LAN_PORT;
-	if (omci_api_issue(ctx, OMCID_IOC_GPE_LAN_EXC_CFG_GET, &l, sizeof l) != 0 || l.exception_profile >= 8u)
-		return false;
-	for (u32 i = 0; i < g->n; i++) {
-		struct gpe_ani_exception_cfg a = { g->idx[i] & 0xffffu, 0, 0 };   /* the CTP map's value: gem_port_id << 16 | gpix */
-		if (omci_api_issue(ctx, OMCID_IOC_GPE_ANI_EXC_CFG_GET, &a, sizeof a) != 0 ||
-		    a.ds_exception_profile != OMCID_UT_GEM_PROFILE)
-			return false;
-	}
-	U.lan_prof = (u8)l.exception_profile;
-	return true;
-}
-
 /* the precondition does not hold: nothing is watched — a check ends unavailable and says why */
 static void unavailable(void)
 {
@@ -228,15 +174,9 @@ static void unavailable(void)
 	}
 }
 
-/* the exception bits on / off: the router's LAN port's profile (its requests, ingress) and the GEM ports' (the answers,
- * downstream ingress) */
 static int exc_set(struct omci_ctx *ctx, bool on)
 {
-	u32 set = on ? OMCID_UT_EXC_MASK : 0u, clr = on ? 0u : OMCID_UT_EXC_MASK;
-	int rc = omci_api_lan_exception_setup(ctx, OMCID_LAN_EXC_NO_PORT, U.lan_prof, set, clr, 0, 0);
-	if (rc == 0)
-		rc = omci_api_lan_exception_setup(ctx, OMCID_LAN_EXC_NO_PORT, OMCID_UT_GEM_PROFILE, set, clr, 0, 0);
-	return rc;
+	return plat_frame_want(ctx->plat, 1u << PLAT_FR_DHCP | 1u << PLAT_FR_PPPOE, on);
 }
 
 int omcid_ut_stop(struct omci_ctx *ctx)
@@ -261,10 +201,10 @@ u32 omcid_ut_tick(struct omci_ctx *ctx, u32 now_ms)
 	}
 	want = s->check == OMCID_UT_C_WATCHING;
 	if (ctx && want != U.exc && (!U.exc_failed || (u32)(now_ms - U.exc_fail_t) >= UT_RETRY_MS)) {
-		if (want && !obs_ready(ctx))
-			unavailable();   /* the precondition read right before every write (a check that cannot watch ends at its
-					  * first tick, not after its window; a retried write never acts on an earlier answer) */
-		else if (exc_set(ctx, want) == 0) {
+		int rc = exc_set(ctx, want);
+		if (rc == PLAT_CANNOT)
+			unavailable();   /* (a check that cannot watch ends at its first tick, not after its window) */
+		else if (rc == 0) {
 			U.exc = want;
 			U.exc_failed = false;
 		} else {

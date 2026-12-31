@@ -17,7 +17,7 @@
  *   ok */
 #define OMNG_ENVDOC_PATH "/var/run/omci-ng/uboot_env.json"
 
-#if defined(__mips__)
+#if defined(NG_SYS)
 /* omng_env.c's omng_env_doc_hook (omng_env.h 9.) */
 void omng_envdoc_note(const struct omng_uenv *x, int r, bool written);
 void omng_envdoc_install_hook(void);

@@ -1,15 +1,11 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/*@ omcid_olt.c — THE OLT'S IDENTITY, ONE OWNER: the kept record that IS the identification, the rules that identify (OLT-G's and
- * the walk's `identify` list), the modes the record fixes, the change of OLT, this session's OLT-G row read from the MIB, the
- * OLT's identity as the engine knows it (the row, or the note of the OLT's request where the class in force does not take the
- * write: W1334 part M23), and the provider's OLT-G facts of omcid.json (W1344, W1334 step 4 and §5.4.1; the contract and the
- * evidence: omcid_olt.h). */
 #include "omcid_olt.h"
 #include "omcid.h"
-#include "omcid_equip.h"    /* omcid_equip_olt_type: the OLT type, stock2's rule */ /*@ W1334 part M23 */
+#include "omcid_equip.h"
 #include "omcid_oltreq.h"   /* omcid_oltreq_log: the pure tier's syslog line */
 #include "omcid_persona.h"
 #include "omcid_profile.h"
+#include "omcid_vlan.h"        /* omci_olt_vendor_is */
 #include "sysglue/omcid_rb.h"
 #include <stdio.h>
 #include <string.h>
@@ -29,11 +25,7 @@ static bool g_kept_said;                   /* … and an OLT-G Set after it, not
 static bool g_rereg_queued;                /* one re-registration per build */
 static u64 g_changed_ms;                   /* the newest change of the record in this process (0 = none) */
 static struct omcid_olt_stats g_stats;
-/*@ the one log line of a change of mode (D12, W1332 S3: no OLT vendor id or version — a no-consent report masks neither) */
 static const char REREG_LINE[] = "the OLT changed; the module restarts its registration as the stock ONT would";
-/*@ the one log line of the module's OLT-G rule changing the record after an identification made since the OLT's last MIB reset
- * (W1334 §5.4.1 "MEASURED BY I1 AND RULED": where the module and the stock ONT differ — the stock ONT reads OLT-G only while its
- * identification is open). It says THAT it happened: the OLT's vendor id and version are in persona.mode.kept_olt (D12) */
 static const char OLT_G_AFTER_LINE[] = "[omcid] the OLT named itself in an OLT-G Set after another of its requests had already "
 				       "identified it since its last MIB reset: the module follows the OLT-G Set, where the stock ONT "
 				       "keeps the first identification";
@@ -41,18 +33,16 @@ static const char OLT_G_AFTER_LINE[] = "[omcid] the OLT named itself in an OLT-G
 static const char OLT_G_KEPT_LINE[] = "[omcid] the OLT named itself in an OLT-G Set after another of its requests had already "
 				      "identified it since its last MIB reset: the module keeps the first identification";
 
-/* omcid.json `olt` (N1.1): the provider's OLT-G Sets since the start — not cleared by a MIB reset */
+/* omcid.json `olt`: the provider's OLT-G Sets since the start — not cleared by a MIB reset */
 static struct {
 	bool set[3];                           /* vendor id (1), equipment id (2), version (3) */
 	u8 vendor[4], equip[20], version[14];
 	u64 ms;
 } g_facts;
 
-/*@ THE NOTE (omcid_olt.h THE OLT'S IDENTITY, W1334 part M23): OLT-G attributes 1-3 as the OLT's request wrote them, for the
- * attributes the class in force does not take — read only there (the row is read where the class takes the write) */
 static const u8 G_SIZE[3] = { 4, 20, 14 };
 static struct {
-	const struct mib *mib;                 /*@ the MIB this session's note belongs to (another MIB's reads the init's blank) */
+	const struct mib *mib;
 	u8 a[3][20];                           /* attribute 1, 2, 3 (G_SIZE bytes of each) */
 } g_note;
 /* what the engine took of the frame omcid_olt_request last read (omcid_olt_g_frame) */
@@ -117,11 +107,6 @@ const struct omcid_olt_id *omcid_olt_kept(void)
 	u32 e;
 	if (g_loaded)
 		return &g_kept;
-	/*@ W1444 S4: no reader yet (the configuration is resolved before the daemon installs its hooks — omcid_main.c, mibdump.c —,
-	 * and the shape step's slot of a UNI row that names modes asks the kept record there: omcid_persona_row_slot): what the
-	 * memory holds, and NOTHING LATCHED — the first read with the hooks in place loads the record. Latched here, the build
-	 * that followed ran the model's last mode whatever OLT the unit kept (W1443 HE2: an 11 row split by modes, PPTP, a
-	 * third-party OLT kept) */
 	if (!g_hooks || !g_hooks->load)
 		return &g_kept;
 	g_loaded = true;
@@ -188,7 +173,6 @@ void omcid_olt_row(const struct mib *mib, struct omcid_olt_id *out)
 	out->known = vendor_named(out->vendor);
 }
 
-/*@ ------------------------------------------------ THE OLT'S IDENTITY AS THE ENGINE KNOWS IT (omcid_olt.h; W1334 part M23) */
 static void note_blank(const struct mib *mib)
 {
 	g_note.mib = mib;
@@ -211,7 +195,7 @@ static bool row_takes(const struct mib *mib, const struct me_class *cls, u8 n)
 {
 	struct omcid_attr_shown sh;
 	omcid_attr_shown(mib, cls, n, &sh);
-	return sh.writable;   /* persona-mutant:olt_g_row_always */
+	return sh.writable;
 }
 
 /* the identity's attributes 1-3 (G_SIZE bytes of each, the rest of each 20 blank) */
@@ -247,11 +231,6 @@ void omcid_olt_named(const struct mib *mib, struct omcid_olt_id *out, u8 *equip)
 		memcpy(equip, a[1], G_SIZE[1]);
 }
 
-/* THE OLT'S REQUEST (omcid_olt.h): m, a Set of me (OLT-G), is one the engine's OWN class would take — every attribute its mask
- * names is one omcid's class has, supports (omcid's prop, no profile's `present`) and writes (omcid's W, no profile's word),
- * valid at the session's OMCC version (the module's own rule: omcid_me_drive_mask), and the content carries each of them: the
- * checks of stock2's Set front (omcid_set_perm / omcid_set_front) on omcid's class alone. val[n-1] = attribute n's bytes in
- * the content (1-3; NULL: not named) */
 static bool own_takes(const struct mib *mib, const struct me *me, const struct omci_msg *m, const u8 *val[3])
 {
 	const struct omcid_model_class *mc = omcid_model_of(me->cls);
@@ -286,16 +265,12 @@ static bool own_takes(const struct mib *mib, const struct me *me, const struct o
 	return true;
 }
 
-/* what the engine takes of a Set of OLT-G, whatever was answered (omcid_olt_request): a request of the engine's own class notes
- * the attributes the class in force does not take; where that changed the identity, what follows — the OLT type (stock2's rule,
- * omcid_me_equip.c), then the OLT-G rule (omcid_olt_set: the kept OLT of an OLT-origin Set). Where the class takes them the
- * row already holds them (its update learned them) or does not (it refused): nothing is noted, nothing learned twice */
 static void olt_g_request(const struct mib *mib, const struct omci_msg *m)
 {
 	struct me *me = mib_me_find((struct mib *)mib, 131, m->instance);
 	const u8 *val[3];
 	u8 before[3][20], after[3][20];
-	if (!me || !me->cls || !own_takes(mib, me, m, val))   /* persona-mutant:olt_g_refused_learned */
+	if (!me || !me->cls || !own_takes(mib, me, m, val))
 		return;
 	g_frame.taken = true;
 	named_read(mib, before);
@@ -303,7 +278,7 @@ static void olt_g_request(const struct mib *mib, const struct omci_msg *m)
 		if (val[n - 1u] && !row_takes(mib, me->cls, n)) {
 			if (g_note.mib != mib)
 				note_blank(mib);
-			memcpy(g_note.a[n - 1u], val[n - 1u], G_SIZE[n - 1u]);   /* persona-mutant:olt_g_old_order */
+			memcpy(g_note.a[n - 1u], val[n - 1u], G_SIZE[n - 1u]);
 		}
 	named_read(mib, after);
 	for (u8 n = 1; n <= 3; n++)
@@ -334,13 +309,13 @@ bool omcid_olt_cond_holds(const struct omcid_olt_cond *c, const struct omcid_olt
 	if (!c || !c->vlen)
 		return true;
 	return memcmp(id->version + c->voff, c->vmin, c->vlen) >= 0 &&
-	       memcmp(id->version + c->voff, c->vmax, c->vlen) <= 0;   /* profile-mutant:voff */
+	       memcmp(id->version + c->voff, c->vmax, c->vlen) <= 0;
 }
 
 bool omcid_olt_mode_holds(const struct omcid_mode *m, const struct omcid_olt_id *id)
 {
 	bool named = id->known && vendor_named(id->vendor);
-	if (m->ident && id->known != (m->ident == 1))   /* olt-mutant:ident_named */
+	if (m->ident && id->known != (m->ident == 1))
 		return false;
 	if (m->vendor_op && (named && memcmp(id->vendor, m->vendor, 4) == 0) != (m->vendor_op == 1))
 		return false;
@@ -360,7 +335,7 @@ int omcid_mode_for(const struct omcid_persona *p, const struct omcid_olt_id *id)
 /* the record p's list is decided on: a family's follows the record at once (it shapes no MIB), a model's is the last build's */
 static const struct omcid_olt_id *rec_of(const struct omcid_persona *p)
 {
-	return p && p->kind == OMCID_PK_FAMILY ? &g_kept : &g_build;   /* olt-mutant:family_at_build */
+	return p && p->kind == OMCID_PK_FAMILY ? &g_kept : &g_build;
 }
 
 /* the event that made rec_of(p) (as omcid_olt_kept_by) */
@@ -368,12 +343,12 @@ static u8 rec_by(const struct omcid_persona *p, u16 *cls)
 {
 	bool now = p && p->kind == OMCID_PK_FAMILY;
 	*cls = now ? g_kept_cls : g_build_cls;
-	return now ? g_kept_act : g_build_act;   /* olt-mutant:by_of_build */
+	return now ? g_kept_act : g_build_act;
 }
 
 int omcid_mode_of(const struct omcid_persona *p)
 {
-	return omcid_mode_for(p, rec_of(p));   /* olt-mutant:mode_from_build */
+	return omcid_mode_for(p, rec_of(p));
 }
 
 const struct omcid_olt_id *omcid_olt_built(void)
@@ -385,7 +360,7 @@ const struct omcid_persona *omcid_olt_walk(const struct omcid_profile *p)
 {
 	if (p && p->base && p->base->nmodes)
 		return p->base;
-	return p && p->family && p->family->nmodes ? p->family : NULL;   /* olt-mutant:walk_order */
+	return p && p->family && p->family->nmodes ? p->family : NULL;
 }
 
 static bool moded(const struct omcid_profile *p)
@@ -413,8 +388,6 @@ void omcid_olt_build(struct mib *m)
 
 void omcid_olt_unbind(void) { g_live = NULL; }
 
-/*@ THE CHANGE (§5.4.1 5): the record becomes id (made by act / cls), stored; the base's mode for it another than the one in
- * force = the OEM's restart (a family's list follows at once and never re-registers) */
 static void record_change(const struct omcid_profile *p, const struct omcid_olt_id *id, u8 act, u16 cls)
 {
 	char line[OMCID_OLT_KEPT_MAX + 1u];
@@ -422,7 +395,7 @@ static void record_change(const struct omcid_profile *p, const struct omcid_olt_
 	u32 n;
 	g_kept = *id;
 	g_kept.known = true;
-	g_kept_act = act;   /* olt-mutant:by_of_change */
+	g_kept_act = act;
 	g_kept_cls = cls;
 	for (u32 i = 0; i < 18u; i++) {
 		u8 b = i < 4u ? g_kept.vendor[i] : g_kept.version[i - 4u];
@@ -438,13 +411,13 @@ static void record_change(const struct omcid_profile *p, const struct omcid_olt_
 	if (!g_changed_ms)
 		g_changed_ms = 1;
 	if (g_hooks && g_hooks->store && n)
-		(void)g_hooks->store(g_hooks->user, line, 37u + n);   /* olt-mutant:store_always */
+		(void)g_hooks->store(g_hooks->user, line, 37u + n);
 	if (p->base && p->base->nmodes && !g_rereg_queued &&
-	    omcid_mode_for(p->base, &g_kept) != omcid_mode_of(p->base)) {   /* olt-mutant:rereg_every */
+	    omcid_mode_for(p->base, &g_kept) != omcid_mode_of(p->base)) {
 		g_rereg_queued = true;
 		g_stats.reregs++;
 		if (g_hooks && g_hooks->reregister)
-			g_hooks->reregister(g_hooks->user, REREG_LINE);   /* olt-mutant:rereg_not_queued */
+			g_hooks->reregister(g_hooks->user, REREG_LINE);
 	}
 }
 
@@ -469,7 +442,7 @@ void omcid_olt_set(const struct mib *m)
 	if (!row.known)
 		return;   /* no OLT named: nothing to keep */
 	after = g_epoch && g_made;   /* an identification was made since the OLT's last MIB reset */
-	g_made = true;               /* olt-mutant:olt_g_keeps_open */
+	g_made = true;
 	(void)omcid_olt_kept();
 	if (g_kept.known && !memcmp(g_kept.vendor, row.vendor, 4) && !memcmp(g_kept.version, row.version, 14))
 		return;   /* the same OLT: the record is not written again */
@@ -487,7 +460,7 @@ void omcid_olt_set(const struct mib *m)
 	}
 	if (after) {
 		g_stats.olt_g_after++;
-		omcid_oltreq_log(OMCID_LOG_NOTICE, "%s", OLT_G_AFTER_LINE);   /* olt-mutant:olt_g_after_silent */
+		omcid_oltreq_log(OMCID_LOG_NOTICE, "%s", OLT_G_AFTER_LINE);
 	}
 	record_change(p, &row, 0, 0);
 }
@@ -503,7 +476,7 @@ void omcid_olt_request(const struct mib *mib, const struct omci_msg *m)
 	if (!mib || !m || m->ak || m->db)
 		return;
 	if (m->action == OMCI_ACT_SET && m->class_id == 131)
-		olt_g_request(mib, m);   /*@ (THE OLT'S IDENTITY: under every profile, a model or none — W1334 part M23) */
+		olt_g_request(mib, m);
 	if (mib->origin != OMCID_ORIGIN_OLT || !moded(p = omcid_profile_get()))
 		return;   /* (no persona states modes: nothing of the mechanism runs) */
 	if (m->action == OMCI_ACT_MIB_RESET) {
@@ -521,7 +494,7 @@ void omcid_olt_request(const struct mib *mib, const struct omci_msg *m)
 			r = &q->identify[i];
 			break;
 		}
-	if (!r || (r->open_only && !(g_epoch && !g_made)))   /* olt-mutant:while_ignored */
+	if (!r || (r->open_only && !(g_epoch && !g_made)))
 		return;
 	g_made = true;
 	g_stats.rule_fires++;
@@ -531,7 +504,7 @@ void omcid_olt_request(const struct mib *mib, const struct omci_msg *m)
 	id.known = true;
 	if (vendor_named(r->vendor))
 		memcpy(id.vendor, r->vendor, 4);
-	if (g_kept.known && !memcmp(g_kept.vendor, id.vendor, 4))   /* olt-mutant:rule_same_vendor */
+	if (g_kept.known && !memcmp(g_kept.vendor, id.vendor, 4))
 		return;   /* the vendor the record holds: nothing new (a rule names no version) */
 	record_change(p, &id, r->action, r->cls);
 }
@@ -551,7 +524,7 @@ void omcid_olt_mode_render(const struct omcid_rb_ops *rb, const char *key, const
 	for (u8 i = 0; i < q->nmodes; i++)
 		rb->str(rb->u, NULL, q->modes[i].name);
 	rb->array_close(rb->u);
-	rb->str(rb->u, "from", q == p->base ? "model" : "family");   /* THE LAYER WORDS */ /*@ W1334 §5.5 */
+	rb->str(rb->u, "from", q == p->base ? "model" : "family");   /* THE LAYER WORDS */
 	{
 		bool known = true;
 		for (u8 i = 0; i < q->nmib_unknown; i++)
@@ -566,7 +539,7 @@ void omcid_olt_mode_render(const struct omcid_rb_ops *rb, const char *key, const
 		rb->hex(rb->u, "vendor", rec->vendor, sizeof rec->vendor);
 		rb->hex(rb->u, "version", rec->version, sizeof rec->version);
 		(void)by_fmt(by, sizeof by, act, cls);
-		rb->str(rb->u, "by", by);   /*@ what identified it (W1334 §5.4.1: the OLT's own OLT-G, or a rule's request) */
+		rb->str(rb->u, "by", by);
 		rb->table_close(rb->u);
 	} else {
 		rb->null(rb->u, "kept_olt");
@@ -583,7 +556,7 @@ void omcid_olt_facts_note(const struct mib *mib, u16 held, u64 now_ms)
 {
 	u8 a[3][20];
 	u8 *dst[3] = { g_facts.vendor, g_facts.equip, g_facts.version };
-	named_read(mib, a);   /* persona-mutant:olt_g_facts_row */
+	named_read(mib, a);
 	for (u8 n = 1; n <= 3; n++)
 		if (held & (0x8000u >> (n - 1u))) {
 			memcpy(dst[n - 1u], a[n - 1u], G_SIZE[n - 1u]);
@@ -637,4 +610,11 @@ void omcid_olt_reset(void)
 	g_kept_said = false;
 	g_rereg_queued = false;
 	g_changed_ms = 0;
+}
+
+bool omci_olt_vendor_is(struct omci_ctx *ctx, const char *four)
+{
+	struct omcid_olt_id id;
+	omcid_olt_named(ctx ? ctx->mib : NULL, &id, NULL);
+	return memcmp(id.vendor, four, 4) == 0;
 }

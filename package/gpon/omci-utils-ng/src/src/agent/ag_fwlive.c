@@ -247,18 +247,21 @@ static int eval_chain(const struct fl *f, u32 ci, struct fl_pkt *p, int depth, b
 	return V_CONT;
 }
 
-/* one port on one device through every input base chain */
+/* one port on one device through every input base chain: a packet needs them all, so one that drops it for everybody decides, wherever
+ * it stands, and one that lets somebody through leaves the port open for some */
 static u8 port_live(const struct fl *f, const char *dev, u32 port, char *zone, u32 zcap)
 {
+	bool some = false;
 	for (u32 ci = 0; ci < f->nch; ci++) {
 		if (!f->ch[ci].input_base) continue;
 		struct fl_pkt p = { dev, port, false, "" };
 		int v = eval_chain(f, ci, &p, 0, false);
 		if (p.zone[0] && !zone[0]) strlcpy(zone, p.zone, zcap);
 		if (v == V_CONT) v = str_eq(f->ch[ci].policy, "drop") ? V_DROP : V_ACCEPT;
-		if (v == V_DROP) return p.some ? OMNG_FW_OPEN_SOME : OMNG_FW_CLOSED;
+		if (v == V_DROP && !p.some) return OMNG_FW_CLOSED;
+		some |= v == V_DROP;
 	}
-	return OMNG_FW_OPEN;
+	return some ? OMNG_FW_OPEN_SOME : OMNG_FW_OPEN;
 }
 
 int ag_fw_live(struct omng_fw_reach *r, bool *loaded)

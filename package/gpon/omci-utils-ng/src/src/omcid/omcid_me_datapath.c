@@ -18,13 +18,10 @@
  * does not) then remove the MIB instance.
  */
 #include "omcid.h"
-#include "omcid_qos.h"   /* the QoS group finishes ME 262 / 268 (TASKS #375) */
-#if defined(__mips__)
-#include "gpon/pon_hal.h"
-#endif
-#include "omcid_mcast.h" /* omci_api_gem_interworking_tp_op_state_get (stock2 @0x43b378), ported for ME 281 */
-#include "omcid_persona.h"   /* W1439 part FHB: omcid_accept_answers_done (the carry rules below) */
-#include "omcid_present.h"   /* W1439 part FHB: the one list "configured, not run as asked"; a pointer the binding sent nowhere */
+#include "omcid_qos.h"   /* the QoS group finishes ME 262 / 268 */ /*@ TASKS #375 */
+#include "omcid_mcast.h" /*@ omci_api_gem_interworking_tp_op_state_get (stock2 @0x43b378), ported for ME 281 */
+#include "omcid_persona.h"   /* omcid_accept_answers_done (the carry rules below) */ /*@ W1439 part FHB */
+#include "omcid_present.h"   /* the one list "configured, not run as asked"; a pointer the binding sent nowhere */ /*@ W1439 part FHB */
 #include "base/base.h"
 #include <string.h>
 
@@ -503,10 +500,6 @@ static enum omci_result gemctp_update(struct omci_ctx *ctx, struct mib *mib, str
 	}
 	if (!mib_me_find(mib, 277, ds_pq))
 		ds_pq = 0xffffu;
-#if defined(__mips__)
-	if (pon_hal_is_active())
-		pon_hal_gem_enc_hint(get_be16(d), d[15] & 0x3u);
-#endif
 	rc = omci_api_gem_port_network_ctp_update(ctx, me->instance,
 						  get_be16(d),    /* attr1 Port id value */
 						  get_be16(d + 2),    /* attr2 T-CONT ptr */

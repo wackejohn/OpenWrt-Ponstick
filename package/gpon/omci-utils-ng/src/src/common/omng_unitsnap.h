@@ -117,7 +117,7 @@ bool ue_snap_chip_line(const char *text, u32 len, struct ue_chip *c);
 /* the env's current data area [data, data+dlen) and its value of name (NULL absent) — uenv_get, re-exported for the PURE users */
 const char *ue_env_get(const u8 *data, u32 dlen, const char *name);
 
-#if defined(__mips__)
+#if defined(NG_SYS)
 struct omng_uenv;
 /* where the hook and `unit_env snapshot` write (tests repoint it; NULL = the write-through is off) */
 extern const char *omng_unitsnap_path;

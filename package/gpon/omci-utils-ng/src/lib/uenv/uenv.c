@@ -244,9 +244,7 @@ int uenv_select_uboot(const u8 *img0, const u8 *img1, u32 envsize)
 
 
 /* ================================================================================== device layer */
-#if defined(__mips__)
-/* the o32 MTD ABI: lib/mtd's one copy. The ioctl CALLS stay in this file (the fault injection, tests/uenv_inject.h, replaces
- * them here), and so does this writer's lock rule: unlock, write, re-lock — the env's lock state as it was found. */
+#if defined(NG_SYS)
 
 #define UENV_CONFIG "/etc/fw_env.config"
 #define UENV_LOCK "/var/lock/fw_printenv.lock"
@@ -373,6 +371,9 @@ int uenv_open(struct uenv *e, const char *config_path, const char *lockpath, u8 
 	}
 	r = uenv_select(e->img[0], e->redundant ? e->img[1] : NULL, e->envsize, e->scheme, &e->info);
 	if (r < 0) goto fail;                                   /* difference 2: never a default env */
+	/* a pair both copies of which are valid: the one the module's boot loader starts from, whatever the flags say (a write cut
+	 * short by another program leaves both marked as current). A write then goes over the other copy and the pair agrees again */
+	if (e->scheme == UENV_FLAG_BOOLEAN) e->info.current = r = uenv_select_uboot(e->img[0], e->img[1], e->envsize);
 	e->current = r;
 	/*@ fw_env's dirty rule needs the copies' data compared; only UENV_SYNC_COPIES reads it (W487 P1: this
 	 * compare was 21% of every open's instructions for nobody) */

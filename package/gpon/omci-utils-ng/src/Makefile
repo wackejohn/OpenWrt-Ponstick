@@ -87,7 +87,7 @@ WARN       := -Wall -Wextra -Wshadow -Wstrict-prototypes -Wmissing-prototypes -W
 # -static-libgcc: the 64-bit division helpers are linked in. (A program reads its environment through `environ` and its
 # name through musl's program_invocation_short_name; rt_main.c's record went with W833.)
 STATICFL   := -std=gnu11 -Os -fno-caller-saves -fno-plt -fno-common -fvisibility=hidden -fno-asynchronous-unwind-tables \
-              -fno-unwind-tables -ffunction-sections -fdata-sections $(ARCHFLAGS) $(WARN) -Ilib
+              -fno-unwind-tables -ffunction-sections -fdata-sections $(ARCHFLAGS) $(WARN) -DNG_SYS -Ilib
 LDSTATIC   := -static -static-libgcc -Wl,--gc-sections -Wl,-z,noexecstack -Wl,--build-id=none
 # LINK-TIME OPTIMISATION — THE SWITCH (W1438, TASKS #856). The programs the image ships (RELEASE_BINS: omng, omcid, gh_issue)
 # are LINKED with GCC's link-time optimisation: the whole program optimised at its link (W1438_parts/LTO.md: the sizes). Every
@@ -177,7 +177,10 @@ TOOL_TESTS :=
 # $(BM)/obj/<variant>.o (W917: each applet's objects derive from its one list, OMNG_SRC_<applet>, and a mutant build swaps one)
 OBJ_SWAP = $(patsubst $(BM)/obj/$(1).o,$(BM)/obj/$(2).o,$(3))
 .DEFAULT_GOAL := all
+PLAT_ONLY  := $(if $(filter-out omcid kit kit-build build/host/plan_soft,$(or $(MAKECMDGOALS),all)),,1)
 -include $(filter-out src/omng/tool.mk,$(sort $(wildcard src/*/tool.mk))) src/omng/tool.mk
+-include plat/plat.mk
+-include plat/soft/soft.mk
 # W1438: PLAIN_RELINK = every plain object an LTO=0 link of a release program reads (omng's, omcid's, libng.a — the LTO switch
 # above). A mutation row that COPIES $(BM) and rebuilds a release program in the copy (its default there is LTO=0) has it as a
 # prerequisite, so the copy holds those objects and a mutant pays one object and a link; without it the copy would compile

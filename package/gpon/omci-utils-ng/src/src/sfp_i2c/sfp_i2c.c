@@ -32,6 +32,7 @@
 #include "gpon/pon_hal.h"
 #include "sfp_chip.h"     /* the chip write's target (a0v_boot's line) */ /*@ TASKS #893 b */
 #include "gpon_keys.h"
+#include "omng_host_lane.h"
 #include "co_pure.h"
 #include "ucf/ucf.h"
 #include "str/str.h"
@@ -510,11 +511,74 @@ int sfp_br_config(u8 *ovr, bool to_stderr)
 	return src;
 }
 
-int sfp_br_lane_env(void)
+int sfp_br_host_link(bool to_stderr)
 {
-	static char v[ENV_V];
-	int g = env_get("sgmii_mode", v, sizeof v);
-	return g == ENV_UNREADABLE ? -1 : sfp_sgmii_mode(g == 0 ? v : 0);
+	char v[16];
+	int g = ucf_get_str(OMNG_HOST_LINK_KEY, v, sizeof v);
+	if (g == 0) co_trim(v);
+	int hl = g == 0 ? omng_host_link_parse(v) : g == -ENOBUFS ? -1 : OMNG_HL_AUTO;
+	if (hl < 0) {
+		const char *m = "gpon.onu.host_link not applied: not auto, 1g, 2g5 or 2g5_aneg_off; the EEPROM bit rate follows the automatic lane";
+		slog(LOG_WARNING, "%s", m);
+		if (to_stderr) ERR("sfp_i2c: %s\n", m);
+		hl = OMNG_HL_AUTO;
+	}
+	return hl;
+}
+
+/* ------------------------------------------------------------------------------------ SFP-EO (A0h byte 93) */
+bool sfp_eo_run(struct sfp_eo *e)
+{
+	char t[SFP_BR_REC_MAX], id[64];
+	long n = io_read_file(SFP_EO_RUN, t, sizeof t);
+	if (n <= 0) return false;
+	boot_id(id, sizeof id);
+	return sfp_eo_rec_parse(t, (u32)n, id, e);
+}
+
+void sfp_eo_run_write(const struct sfp_eo *e)
+{
+	char t[SFP_BR_REC_MAX], id[64];
+	boot_id(id, sizeof id);
+	u32 n = sfp_eo_rec_format(t, sizeof t, id, e);
+	mkdir("/var/run", 0755);
+	mkdir("/var/run/omci-ng", 0755);
+	int r = io_replace_file(SFP_EO_RUN, t, n, 0644);
+	if (r) slog(LOG_WARNING, "%s not written (error %d): a save of the EEPROM this boot may store the enhanced options byte 0x%02x "
+			 "in the U-Boot environment", SFP_EO_RUN, r, (u32)e->value);
+}
+
+bool sfp_a0_unapply(u8 *img)
+{
+	struct sfp_eo e;
+	bool ch = sfp_br_unapply(img);
+	if (sfp_eo_run(&e) && e.applied && sfp_eo_store_view(img, e.ext)) ch = true;
+	return ch;
+}
+
+int sfp_eo_config(u8 *ovr, bool to_stderr)
+{
+	char v[16];
+	int g = ucf_get_str(SFP_EO_KEY, v, sizeof v);
+	int src = g == 0 ? sfp_eo_parse(v, ovr) : g == -ENOBUFS ? SFP_EO_SRC_INVALID : SFP_EO_SRC_FACTORY;
+	if (src == SFP_EO_SRC_INVALID) {
+		const char *m = SFP_EO_KEY " not applied: not 'factory', a number 0..255 or 0x00..0xff; the router reads the module's own "
+				"enhanced options byte";
+		slog(LOG_WARNING, "%s", m);
+		if (to_stderr) ERR("sfp_i2c: %s\n", m);
+		src = SFP_EO_SRC_FACTORY;
+	}
+	return src;
+}
+
+void sfp_eo_chip_refused(bool to_stderr)
+{
+	u8 v;
+	if (sfp_eo_config(&v, false) != SFP_EO_SRC_OVERRIDE) return;
+	const char *m = SFP_EO_KEY " is not applied: this board's own EEPROM chip answers the router at A0h, and the module does not "
+			"change that byte in it";
+	slog(LOG_WARNING, "%s", m);
+	if (to_stderr) ERR("sfp_i2c: %s\n", m);
 }
 
 /* ------------------------------------------------------------------------------------ saving images */
@@ -765,7 +829,7 @@ static void br_boot(bool hw_present)
 	memcpy(b.base, img, 64);
 	u8 ovr = 0;
 	b.src = sfp_br_config(&ovr, true);
-	b.lane = b.src == SFP_BR_SRC_LANE ? sfp_br_lane_env() : -1;
+	b.lane = b.src == SFP_BR_SRC_LANE ? sfp_br_host_link(true) : -1;
 	if (b.lane < 0 && b.src == SFP_BR_SRC_LANE) {     /* cannot happen after a load from the env; never guess */
 		unlink(SFP_BR_RUN);
 		return;

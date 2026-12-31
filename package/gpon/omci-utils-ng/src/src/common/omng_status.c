@@ -125,7 +125,7 @@ void omng_env_close(strbuf *sb, u32 uptime_s, u32 updated_s)
 	sb_printf(sb, ",\"uptime_s\":%u,\"updated_s\":%u}\n", uptime_s, updated_s);
 }
 
-#if defined(__mips__)
+#if defined(NG_SYS)
 static int mkdir_parents(const char *path)
 {
 	char b[256];

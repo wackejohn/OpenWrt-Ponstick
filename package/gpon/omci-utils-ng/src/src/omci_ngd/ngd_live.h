@@ -628,7 +628,7 @@ void ngd_live_cmdline_clean(const char *in, u32 n, char *out, u32 cap, char *sec
 /* the inventory section body; "changed" is decided on the body rendered with inv_seq 0 (ngd_live_sys.c) */
 void ngd_live_inv_body(strbuf *sb, const struct ngd_live_inv *inv, u32 inv_seq);
 
-#if defined(__mips__)
+#if defined(NG_SYS)
 /* ---- the daemon's side (ngd_live_sys.c): reads, files, the tick. omci_ngd.c calls exactly these. The sampler opens its
  * OWN /dev/onu0 and /dev/optic0 handles (no event mask on them, so the drivers keep no FIFO for them): its sources stay
  * readable when the event handles are down (the overflow cap gives the ONU one up for the boot). ---- */

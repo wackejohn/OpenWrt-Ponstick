@@ -12,7 +12,7 @@
 #include <syslog.h>
 #include <unistd.h>
 
-#if defined(__mips__)
+#if defined(NG_SYS)
 #define DOC_CAP 1024u
 
 static void put_bool(strbuf *sb, const char *key, bool v) { sb_printf(sb, "\"%s\":%s", key, v ? "true" : "false"); }

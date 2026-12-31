@@ -97,7 +97,7 @@ int ucf_rename(ucf_pkg *p, const char *sec, const char *name);
 int ucf_split_ptr(char *s, char **pkg, char **sec, char **opt, char **val);
 
 /* ---- file layer (SYS) ---- */
-#if defined(__mips__)
+#if defined(NG_SYS)
 struct ucf_dirs { const char *confdir, *savedir; };  /* NULL fields = "/etc/config", "/tmp/.uci" */
 enum ucf_opk { UCF_SET, UCF_DELETE, UCF_ADD_LIST, UCF_DEL_LIST };
 struct ucf_op { enum ucf_opk op; const char *sec, *opt, *val; };

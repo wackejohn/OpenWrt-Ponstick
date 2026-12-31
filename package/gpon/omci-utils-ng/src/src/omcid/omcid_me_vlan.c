@@ -342,10 +342,10 @@ static bool ev_ds_keys(const u8 *ds, const u16 *vids, u32 nv)
 
 static int ev_emit(struct omci_ctx *ctx, struct omcid_ev_prog *rec, u32 key, u8 ds, u32 entry, const u8 *a)
 {
+	if (entry >= OMCID_EXT_VLAN_RULES || (ctx && entry >= plat_caps(ctx->plat)->vlan_rules))
+		return OMCI_API_ERROR;
 	if (!rec)
 		return omci_api_ext_vlan_action_add(ctx, key, ds, entry, a);
-	if (entry >= OMCID_EXT_VLAN_RULES)
-		return OMCI_API_ERROR;   /* action_add's own bound: the 65th rule of a direction fails */
 	memcpy(ds ? rec->ds[entry] : rec->us[entry], a, EVA_SIZE);
 	if (ds)
 		rec->nds = entry + 1u;
@@ -658,11 +658,44 @@ static bool evcd_leads(struct omci_ctx *ctx, struct mib *mib, u16 self, u8 assoc
 	return assoc != 10 || !mib || mib_me_find(mib, 329, ptr) || omcid_place_veip_fallback(mib, self, ptr, &v);
 }
 
+/* ============================================================== where a table runs, of a ME 171 and of a ME 78 ==== */
+/* the platform writes the row, the note follows it (omcid_map.c: which table runs on the LAN port) */
+static int ev_lan_put(struct omci_ctx *ctx, u32 lan, u32 key, bool up, bool down)
+{
+	int rc = omci_api_vlan_lan(ctx, lan, key, up, down);
+	if (rc == 0)
+		omcid_ev_lan_ran(lan, key);
+	return rc;
+}
+
+/* the LAN ports that run `key`'s table run none, but for `but` (-1: every one) */
+static int ev_lans_leave(struct omci_ctx *ctx, u32 key, s32 but)
+{
+	for (u32 lan = 0; lan < OMCID_EV_LANS; lan++) {
+		int rc = omcid_ev_lan_runs(lan) == key && (s32)lan != but ? ev_lan_put(ctx, lan, 0, false, false) : 0;
+		if (rc != 0)
+			return rc;
+	}
+	return 0;
+}
+
+int omcid_ev_gone(struct omci_ctx *ctx, u32 key)
+{
+	int rc = omci_api_vlan_table_drop(ctx, key);
+	if (rc == 0)
+		rc = ev_lans_leave(ctx, key, -1);
+	if (rc == 0)
+		rc = omci_api_vlan_no_gems(ctx, key);
+	if (rc == 0)
+		omcid_ev_lan_free(key);
+	return rc;
+}
+
 /* ME 171 `me_id` leaves the point it is realised at (its rows kept): the place is another table's now */
 static void ev_leave(struct omci_ctx *ctx, struct ev_inst *in)
 {
 	if (!in->away)
-		(void)omci_api_ext_vlan_cfg_data_destroy(ctx, in->me_id);   /* (nothing is there at its Create) */
+		(void)omcid_ev_gone(ctx, omci_ext_vlan_key(171, in->me_id));   /* (nothing is there at its Create) */
 	in->away = true;
 }
 void omcid_ev_leave(struct omci_ctx *ctx, u16 me_id)
@@ -670,6 +703,66 @@ void omcid_ev_leave(struct omci_ctx *ctx, u16 me_id)
 	struct ev_inst *in = ev_inst(me_id);
 	if (in && !in->sink)
 		ev_leave(ctx, in);
+}
+
+int omcid_ev171_update(struct omci_ctx *ctx, u8 assoc, u16 me_id, u16 ptr, u16 in_tpid, u16 out_tpid, const u8 dscp_map[24], u8 ds_mode)
+{
+	const u32 key = omci_ext_vlan_key(171, me_id);
+	const bool down = ds_mode != 1;
+	enum omci_leads to = OMCI_LEADS_LAN;
+	u32 at = 0, held;
+	int rc = omci_api_vlan_table_set(ctx, key, down, in_tpid, out_tpid, dscp_map);
+	if (rc != 0)
+		return rc;
+
+	switch (assoc) {
+	case 0:
+		if (omci_map_index_get(ctx, OMCI_MAP_MACBRIDGEPORT, ptr, &at) != OMCI_API_SUCCESS)
+			return OMCI_API_ERROR;
+		rc = omci_api_bridge_port_leads(ctx, at, &to, &at);
+		break;
+	case 1:
+		to = OMCI_LEADS_MAPPER;
+		rc = omci_map_index_get(ctx, OMCI_MAP_DOT1PMAPPER, ptr, &at);
+		break;
+	case 5:
+		to = OMCI_LEADS_GEM;
+		rc = omci_map_index_get(ctx, OMCI_MAP_GEMITP_GPIX, ptr, &at);
+		break;
+	case 6:
+		to = OMCI_LEADS_GEM;
+		rc = omci_mcast_map22_get(ptr, &at);
+		if (rc == 0)
+			rc = omci_qos_map_index_get(ctx, QOS_MAP_GEMCTP, at, &at);
+		break;
+	case 2: case 3: case 4: case 10:
+		if (assoc == 3)
+			at = 4;
+		else
+			rc = assoc == 2 ? omci_map_index_get(ctx, OMCI_MAP_PPTPETHUNI, ptr, &at)
+					: omcid_uni_map_index_get(assoc == 4 ? OMCID_UNI_MAP_XDSL : OMCID_UNI_MAP_VEIP, ptr, &at);
+		if (rc == 0 && !omcid_ev_lan_of(key, &held))
+			rc = omcid_ev_lan_hold(key, at);
+		break;
+	default:
+		return OMCI_API_ERROR;   /* 7, 8, 9: "Unsupported Association Type %u" */
+	}
+	if (rc != 0)
+		return rc;
+	if (assoc == 0)
+		omcid_ev_lan_free(key);         /* (a bridge port's table holds no slot: one the placement gives back leaves its own) */
+	/* the association moved: a LAN port it leaves names this table no longer */
+	rc = ev_lans_leave(ctx, key, to == OMCI_LEADS_LAN ? (s32)at : -1);
+	if (rc != 0)
+		return rc;
+	if (to == OMCI_LEADS_GEM)
+		return omci_api_vlan_gem(ctx, key, at & 0xffffu, true, down, true);
+	if (to == OMCI_LEADS_MAPPER)
+		return omci_api_vlan_mapper(ctx, key, at, down);
+	rc = omci_api_vlan_no_gems(ctx, key);
+	if (rc != 0 || to != OMCI_LEADS_LAN)
+		return rc;
+	return ev_lan_put(ctx, at & 0xffffu, key, true, down);
 }
 
 static u16 evcd_ptr(struct mib *mib, const struct me *me, const u8 *nd);
@@ -702,10 +795,10 @@ static int evcd_update(struct omci_ctx *ctx, struct mib *mib, struct me *me, con
 		in->away = false;
 	}
 	if (!in->away && (back || (mask & (u16)~EV_TBL_BIT))) {
-		if (omci_api_ext_vlan_cfg_data_update(ctx, nd[EV_D_ASSOC], me->instance, evcd_ptr(mib, me, nd),
-						      omcid_ev_tpid_run(me->instance, 3) ? get_be16(nd + EV_D_IN) : 0,
-						      omcid_ev_tpid_run(me->instance, 4) ? get_be16(nd + EV_D_OUT) : 0,
-						      nd + EV_D_DSCP, nd[EV_D_DS]) != 0) {
+		if (omcid_ev171_update(ctx, nd[EV_D_ASSOC], me->instance, evcd_ptr(mib, me, nd),
+				       omcid_ev_tpid_run(me->instance, 3) ? get_be16(nd + EV_D_IN) : 0,
+				       omcid_ev_tpid_run(me->instance, 4) ? get_be16(nd + EV_D_OUT) : 0,
+				       nd + EV_D_DSCP, nd[EV_D_DS]) != 0) {
 			if (back)
 				ev_leave(ctx, in);   /* still where it was: nothing driven */
 			return -13;   /* "DRV ERR(%d) Can't update Managed Entity" */
@@ -738,10 +831,8 @@ void omcid_ev_ports_sync(struct omci_ctx *ctx, struct mib *mib)
 			(void)omcid_me_update(ctx, mib, me, NULL, 0x8200u);
 	}
 	for (me = mib_me_next(mib, 78, NULL); me; me = mib_me_next(mib, 78, me)) {
-		u32 key = omci_ext_vlan_key(78, me->instance), x;
-		bool on = omci_api_ext_vlan_idx_lookup(key, 0, &x) == 0 || omci_api_ext_vlan_idx_lookup(key, 1, &x) == 0;
 		if (me->data[4] == 3 && (me->data[0] || me->data[3]) &&
-		    on != ev_port_leads(ctx, mib, (u16)get_be16(me->data + 5)))
+		    omci_api_vlan_table_there(omci_ext_vlan_key(78, me->instance)) != ev_port_leads(ctx, mib, (u16)get_be16(me->data + 5)))
 			(void)omcid_me_update(ctx, mib, me, NULL, 0x1800u);
 	}
 }
@@ -801,7 +892,7 @@ static int evcd_teardown(struct omci_ctx *ctx, struct ev_inst *in)
 		(void)omci_api_ext_vlan_tag_oper_table_entry_remove(ctx, me_id, in->r[k].idx, in->ds_mode);
 	ev_rows_free(in);
 	memset(in, 0, sizeof *in);
-	return omci_api_ext_vlan_cfg_data_destroy(ctx, me_id) != 0 ? -13 : 0;
+	return omcid_ev_gone(ctx, omci_ext_vlan_key(171, me_id)) != 0 ? -13 : 0;
 }
 
 static enum omci_result evcd_create(struct omci_ctx *ctx, struct mib *mib, struct me *me,
@@ -872,6 +963,33 @@ static const struct me_attr vtfd_attrs[] = {
 	{ .number = 3, .size = 1,  .offset = 25, .readable = 1, .writable = 1, .name = "Number of entries" },
 };
 
+static int vtfd_drive(struct omci_ctx *ctx, u16 me_id, const u8 *tci_be, u8 count, u8 fwd_op)
+{
+	struct omci_vlan_filter f = { .n = count };
+	u32 bp = 0;
+	u8 fl;
+	if (count == 0)
+		return 0;
+	if (omci_map_index_get(ctx, OMCI_MAP_MACBRIDGEPORT, me_id, &bp) != OMCI_API_SUCCESS)
+		return -2;
+	f.mask = omcid_tf_op_mask(fwd_op, omcid_omcc_bit(), &fl);   /* the table by OMCC version, an op >= 34 as op 0 */
+	for (u32 k = 0; k < count; k++)
+		f.tci[k] = (u16)(f.mask & get_be16(tci_be + 2 * k));
+	f.untagged_drop = !(fl & 4u);
+	f.in = (fl & 8u) != 0;
+	f.out = (fl & 16u) != 0;
+	f.pass_on_match = (fl & 32u) != 0;
+	f.tagged_drop = (fl & 64u) != 0;
+	f.tagged_pass = (fl & 128u) != 0;
+	return omci_api_vlan_filter_set(ctx, me_id, bp, &f);
+}
+
+static int vtfd_gone(struct omci_ctx *ctx, u16 me_id)
+{
+	u32 bp;
+	return omci_api_vlan_filter_clear(ctx, me_id, omci_map_index_get(ctx, OMCI_MAP_MACBRIDGEPORT, me_id, &bp) == OMCI_API_SUCCESS ? &bp : NULL);
+}
+
 static int vtfd_update(struct omci_ctx *ctx, struct mib *mib, struct me *me, const u8 *nd, u16 mask)
 {
 	u8 tci[24];
@@ -906,9 +1024,8 @@ static int vtfd_update(struct omci_ctx *ctx, struct mib *mib, struct me *me, con
 	 * omcid_place.c join_port) takes its filter off the chip: the call below answers 0 entries with nothing done, as the vendor's program — which is
 	 * how an OLT's own write of an empty list stays (its meaning for the frames is not settled: G.988 against the chip's "off") */
 	if (count == 0 && mib->origin == OMCID_ORIGIN_POLICY)
-		return omci_api_vlan_tagging_filter_data_destroy(ctx, me->instance) != 0 ? -13 : 0;
-	if (omci_api_vlan_tagging_filter_data_update(ctx, me->instance, tci, count, nd[24],
-						     omcid_omcc_bit()) != 0)
+		return vtfd_gone(ctx, me->instance) != 0 ? -13 : 0;
+	if (vtfd_drive(ctx, me->instance, tci, count, nd[24]) != 0)
 		return -13;
 	return 0;
 }
@@ -945,7 +1062,7 @@ static enum omci_result vtfd_create(struct omci_ctx *ctx, struct mib *mib, struc
 static void vtfd_shutdown(struct omci_ctx *ctx, struct mib *mib, struct me *me)
 {
 	(void)mib;
-	(void)omci_api_vlan_tagging_filter_data_destroy(ctx, me->instance);
+	(void)vtfd_gone(ctx, me->instance);
 }
 
 static const struct omci_tbl_class vtfd_tbl = { .tbl_mask = 0, .copy = NULL, .update = vtfd_update, .ops = NULL };
@@ -1008,7 +1125,7 @@ static int m78_merge(struct omci_ctx *ctx, u16 inst, u8 us_mode, u16 us_tci, u8 
 		     const u16 *drop, u32 ndrop, u32 lan)
 {
 	u8 us[M78_ROWS + 2u * OMCID_INTENT_TR_MAX + 3u][EVA_SIZE], ds[M78_ROWS + 2u * OMCID_INTENT_TR_MAX][EVA_SIZE];
-	u32 nus = 0, nds = 0, iu = 0, id = 0, key = omci_ext_vlan_key(78, inst);
+	u32 nus = 0, nds = 0, key = omci_ext_vlan_key(78, inst);
 	int s = m78_slot(inst, true), rc = 0;
 	bool all = false;
 	if (s < 0)
@@ -1035,35 +1152,60 @@ static int m78_merge(struct omci_ctx *ctx, u16 inst, u8 us_mode, u16 us_tci, u8 
 		if (a_ds[EVA_VALID])
 			memcpy(ds[nds++], a_ds, EVA_SIZE);
 	}
-	if (nus && (rc = omci_api_ext_vlan_rules_open(ctx, key, 0, nus, &iu)) != 0)
+	if (nus && (rc = omci_api_ext_vlan_rules_open(ctx, key, 0, nus)) != 0)
 		goto out;
 	m78[s].k_us = nus;
 	for (u32 k = 0; k < nus && rc == 0; k++)
 		rc = omci_api_ext_vlan_action_add(ctx, key, 0, k, us[k]);
-	if (rc == 0 && nds && (rc = omci_api_ext_vlan_rules_open(ctx, key, 1, nds, &id)) == 0)
+	if (rc == 0 && nds && (rc = omci_api_ext_vlan_rules_open(ctx, key, 1, nds)) == 0)
 		m78[s].k_ds = nds;
 	for (u32 k = 0; k < nds && rc == 0; k++)
 		rc = omci_api_ext_vlan_action_add(ctx, key, 1, k, ds[k]);
-	if (rc == 0) {
-		if (us_mode && !nus)
-			rc = omci_api_ext_vlan_idx_get(ctx, key, 0, &iu);
-		if (rc == 0 && ds_mode && !nds)
-			rc = omci_api_ext_vlan_idx_get(ctx, key, 1, &id);
-		if (rc == 0)
-			rc = omci_api_lan_port_ext_vlan_set(ctx, lan & 0xffffu, ds_mode != 0 || nds, (u8)id, us_mode != 0 || nus,
-							    (u8)iu, 1);
-	}
+	if (rc == 0)
+		rc = omci_api_vlan_lan(ctx, lan & 0xffffu, key, us_mode != 0 || nus, ds_mode != 0 || nds);
 out:
 	m78[s].rows = n + ndrop;
 	m78[s].rc = rc;
 	return rc;
 }
 
-/*@ HN8145X6N's ME 78 rules (lib/omci_module/libomci_l2_shell.so OMCI_ME_VlanTagCreate @0x22c7c,
- * OMCI_ME_VlanTagGetPrototype @0x22154, OMCI_ME_VlanTagAddVlanEntry @0x22ba4): the operation mode attributes are not range
- * checked (mode 15 reaches OMCI_ME_VlanTagCfgNativeVlan); only association types 0, 4 and 10 are checked and programmed, the
- * others are stored and answered done; a type 0 association at a PPTP UNI the OLT sees as shown-only has no hardware behind
- * it, and modes this module's ext-VLAN driver has no operation for (native VLAN 15, others) are kept in the entity alone */
+int omcid_ev78_update(struct omci_ctx *ctx, u16 me_id, u8 us_mode, u16 us_tci, u8 ds_mode, u8 assoc, u16 ptr)
+{
+	const u32 key = omci_ext_vlan_key(78, me_id);
+	enum omci_leads to = OMCI_LEADS_LAN;
+	u32 at = 0, held;
+	int rc = omci_api_vlan_tags_set(ctx, key, us_mode, us_tci, ds_mode);
+	if (rc < 0)
+		return OMCI_API_ERROR;
+	switch (assoc) {
+	case 0: case 10:
+		rc = omci_map_index_get(ctx, OMCI_MAP_PPTPETHUNI, me_id, &at);
+		break;
+	case 4: case 11:
+		rc = omcid_uni_map_index_get(assoc == 4 ? OMCID_UNI_MAP_XDSL : OMCID_UNI_MAP_VEIP, me_id, &at);
+		break;
+	case 1:
+		at = 4;
+		rc = 0;
+		break;
+	case 3:
+		rc = omci_map_index_get(ctx, OMCI_MAP_MACBRIDGEPORT, ptr, &at);
+		if (rc == 0)
+			rc = omci_api_bridge_port_leads(ctx, at, &to, &at);
+		break;
+	default:
+		return rc != 0 ? OMCI_API_ERROR : 0;
+	}
+	if (rc != 0)
+		return rc;
+	if (to != OMCI_LEADS_LAN)
+		return omci_api_vlan_gem(ctx, key, at & 0xffffu, us_mode != 0, ds_mode != 0, false);
+	rc = ev_lan_put(ctx, at & 0xffffu, key, us_mode != 0, ds_mode != 0);
+	if (rc == 0 && !omcid_ev_lan_of(key, &held))
+		rc = omcid_ev_lan_hold(key, at);
+	return rc;
+}
+
 static bool vtocd_any_mode(void) { return omcid_persona_quirk(OMCID_PQ_VLAN_TAG_ANY_MODE); }
 
 static bool vtocd_drive(struct mib *mib, const struct me *me, const u8 *nd)
@@ -1074,14 +1216,14 @@ static bool vtocd_drive(struct mib *mib, const struct me *me, const u8 *nd)
 	if ((nd[0] == 0 && nd[3] == 0) || nd[0] > 2 || nd[3] > 2)
 		return false;
 	if (t == 0)
-		return mib_me_find(mib, 11, me->instance) != NULL;   /* class 134 fallback and shown-only UNIs: nothing driven */
+		return mib_me_find(mib, 11, me->instance) != NULL;
 	if (t == 4)
 		return mib_me_find(mib, 98, get_be16(nd + 5)) != NULL;
 	if (t == 10) {
 		u16 ptr = get_be16(nd + 5);
 		return mib_me_find(mib, 11, ptr) != NULL && ptr == me->instance;
 	}
-	return false;   /* the image programs no association type other than 0, 4, 10 */
+	return false;
 }
 
 static int vtocd_update(struct omci_ctx *ctx, struct mib *mib, struct me *me, const u8 *nd, u16 mask)
@@ -1096,11 +1238,10 @@ static int vtocd_update(struct omci_ctx *ctx, struct mib *mib, struct me *me, co
 	m78_unmerge(ctx, me->instance);
 	if ((nd[4] == 3 && !ev_port_leads(ctx, mib, (u16)get_be16(nd + 5))) ||
 	    ((nd[4] == 10 || nd[4] == 11) && shown_port(mib, nd[4] == 10 ? 11 : 329, (u16)get_be16(nd + 5)))) {
-		(void)omci_api_vlan_tagging_operation_conf_data_destroy(ctx, me->instance);
+		(void)omcid_ev_gone(ctx, omci_ext_vlan_key(78, me->instance));
 		return 0;
 	}
-	rc = drive ? omci_api_vlan_tagging_operation_conf_data_update(ctx, me->instance, nd[0], get_be16(nd + 1), nd[3],
-								      nd[4], get_be16(nd + 5)) : 0;
+	rc = drive ? omcid_ev78_update(ctx, me->instance, nd[0], get_be16(nd + 1), nd[3], nd[4], get_be16(nd + 5)) : 0;
 	if (rc == 0 && want && drive)
 		(void)m78_merge(ctx, me->instance, nd[0], get_be16(nd + 1), nd[3], (const u8 (*)[16])rows, n, drop, ndrop, lan);
 	return rc != 0 ? -13 : 0;
@@ -1124,6 +1265,7 @@ static enum omci_result vtocd_validate(struct mib *mib, const struct me *me, con
 		}
 		return OMCI_MR_OK;
 	}
+	(void)me;
 	range_check(exec, 1, d[0], 2);
 	range_check(exec, 3, d[3], 1);
 	range_check(exec, 4, t, 11);
@@ -1156,7 +1298,7 @@ static void vtocd_shutdown(struct omci_ctx *ctx, struct mib *mib, struct me *me)
 	(void)mib;
 	if (i >= 0)
 		m78[i].used = false;
-	(void)omci_api_vlan_tagging_operation_conf_data_destroy(ctx, me->instance);
+	(void)omcid_ev_gone(ctx, omci_ext_vlan_key(78, me->instance));
 }
 
 static const struct omci_tbl_class vtocd_tbl = { .tbl_mask = 0, .copy = NULL, .update = vtocd_update, .ops = NULL };
@@ -1500,6 +1642,7 @@ static void vlan_reset(struct omci_ctx *ctx)
 		ev_rows_free(&ev_insts[i]);   /* every table's mapping given back */
 	memset(ev_insts, 0, sizeof ev_insts);
 	omcid_rows_free(&ev_scratch);
+	omcid_ev_lan_reset();
 	omci_vlan_api_reset(ctx);
 }
 

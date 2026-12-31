@@ -1418,6 +1418,7 @@ int ngd_live_api_live(const struct ngd_ub_call *c, const struct ngd_ub_rb *rb)
 	rb->u32(u, "pid", (u32)my_pid);
 	rb->str(u, "tier", L.fast_on ? "fast" : "slow");
 	rb->u32(u, "period_ms", L.fast_on ? NGD_LIVE_FAST_MS : NGD_LIVE_SLOW_MS);
+	rb->u64(u, "now_ms", mono_ms());                  /* the clock of every sample's `t`: with nobody watching the newest FAST one is old */
 	rb->u32(u, "inv_seq", L.inv_seq);
 	rb->u32(u, "slow_seq", L.slow.seq);
 	rb->array_open(u, "docs");

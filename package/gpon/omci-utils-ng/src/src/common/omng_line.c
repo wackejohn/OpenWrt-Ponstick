@@ -26,23 +26,3 @@ bool omng_line_upgrade_near(const char *txt, long len, u32 uptime_s)
 	for (; i < len && i < 9 && txt[i] >= '0' && txt[i] <= '9'; i++) t = t * 10u + (u32)(txt[i] - '0');
 	return i > 0 && i + 1 == len && txt[i] == '\n' && t <= uptime_s && uptime_s - t <= OMNG_LINE_UPGRADE_NOTE_S;
 }
-
-#if defined(__mips__)
-#include <errno.h>
-#include <fcntl.h>
-#include <syslog.h>
-#include <unistd.h>
-#include "omng_paths.h"
-#include "slog/slog.h"
-
-void omng_line_goodbye(bool on)
-{
-	static s8 told = -1;
-	if (told == (s8)on) return;
-	int fd = open(OMNG_GOODBYE_PARAM, O_WRONLY | O_CLOEXEC);     /* never O_CREAT */
-	int r = fd < 0 || write(fd, on ? "on" : "off", on ? 2 : 3) < 0 ? -errno : 0;
-	if (fd >= 0) close(fd);
-	if (r == 0) told = (s8)on;
-	else if (r != -ENOENT) slog(LOG_DAEMON | LOG_ERR, "the driver did not take whether a restart is announced to the OLT (%d)", r);
-}
-#endif

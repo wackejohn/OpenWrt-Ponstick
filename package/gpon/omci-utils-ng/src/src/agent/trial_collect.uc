@@ -220,7 +220,7 @@ return function(X) {
 	// the manifest's head: the trial, what it changed (credentials hidden), the times
 	function head(e) {
 		let s = sprintf('bounded trial %s: its evidence (the owner\'s private data: it never goes into a logger report; delete it with ' +
-			'rm /etc/omci-ng/agent/evidence/%s.*)\n', e.id, e.id);
+			'rm /root/agent-evidence/%s.*)\n', e.id, e.id);
 		s += sprintf('started %d (wall clock, s); applied at uptime %.1f s; reverts at uptime %.1f s (%d s); evidence from uptime %.1f s\n',
 			e.started_s ?? 0, (e.bounded.armed_up_ms ?? e.applied_up_ms ?? 0) / 1000.0, (e.deadline_up_ms ?? 0) / 1000.0,
 			e.revert_after_s ?? 0, ((e.deadline_up_ms ?? 0) - (e.bounded.collect_s ?? 0) * 1000) / 1000.0);
@@ -237,14 +237,22 @@ return function(X) {
 	}
 
 	// tar the stage into the archive (atomically, 0600), within the bound: items left out from the bottom until it fits. -> bytes
+	// Packed in RAM: its size is known only afterwards, and a first pass over the bound must never reach the flash, where it would take
+	// the room the revert needs
 	function tar_bounded(e) {
-		const d = dir(e), arch = ROOT + e.bounded.archive, max_b = (e.bounded.archive_max_kb ?? 192) * 1024;
+		const d = dir(e), arch = ROOT + e.bounded.archive, max_b = (e.bounded.archive_max_kb ?? 192) * 1024, ram = stage(e) + '.tgz';
 		X.mkdir_p(fs.dirname(arch), 0700);
 		for (let drop = length(ITEMS); drop >= 0; drop--) {
-			fs.unlink(arch + '.tmp');
-			const r = X.sh(sprintf('umask 077; tar -czf %s -C %s %s', X.q(arch + '.tmp'), X.q(stage(e)), X.q(e.id)), 60);
-			const n = size_of(arch + '.tmp');
+			fs.unlink(ram);
+			const r = X.sh(sprintf('umask 077; tar -czf %s -C %s %s', X.q(ram), X.q(stage(e)), X.q(e.id)), 60);
+			const n = size_of(ram);
 			if (r.rc == 0 && n > 0 && n <= max_b) {
+				const c = X.sh(sprintf('umask 077; cp %s %s', X.q(ram), X.q(arch + '.tmp')), 60);
+				fs.unlink(ram);
+				if (c.rc != 0 || size_of(arch + '.tmp') != n) {
+					fs.unlink(arch + '.tmp');
+					return 0;
+				}
 				fs.chmod(arch + '.tmp', 0600);
 				fs.rename(arch + '.tmp', arch);
 				return n;

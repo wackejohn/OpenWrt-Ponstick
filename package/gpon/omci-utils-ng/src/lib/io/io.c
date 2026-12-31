@@ -23,13 +23,10 @@
 #include <sys/random.h>
 #include <sys/timerfd.h>
 
+#if defined(__mips__)
 _Static_assert(MIPS_IOC(MIPS_IOC_READ | MIPS_IOC_WRITE, 'M', 7, 1984) == _IOC(_IOC_READ | _IOC_WRITE, 'M', 7, 1984) &&
 	       MIPS_IO(1, 255) == _IO(1, 255), "MIPS_IOC is musl's _IOC on MIPS");
-
-#if __BYTE_ORDER__ != __ORDER_BIG_ENDIAN__
-#error "big-endian MIPS only (U-Boot env CRC byte order)"
 #endif
-
 
 /* n random bytes from the kernel's CRNG — getrandom(2) with flags 0 (it blocks only until the CRNG is
  * first seeded, seconds into a boot at most), EINTR retried, a short read continued; on ENOSYS (a kernel older than 3.17)

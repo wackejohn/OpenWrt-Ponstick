@@ -1,49 +1,8 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/*@ omcid_sys_crash.c — a crash inside OUR omcid FAILS FAST, with evidence (W756), and the omcid after it cycles the PON line
- * (V13 (a)). TASKS #632 step 3 (W830): moved VERBATIM out of lib_hook's src/omci_io/omio_crash.c — built there with OMIO_INPROC +
- * OMIO_FAILFAST for our omcid since TASKS #608 — when src/omci_io/ was deleted; the .so's half (the signal() / sigaction()
- * exports that interposed the VENDOR omcid's handlers, the dlsym lookups) went with lib_hook.so. Our omcid installs no handler
- * for the five crash signals itself, so nothing is interposed or recorded: omio_crash_init() — from omio_init(), first thing in
- * omcid's main (omcid_sys_hook.c) — installs OUR handler with sigaction, and omio_start_cycle (omcid's main, after its
- * options, before it opens a device) runs the line cycle. Its lines start `omcid: ` (W906, #658: `lib_hook: ` until then — the
- * library is gone; no program parses the prefix, the crash test's grammar moved with it); the driver's CLI ioctl is a plain
- * ioctl (not an OMCI id: never routed through the hook).
- *
- * WHY (port_scoping/a4_specs/W755 §2, W756 §1): stock2's omcid registers signal(SIGSEGV, 0x403bb1), a handler that fprintf's
- * one line and then sleep(10000)s. A thread that faults inside malloc/realloc therefore parks for ever HOLDING uClibc's single
- * __malloc_lock: every other omcid thread that allocates blocks behind it, and omcid is alive but deaf until something outside
- * restarts it (the live unit, 2026-10-09: ~3 minutes, the monitor's FIFO-overflow backstop).
- *
- * OUR HANDLER (failfast): strictly async-signal-safe — system calls (musl's async-signal-safe functions) and our own pure code
- * only: no allocation, no stdio, no lock. It writes ONE line on fd 2 (omcid's stderr: procd's log, omcid.sh `stderr 1`):
- *   omcid: fatal signal 11 (SIGSEGV) code 1 addr 0x00000000 pc 0x… (omcid+0x…) ra 0x… (libc.so+0x…) sp 0x…
- *             tid N pid N; dying by the signal
- * (lib_hook.so's line also named the vendor program's own handler — "the program's handler 0x00403bb1 not run" — which its
- * interposed signal() had recorded; omcid installs none, so that clause went with the library: W906)
- * (pc and ra mapped through /proc/self/maps: name + file offset, `?` when no mapping holds them; a signal another process sent
- * — si_code <= 0 — names the sender instead of an address), the same text (after `mono_s=<CLOCK_MONOTONIC s>`) into
- * OMIO_CRASH_PATH, then SIG_DFL + re-raise: the process dies BY THAT SIGNAL (procd respawns it; a core if a core limit is set).
- * Two threads crashing at once: the second waits at most ~1 s for the first to end the process, then ends it itself — never
- * parked. A fault inside the handler itself meets the signal blocked and the kernel kills the process with it (force_sig).
- *
- * THE RESPAWN (W756 §4): a fresh omcid at O5 is never provisioned by the OLT unless the ONU re-activates (config_onu.c
- * omcid_restart_run, TASKS #494: "O5, but no internet"). config_onu's restart therefore cycles the PON line between the old
- * omcid's exit and the new one's start; procd's respawn does not. So omio_crash_init(), in the NEXT omcid (before its main —
- * the old one is gone: procd reaps before it respawns), consumes the crash marker and does what config_onu does at that point:
- * if the line is enabled (`onuleg`), the line off — omng_line_leave, the one deliberate leave of the line (FIO_ONU_LINE_ENABLE_SET
- * 0 read back; no Dying_Gasp: a re-registration never sends one, TASKS #688 / W1107) — 200 ms,
- * `onules 1` through the driver's CLI ioctl, one log line. Not when config_onu began a restart within OMIO_CRASH_RESTART_SLACK_S of the crash (it cycles the line itself:
- * TASKS #584's crash of a DYING omcid), nor when the line is off or unreadable (config_onu leaves those alone too).
- *
- * The source marker for DEVIATIONS.md §G: OMIO-FAILFAST. Tests: src/omcid/hooktest/crash_inproc.py (make test-omcid-hook-crash):
- * the static fake AND the real omcid.
- */
 #define _GNU_SOURCE            /* gettid */
 #include "omcid_hook.h"
 #include "base/base.h"
 #include "str/str.h"
-#include "gpon/gpon.h"
-#include "../common/omng_line.h"   /* the cycle's off half is the one leave of the line */ /*@ TASKS #688 */
 #include <string.h>
 #include <stdio.h>
 #include <errno.h>
@@ -52,20 +11,18 @@
 #include <signal.h>
 #include <time.h>
 #include <sys/mman.h>
-#include <sys/ioctl.h>
 #include <sys/syscall.h>
 
-#define CLI_IOCTL ioctl          /* in-process: the driver (cli() tests the sign only) */
 
-/* ---- the kernel's context (MIPS o32), from linux-6.12.94 arch/mips/include/uapi/asm/ — offsets MEASURED with the cross gcc
- * over those headers: struct ucontext {uc_mcontext 24}, struct sigcontext {sc_pc 8 (u64), sc_regs 16 (u64 ×
+/* ---- the kernel's context (MIPS o32), from the kernel's arch/mips/include/uapi/asm/ — offsets as the cross gcc lays out
+ * those headers: struct ucontext {uc_mcontext 24}, struct sigcontext {sc_pc 8 (u64), sc_regs 16 (u64 ×
  * 32)} ⇒ pc at 32, sp ($29) at 272, ra ($31) at 288 of the ucontext the kernel hands an SA_SIGINFO handler (musl
  * passes it through unchanged). The siginfo is musl's siginfo_t (si_addr of a fault and si_pid of a sender share
  * offset 12; MIPS swaps si_code and si_errno, which musl's MIPS header follows). ----
  * the handler's system calls are musl's (sigaction, read, write, open, access, rename, clock_gettime,
  * nanosleep, getpid, gettid, sigprocmask, _exit; tgkill through syscall()) — every one async-signal-safe, none locks or
- * allocates. Until then they were raw o32 syscalls (rt_mips.h), a remnant of lib_hook.so, which ran inside the vendor's
- * uClibc omcid; and the raw sigaction hid our handler from musl's table, which posix_spawn resets in a child. */ /*@ W756 §3; TASKS #608 (2), W833 */
+ * allocates. sigaction is musl's, never the raw system call: a raw sigaction would hide the handler from musl's table,
+ * which posix_spawn resets in a child. */
 #define UC_PC 32u
 #define UC_SP 272u
 #define UC_RA 288u
@@ -76,10 +33,9 @@
  * procd's SIGTERM, its SIGKILL 5 s later, a margin): a crash within this many seconds AFTER that marker is a dying omcid's */
 #define OMIO_RESTART_MARKER "/var/run/omci-ng/omcid_restart"
 #define OMIO_CRASH_RESTART_SLACK_S 20
-#define OMIO_REREG_GAP_MS 200      /* config_onu.c: "the OLT misses the ONU's bursts (LOSi takes < 1 ms)" */
 #define OMIO_START_DOC "/var/run/omci-ng/omcid.json"   /* omcid's status document: an omcid ran in this boot */
 
-/* the crash set */ /*@ W756 §2 */
+/* the crash set */
 static const u8 crash_sig[] = { 11, 10, 4, 8, 6 };
 static const char *const crash_name[] = { "SIGSEGV", "SIGBUS", "SIGILL", "SIGFPE", "SIGABRT" };
 #define NCRASH (sizeof crash_sig / sizeof crash_sig[0])
@@ -388,100 +344,23 @@ static bool mono_of(const char *path, u32 *out)       /* "mono_s=<n>" at the sta
 	return true;
 }
 
-/* one driver CLI command, exactly as gpon_cli / config_onu's co_onu_cli: 1 = "errorcode=0", 0 = another reply, -1 = no reply */
-static int cli(int fd, char *buf, const char *cmd)
-{
-	u32 n = (u32)strlen(cmd);
-	struct gpon_exchange x;
-	memcpy(buf, cmd, n + 1);
-	x.error = -1;
-	x.length = n;
-	x.p_data = buf;
-	if (CLI_IOCTL(fd, GPON_FIO_ONU_CLI, &x) < 0 || x.error != 0 || x.length == 0 || x.length > GPON_CLI_BUF) return -1;
-	buf[x.length - 1] = 0;
-	buf[GPON_CLI_BUF - 1] = 0;
-	return str_startswith(buf, "errorcode=0") && !(buf[11] >= '0' && buf[11] <= '9') ? 1 : 0;
-}
-
-/* config_onu.c line_state: "onuleg " -> enable=1 / 0, -1 unknown */
-static int line_state(int fd, char *buf)
-{
-	const char *e;
-	if (cli(fd, buf, "onuleg ") != 1) return -1;
-	e = strstr(buf, "enable=");
-	if (!e || e[7] < '0' || e[7] > '9') return -1;
-	return e[7] != '0';
-}
-
-/*@ TASKS #672 (3): the cycle's off half is THE leave (src/common/omng_line.h omng_line_leave: FIO_ONU_LINE_ENABLE_SET 0, read
- * back), its typed ioctls on this handle; no Dying_Gasp — a re-registration never sends one (TASKS #688, W1107: the line is back
- * within a second). The read and the switch-on stay the driver's CLI (config_onu's commands) */
-static int lc_ioctl(void *user, u32 req, void *data, u32 len)
-{
-	struct gpon_exchange x = { 0, len, data };
-	if (CLI_IOCTL(*(int *)user, req, &x) < 0) return -errno;
-	return x.error;
-}
-
-
-/* the line cycle itself: OMIO_LC_* */
-enum { OMIO_LC_CYCLED = 1, OMIO_LC_NOT_ENABLED, OMIO_LC_UNREADABLE, OMIO_LC_NOT_OFF, OMIO_LC_NOT_ON, OMIO_LC_NO_DEV,
-       OMIO_LC_NO_MEM };
-static int line_cycle(void)
-{
-	int fd, rc;
-	char *buf;
-	struct timespec gap = { 0, OMIO_REREG_GAP_MS * 1000 * 1000 };
-	fd = open(GPON_ONU_DEV, O_RDWR | O_CLOEXEC, 0);
-	if (fd < 0) fd = -errno;
-	if (fd < 0) return OMIO_LC_NO_DEV;
-	buf = mmap(NULL, GPON_CLI_BUF, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-	if (buf == MAP_FAILED) {
-		close(fd);
-		return OMIO_LC_NO_MEM;
-	}
-	int st = line_state(fd, buf);
-	if (st != 1) {
-		rc = st == 0 ? OMIO_LC_NOT_ENABLED : OMIO_LC_UNREADABLE;
-	} else {
-		const struct omng_line_ops lo = { lc_ioctl, &fd };
-		struct omng_line_res lr;
-		(void)omng_line_leave(&lo, &lr);
-		bool down = lr.line_asked && lr.line_off, up;
-		if (down) nanosleep(&gap, NULL);
-		up = cli(fd, buf, "onules 1") == 1;
-		if (!up || line_state(fd, buf) != 1) {         /* never leave the ONU off the PON */
-			nanosleep(&gap, NULL);
-			up = cli(fd, buf, "onules 1") == 1 && line_state(fd, buf) == 1;
-		}
-		rc = !up ? OMIO_LC_NOT_ON : !down ? OMIO_LC_NOT_OFF : OMIO_LC_CYCLED;
-	}
-	munmap(buf, GPON_CLI_BUF);
-	close(fd);
-	return rc;
-}
-
-/* the crash case's evidence line for a line_cycle result (the texts crash.py / crash_inproc.py assert) */
-static void say_crash(int rc)
+static void say_crash(enum plat_cycle rc)
 {
 	switch (rc) {
-	case OMIO_LC_NO_DEV:
-		say("the previous omcid died by a fatal signal; " GPON_ONU_DEV " cannot be opened: ",
+	case PLAT_CYCLE_NO_CHIP:
+		say("the previous omcid died by a fatal signal; /dev/onu0 cannot be opened: ",
 		    "the ONU does not re-register (the OLT may not set this omcid up)");
 		break;
-	case OMIO_LC_NO_MEM:
-		say("the previous omcid died by a fatal signal; no memory for the driver CLI: ", "the ONU does not re-register");
-		break;
-	case OMIO_LC_NOT_ENABLED:
+	case PLAT_CYCLE_WAS_OFF:
 		say("the previous omcid died by a fatal signal; ", "the PON line is not enabled: left alone");
 		break;
-	case OMIO_LC_UNREADABLE:
+	case PLAT_CYCLE_UNREADABLE:
 		say("the previous omcid died by a fatal signal; ", "the PON line's state cannot be read: left alone");
 		break;
-	case OMIO_LC_NOT_ON:
+	case PLAT_CYCLE_LEFT_OFF:
 		say("the previous omcid died by a fatal signal; switching the PON line back on FAILED: ", "the ONU is off the PON");
 		break;
-	case OMIO_LC_NOT_OFF:
+	case PLAT_CYCLE_STAYED_ON:
 		say("the previous omcid died by a fatal signal; the PON line could not be switched off: ",
 		    "the ONU does not re-register (the OLT may not set this omcid up)");
 		break;
@@ -506,16 +385,6 @@ static int crash_consume(u32 *crash_s, bool *crash_t)
 	return 1;
 }
 
-/*@ OUR omcid (TASKS #620, DESIGN_NATIVE_CONFIG R6): ANY start that is not the boot's first re-registers by itself — a
- * respawn after a crash as before (W756 §4), and now also a start after an exit (the monitor's process restart of a hung
- * omcid, `/etc/init.d/omcid.sh restart`, a `quit` on the pipe): its MIB starts empty, and an OLT provisions an ONU only
- * when it re-activates on the PON ("O5, but no internet", TASKS #494). Called by omcid's main AFTER its options (so
- * `omcid -h` / `-v` never touch the line or the marker) and BEFORE it opens a device: the line is ON again before the
- * start sequence needs it (LESSONS F.57). Not the first start = omcid's status document (/var/run/omci-ng/omcid.json, RAM,
- * written at every start) exists, or a crash marker was consumed. The boot's first omcid finds the line not enabled
- * (omci_api_start enables it) and is never cycled. No config_onu exception any more: config_onu restarts no omcid since
- * #620. The crash case keeps its evidence line; the plain restart's line is the caller's (omcid_main.c, syslog).
- * Returns OMIO_START_* (omio_hook.h). */
 int omio_start_cycle(bool *crashed)
 {
 	u32 crash_s = 0;
@@ -524,9 +393,9 @@ int omio_start_cycle(bool *crashed)
 	if (crashed) *crashed = c != 0;
 	if (c < 0) return OMIO_START_MARKER_STUCK;
 	if (c == 0 && access(OMIO_START_DOC, F_OK) != 0) return OMIO_START_FIRST;
-	int rc = line_cycle();
+	enum plat_cycle rc = plat_line_cycle();
 	if (c == 1) say_crash(rc);
-	return rc;
+	return (int)rc;
 }
 
 void omio_crash_init(void);

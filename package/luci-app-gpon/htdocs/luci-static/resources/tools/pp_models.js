@@ -449,7 +449,7 @@ function open(o) {
 			kids.push(E('p', {}, [ _('The model\'s values:'), ' ', E('code', {}, [ vals.join(' · ') ]) ]));
 		/* the texts the model does not state (the field itself carries the model's words on it) */
 		const lack = [ [ 'vendor_id', 'vendor_id' ], [ 'equipment_id', 'equipment_id' ], [ 'ont_version', 'ont_version' ], [ 'sw_version_0', 'omcid_version' ] ]
-			.filter(function(k) { return cellOf(d, k[0]) == null && !cellAt(d, k[0]).vendor_code; });
+			.filter(function(k) { return cellAt(d, k[0]).state !== 'value' && !cellAt(d, k[0]).vendor_code; });   /* (an empty value is known) */
 		if (lack.length && !d.error)
 			kids.push(E('p', { 'data-lack': lack.map(function(k) { return k[0]; }).join(' ') }, [ _('Not known for this model:'), ' ',
 				lack.map(function(k) { return gpon.optionName(k[1]); }).join(', '), '. ',

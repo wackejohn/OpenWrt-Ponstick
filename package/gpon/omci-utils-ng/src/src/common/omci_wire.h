@@ -10,10 +10,6 @@
 
 #include "base/base.h"
 
-#define OMIO_IOC_SEND  0x87c00424u
-#define OMIO_IOC_EVENT 0x400802c8u
-#define OMIO_EV_RX     4u
-
 /* OLT-G attributes in mask order: bit 15 vendor id (4 B), bit 14 equipment id (20 B), bit 13 OLT version (14 B) */
 #define OMIO_OLT_MASK_VENDOR  0x8000u
 #define OMIO_OLT_MASK_EQUIP   0x4000u

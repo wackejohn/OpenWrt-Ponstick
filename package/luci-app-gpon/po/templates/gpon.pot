@@ -1,5 +1,5 @@
 msgid ""
-msgstr "Content-Type: text/plain; charset=UTF-8"
+msgstr "Content-Type: text/plain; charset=UTF-8\n"
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/uboot.js
 msgid "\"%s\" appears twice on the kernel command line"
@@ -23062,7 +23062,10 @@ msgid "VoIP Routing Table"
 msgstr ""
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/voip.js:133
-msgid "Optional policy routing table (a name from /etc/iproute2/rt_tables or a numeric ID) holding the VoIP interface address, IMS routes and default route. Leave empty to use the main table."
+msgid ""
+"Optional policy routing table (a name from /etc/iproute2/rt_tables or a "
+"numeric ID) holding the VoIP interface address, IMS routes and default "
+"route. Leave empty to use the main table."
 msgstr ""
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/tr069.js:334
@@ -23070,7 +23073,10 @@ msgid "TR-069 Routing Table"
 msgstr ""
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/tr069.js:335
-msgid "Optional policy routing table (a name from /etc/iproute2/rt_tables or a numeric ID) for the TR-069 management interface. Leave empty to use the main table."
+msgid ""
+"Optional policy routing table (a name from /etc/iproute2/rt_tables or a "
+"numeric ID) for the TR-069 management interface. Leave empty to use the main "
+"table."
 msgstr ""
 
 #: package/luci-app-gpon/msgids/gpon_keytext.js:328
@@ -23078,7 +23084,10 @@ msgid "Extended PM parent classes"
 msgstr ""
 
 #: package/luci-app-gpon/msgids/gpon_keytext.js:329
-msgid "The OLT's extended performance monitoring accepts PPTP Ethernet, xDSL, bridge, bridge port, ANI-G, GEM and VEIP parents, and answers an unknown parent with a parameter error, as this model does."
+msgid ""
+"The OLT's extended performance monitoring accepts PPTP Ethernet, xDSL, "
+"bridge, bridge port, ANI-G, GEM and VEIP parents, and answers an unknown "
+"parent with a parameter error, as this model does."
 msgstr ""
 
 #: package/luci-app-gpon/msgids/gpon_keytext.js:330
@@ -23086,7 +23095,10 @@ msgid "VLAN tagging operation modes"
 msgstr ""
 
 #: package/luci-app-gpon/msgids/gpon_keytext.js:331
-msgid "The OLT's VLAN tagging operation accepts every operation mode, including native VLAN, and checks an association only for PPTP Ethernet and xDSL UNIs, as this model does. A mode the module cannot drive is kept with the entity."
+msgid ""
+"The OLT's VLAN tagging operation accepts every operation mode, including "
+"native VLAN, and checks an association only for PPTP Ethernet and xDSL UNIs, "
+"as this model does. A mode the module cannot drive is kept with the entity."
 msgstr ""
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/voip.js
@@ -23098,7 +23110,9 @@ msgid "Not registered"
 msgstr ""
 
 #: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
-msgid "Expected CLASS.INSTANCE.ATTR=VALUE with a supported card field and a value that fits it."
+msgid ""
+"Expected CLASS.INSTANCE.ATTR=VALUE with a supported card field and a value "
+"that fits it."
 msgstr ""
 
 msgid "Link & Services"
@@ -23137,10 +23151,14 @@ msgstr ""
 msgid "Ignored: \"%s\"."
 msgstr ""
 
-msgid "Configure PON authentication, ONT identity, VLAN mapping, and hardware options. Save & Apply takes effect per-field without rebooting."
+msgid ""
+"Configure PON authentication, ONT identity, VLAN mapping, and hardware "
+"options. Save & Apply takes effect per-field without rebooting."
 msgstr ""
 
-msgid "Configure PON authentication and ONT identity. Save & Apply does not reboot the device."
+msgid ""
+"Configure PON authentication and ONT identity. Save & Apply does not reboot "
+"the device."
 msgstr ""
 
 msgid "ONT identity and OMCI attributes reported to the OLT."
@@ -23152,7 +23170,9 @@ msgstr ""
 msgid "VLAN & Services"
 msgstr ""
 
-msgid "Local VLAN translation, multicast, and management interfaces (not reported to the OLT)."
+msgid ""
+"Local VLAN translation, multicast, and management interfaces (not reported "
+"to the OLT)."
 msgstr ""
 
 msgid "Compatibility overrides are in Link & Services."
@@ -23164,22 +23184,26 @@ msgstr ""
 msgid "Local Overrides"
 msgstr ""
 
-msgid "Settings differing from defaults. Switch to Expert mode to view all tabs."
+msgid ""
+"Settings differing from defaults. Switch to Expert mode to view all tabs."
 msgstr ""
 
 msgid "Select PON standard (active: %s). Reloads PON firmware and omcid."
 msgstr ""
 
 msgid ""
-"Selects the optical PON standard and firmware loaded into the PRX300 PON IP.\n"
+"Selects the optical PON standard and firmware loaded into the PRX300 PON "
+"IP.\n"
 "Save & Apply reloads omcid and resets the PON interface."
 msgstr ""
 
-msgid "Custom MAC for pon0 (xx:xx:xx:xx:xx:xx). Leave empty to use U-Boot ethaddr."
+msgid ""
+"Custom MAC for pon0 (xx:xx:xx:xx:xx:xx). Leave empty to use U-Boot ethaddr."
 msgstr ""
 
 msgid ""
-"Overrides the MAC address of the PON master interface (pon0) for MAC-authenticated OLTs.\n"
+"Overrides the MAC address of the PON master interface (pon0) for MAC-"
+"authenticated OLTs.\n"
 "Applied live on Save & Apply."
 msgstr ""
 
@@ -23192,7 +23216,9 @@ msgstr ""
 msgid "Authentication Mode"
 msgstr ""
 
-msgid "Select LOID or PLOAM Password (mutually exclusive). SN is always sent independently."
+msgid ""
+"Select LOID or PLOAM Password (mutually exclusive). SN is always sent "
+"independently."
 msgstr ""
 
 msgid "LOID + LOID Password"
@@ -23201,7 +23227,9 @@ msgstr ""
 msgid "PLOAM Password / Registration ID"
 msgstr ""
 
-msgid "LOID and PLOAM Password are mutually exclusive; switching clears the other credential on Save & Apply. SN is always sent."
+msgid ""
+"LOID and PLOAM Password are mutually exclusive; switching clears the other "
+"credential on Save & Apply. SN is always sent."
 msgstr ""
 
 msgid "LOID"
@@ -23222,22 +23250,28 @@ msgstr ""
 msgid "Hexadecimal (up to 72 hex digits)"
 msgstr ""
 
-msgid "Up to 10 bytes (GPON) or 36 bytes (XG/XGS-PON). Leave empty to send zeros."
+msgid ""
+"Up to 10 bytes (GPON) or 36 bytes (XG/XGS-PON). Leave empty to send zeros."
 msgstr ""
 
-msgid "Empty sends 0x00 padding. Some OLTs expect ASCII \"0\" (0x30) or spaces (0x20) instead when no password is set."
+msgid ""
+"Empty sends 0x00 padding. Some OLTs expect ASCII \"0\" (0x30) or spaces "
+"(0x20) instead when no password is set."
 msgstr ""
 
 msgid "OMCI Pre-Shared Key (ME 332)"
 msgstr ""
 
-msgid "Optional 16-byte PSK (auto, ASCII, or 32 hex digits). Leave empty to disable."
+msgid ""
+"Optional 16-byte PSK (auto, ASCII, or 32 hex digits). Leave empty to disable."
 msgstr ""
 
 msgid "Auto (derive from LOID / Password / SN)"
 msgstr ""
 
-msgid "Enables ITU-T G.988 ME 332 Enhanced Security Control when set to auto or a custom 16-byte PSK."
+msgid ""
+"Enables ITU-T G.988 ME 332 Enhanced Security Control when set to auto or a "
+"custom 16-byte PSK."
 msgstr ""
 
 msgid "Laser Transmitter (TX)"
@@ -23264,7 +23298,10 @@ msgstr ""
 msgid "The OLT receives now: %s"
 msgstr ""
 
-msgid "This is not the saved value yet: Save & Apply sends it (and makes the ONU register with the OLT again). If it stays different, the system log (config_onu) says why."
+msgid ""
+"This is not the saved value yet: Save & Apply sends it (and makes the ONU "
+"register with the OLT again). If it stays different, the system log "
+"(config_onu) says why."
 msgstr ""
 
 msgid "Emulated ONT Model"
@@ -23293,7 +23330,8 @@ msgstr ""
 
 msgid ""
 "MAC address reported to the OLT in OMCI ME 134/347.\n"
-"Priority: Management / IP Host MAC (gpon.onu.mgmt_mac) → cloned LCT/LAN MAC → factory U-Boot ethaddr + 1."
+"Priority: Management / IP Host MAC (gpon.onu.mgmt_mac) → cloned LCT/LAN MAC "
+"→ factory U-Boot ethaddr + 1."
 msgstr ""
 
 msgid "OMCI MIB Template"
@@ -23309,7 +23347,8 @@ msgid "Automatic (match UNI Mode)"
 msgstr ""
 
 msgid ""
-"Selects the OMCI MIB template in /etc/mibs/. Leave on Automatic to match the UNI mode.\n"
+"Selects the OMCI MIB template in /etc/mibs/. Leave on Automatic to match the "
+"UNI mode.\n"
 "Save & Apply reloads omcid."
 msgstr ""
 
@@ -23328,22 +23367,28 @@ msgstr ""
 msgid "VLAN Discovery"
 msgstr ""
 
-msgid "Inspect OMCI VLAN rules and run a 2-second PPPoE/DHCP probe to identify service VLANs."
+msgid ""
+"Inspect OMCI VLAN rules and run a 2-second PPPoE/DHCP probe to identify "
+"service VLANs."
 msgstr ""
 
 msgid "Auto-Discover on First O5"
 msgstr ""
 
-msgid "Run VLAN discovery once upon first O5 registration if no Internet VLAN is configured."
+msgid ""
+"Run VLAN discovery once upon first O5 registration if no Internet VLAN is "
+"configured."
 msgstr ""
 
 msgid "Default VLAN (PVID)"
 msgstr ""
 
-msgid "Tag untagged ingress frames from the router with this VID (0-4094, or \"u\")."
+msgid ""
+"Tag untagged ingress frames from the router with this VID (0-4094, or \"u\")."
 msgstr ""
 
-msgid "Map router VIDs to OLT VIDs as router:olt pairs, e.g. 2:41,3:43,4:u,5:44@5."
+msgid ""
+"Map router VIDs to OLT VIDs as router:olt pairs, e.g. 2:41,3:43,4:u,5:44@5."
 msgstr ""
 
 msgid "Also configurable per service in Link & Services."
@@ -23352,7 +23397,9 @@ msgstr ""
 msgid "Open Link & Services"
 msgstr ""
 
-msgid "Comma-separated router:olt pairs (max 16). VID 0-4094, \"u\" = untagged, \"@0-7\" = 802.1p PCP, \"@8\" = preserve router PCP."
+msgid ""
+"Comma-separated router:olt pairs (max 16). VID 0-4094, \"u\" = untagged, "
+"\"@0-7\" = 802.1p PCP, \"@8\" = preserve router PCP."
 msgstr ""
 
 msgid "Applied live on Save & Apply."
@@ -23361,12 +23408,15 @@ msgstr ""
 msgid "Multicast VLAN Mapping (IPTV)"
 msgstr ""
 
-msgid "Translate downstream multicast VID to router IPTV VID, e.g. 43@5:40 or 43."
+msgid ""
+"Translate downstream multicast VID to router IPTV VID, e.g. 43@5:40 or 43."
 msgstr ""
 
 msgid ""
-"Format: router[@0-7] or router[@0-7]:olt_mcast (VID 1-4094, optional 802.1p PCP 0-7).\n"
-"Only downstream multicast traffic is translated; unicast and IGMP are unaffected. Leave empty to follow OLT."
+"Format: router[@0-7] or router[@0-7]:olt_mcast (VID 1-4094, optional 802.1p "
+"PCP 0-7).\n"
+"Only downstream multicast traffic is translated; unicast and IGMP are "
+"unaffected. Leave empty to follow OLT."
 msgstr ""
 
 msgid "Multicast VLAN Status"
@@ -23381,24 +23431,30 @@ msgstr ""
 msgid "Override IGMP protocol version for IPTV multicast. Default follows OLT."
 msgstr ""
 
-msgid "Enforces the IGMP version for multicast joins (ME 309 / multicast bridge)."
+msgid ""
+"Enforces the IGMP version for multicast joins (ME 309 / multicast bridge)."
 msgstr ""
 
 msgid "Disable Multicast MAC Learning"
 msgstr ""
 
-msgid "Prevent GSWIP from learning multicast source MACs on IPTV streams (active: %s)."
+msgid ""
+"Prevent GSWIP from learning multicast source MACs on IPTV streams (active: "
+"%s)."
 msgstr ""
 
 msgid ""
-"Controls pon_eth.mcast_no_learn. Enable if downstream IPTV multicast shares your gateway source MAC and causes unicast MAC flapping.\n"
+"Controls pon_eth.mcast_no_learn. Enable if downstream IPTV multicast shares "
+"your gateway source MAC and causes unicast MAC flapping.\n"
 "Applied live without dropping O5."
 msgstr ""
 
 msgid "N:1 Shared VLAN Mode"
 msgstr ""
 
-msgid "Enable hardware N:1 shared-VLAN MAC learning when multiple router VLANs map to one OLT VLAN."
+msgid ""
+"Enable hardware N:1 shared-VLAN MAC learning when multiple router VLANs map "
+"to one OLT VLAN."
 msgstr ""
 
 msgid "Automatic (when N:1 tvlan is configured)"
@@ -23413,20 +23469,26 @@ msgstr ""
 msgid "Operator Management VLAN"
 msgstr ""
 
-msgid "Run local DHCP on pon_mgmt for operator TR-069 / ACS management (1-4094)."
+msgid ""
+"Run local DHCP on pon_mgmt for operator TR-069 / ACS management (1-4094)."
 msgstr ""
 
-msgid "Creates a local DHCP interface (mgmt) on this VLAN for operator management / TR-069. Must differ from Internet PVID. Leave empty to disable."
+msgid ""
+"Creates a local DHCP interface (mgmt) on this VLAN for operator management / "
+"TR-069. Must differ from Internet PVID. Leave empty to disable."
 msgstr ""
 
 msgid "Management / IP Host MAC"
 msgstr ""
 
-msgid "Custom MAC for pon_mgmt and OMCI IP Host ME 134 (xx:xx:xx:xx:xx:xx). Leave empty to follow cloned LCT MAC or factory ethaddr + 1."
+msgid ""
+"Custom MAC for pon_mgmt and OMCI IP Host ME 134 (xx:xx:xx:xx:xx:xx). Leave "
+"empty to follow cloned LCT MAC or factory ethaddr + 1."
 msgstr ""
 
 msgid ""
-"Overrides the MAC used by pon_mgmt and OMCI IP Host ME 134/347 without changing U-Boot ethaddr.\n"
+"Overrides the MAC used by pon_mgmt and OMCI IP Host ME 134/347 without "
+"changing U-Boot ethaddr.\n"
 "Applied live on Save & Apply without interrupting Internet VLANs."
 msgstr ""
 
@@ -23445,11 +23507,14 @@ msgstr ""
 msgid "In-Band Management VLAN (LCT)"
 msgstr ""
 
-msgid "Dedicated VLAN ID (1-4094) on eth0_0_1_lct for isolated Web/SSH management. Leave empty for untagged LAN only."
+msgid ""
+"Dedicated VLAN ID (1-4094) on eth0_0_1_lct for isolated Web/SSH management. "
+"Leave empty for untagged LAN only."
 msgstr ""
 
 msgid ""
-"Creates management subinterface lct.<vid> on eth0_0_1_lct. Do not reuse a PON service VLAN ID.\n"
+"Creates management subinterface lct.<vid> on eth0_0_1_lct. Do not reuse a "
+"PON service VLAN ID.\n"
 "Applied live on Save & Apply."
 msgstr ""
 
@@ -23468,7 +23533,9 @@ msgstr ""
 msgid "Firmware Capture Sink"
 msgstr ""
 
-msgid "Stream OLT-pushed images to tcp://, tftp://, or ftp://. Leave empty to disable."
+msgid ""
+"Stream OLT-pushed images to tcp://, tftp://, or ftp://. Leave empty to "
+"disable."
 msgstr ""
 
 msgid "Flash Write Protection"
@@ -23486,7 +23553,9 @@ msgstr ""
 msgid "Cache Burst Timing Offset"
 msgstr ""
 
-msgid "Persist learned upstream burst timing across re-registrations. Applies on next start."
+msgid ""
+"Persist learned upstream burst timing across re-registrations. Applies on "
+"next start."
 msgstr ""
 
 msgid "OMCI Power Saving"
@@ -23508,7 +23577,8 @@ msgid ""
 msgstr ""
 
 msgid ""
-"Enabled (default): suppresses RX_LOS toward the host so LAN management stays reachable without fibre.\n"
+"Enabled (default): suppresses RX_LOS toward the host so LAN management stays "
+"reachable without fibre.\n"
 "Disabled: RX_LOS follows real fibre state.\n"
 "Applied live on Save & Apply."
 msgstr ""
@@ -23516,25 +23586,36 @@ msgstr ""
 msgid "TTL UART Console"
 msgstr ""
 
-msgid "Warning: UART TX shares SFP pin 2 and may assert TX_FAULT on some hosts. Syncs with U-Boot env."
+msgid ""
+"Warning: UART TX shares SFP pin 2 and may assert TX_FAULT on some hosts. "
+"Syncs with U-Boot env."
 msgstr ""
 
-msgid "Warning: console pins may assert TX_FAULT on some hosts. Reboot to apply."
+msgid ""
+"Warning: console pins may assert TX_FAULT on some hosts. Reboot to apply."
 msgstr ""
 
-msgid "3.3 V TTL serial console on SFP+ edge pins (GPIO 30 TX / TX_FAULT mux, GPIO 28 RX). Syncs uart_select and console_en in U-Boot on Save & Apply."
+msgid ""
+"3.3 V TTL serial console on SFP+ edge pins (GPIO 30 TX / TX_FAULT mux, GPIO "
+"28 RX). Syncs uart_select and console_en in U-Boot on Save & Apply."
 msgstr ""
 
-msgid "3.3 V TTL serial console on SFP edge pins (stored in U-Boot asc0; applies on next boot)."
+msgid ""
+"3.3 V TTL serial console on SFP edge pins (stored in U-Boot asc0; applies on "
+"next boot)."
 msgstr ""
 
 msgid "CPU High-Performance Mode (800 MHz)"
 msgstr ""
 
-msgid "Run PRX126 CPU at 800 MHz (default 400 MHz; QSPI remains 200 MHz). Reboot to apply."
+msgid ""
+"Run PRX126 CPU at 800 MHz (default 400 MHz; QSPI remains 200 MHz). Reboot to "
+"apply."
 msgstr ""
 
-msgid "Sets U-Boot cpu_boost=1 to clock CPU at 800 MHz. Increases thermal output slightly under load. Applies after reboot."
+msgid ""
+"Sets U-Boot cpu_boost=1 to clock CPU at 800 MHz. Increases thermal output "
+"slightly under load. Applies after reboot."
 msgstr ""
 
 msgid "LAN-to-CPU Policer"
@@ -23543,7 +23624,9 @@ msgstr ""
 msgid "Rate-limit control traffic from LAN to module CPU. Applied live."
 msgstr ""
 
-msgid "Applies a packet-engine policer to LAN management traffic (Web/SSH). Internet forwarding is unaffected. Applied live."
+msgid ""
+"Applies a packet-engine policer to LAN management traffic (Web/SSH). "
+"Internet forwarding is unaffected. Applied live."
 msgstr ""
 
 msgid "Policer Committed Rate (CIR)"
@@ -23552,7 +23635,8 @@ msgstr ""
 msgid "Packet-engine units. Empty = 8000000."
 msgstr ""
 
-msgid "Sustained rate in packet-engine meter units (3–312500000; default 8000000)."
+msgid ""
+"Sustained rate in packet-engine meter units (3–312500000; default 8000000)."
 msgstr ""
 
 msgid "Policer Burst Size (CBS)"
@@ -23570,7 +23654,9 @@ msgstr ""
 msgid "Rate-limit operator management traffic to module CPU. Applied live."
 msgstr ""
 
-msgid "Limits PON-side management traffic (e.g. TR-069) to the CPU. User data traffic is unaffected. Applied live."
+msgid ""
+"Limits PON-side management traffic (e.g. TR-069) to the CPU. User data "
+"traffic is unaffected. Applied live."
 msgstr ""
 
 msgid "Shaper Rate (kbit/s)"
@@ -23594,16 +23680,21 @@ msgstr ""
 msgid "Suppress link reset on \"PLOAM Rx - message lost\" events."
 msgstr ""
 
-msgid "Enable only when debugging weak-signal or spurious PLOAM RX loss disconnects."
+msgid ""
+"Enable only when debugging weak-signal or spurious PLOAM RX loss disconnects."
 msgstr ""
 
 msgid "Discovery TX Power Stepping"
 msgstr ""
 
-msgid "Cycle TX launch power (0 / -3 / -6 dB) during O2/O3 discovery until ONU-ID is assigned. Applied live."
+msgid ""
+"Cycle TX launch power (0 / -3 / -6 dB) during O2/O3 discovery until ONU-ID "
+"is assigned. Applied live."
 msgstr ""
 
-msgid "Steps launch power every 10 SN responses while unassigned. Leave off on OLTs that register normally. Applied live."
+msgid ""
+"Steps launch power every 10 SN responses while unassigned. Leave off on OLTs "
+"that register normally. Applied live."
 msgstr ""
 
 msgid "Allow U-Boot Env Writes via EEPROM"
@@ -23612,10 +23703,13 @@ msgstr ""
 msgid "Permit host EEPROM commands to modify U-Boot variables. Applied live."
 msgstr ""
 
-msgid "Permit host EEPROM commands to modify U-Boot variables. Reboot to apply."
+msgid ""
+"Permit host EEPROM commands to modify U-Boot variables. Reboot to apply."
 msgstr ""
 
-msgid "Controls whether host I2C commands (A2h 230/245) may update U-Boot variables (preboot, asc0). Off by default."
+msgid ""
+"Controls whether host I2C commands (A2h 230/245) may update U-Boot variables "
+"(preboot, asc0). Off by default."
 msgstr ""
 
 msgid "Neighbor Discovery (LLDP / MNDP)"
@@ -23646,10 +23740,14 @@ msgstr ""
 msgid "Factory default"
 msgstr ""
 
-msgid "Advertised SFP bit rate in units of 100 Mbit/s (A0h byte 12). Empty uses the factory value (10.0 Gbit/s)."
+msgid ""
+"Advertised SFP bit rate in units of 100 Mbit/s (A0h byte 12). Empty uses the "
+"factory value (10.0 Gbit/s)."
 msgstr ""
 
-msgid "Advertised SFP bit rate in units of 100 Mbit/s (A0h byte 12). Empty defaults to 2.5 Gbit/s (or 1 Gbit/s per sgmii_mode)."
+msgid ""
+"Advertised SFP bit rate in units of 100 Mbit/s (A0h byte 12). Empty defaults "
+"to 2.5 Gbit/s (or 1 Gbit/s per sgmii_mode)."
 msgstr ""
 
 msgid "Block host I2C writes to the SFP EEPROM."
@@ -23661,7 +23759,9 @@ msgstr ""
 msgid "EEPROM Write Protection"
 msgstr ""
 
-msgid "Applied live on Save & Apply; re-seat module or cycle host SFP port to refresh."
+msgid ""
+"Applied live on Save & Apply; re-seat module or cycle host SFP port to "
+"refresh."
 msgstr ""
 
 msgid "A0h EEPROM Source"
@@ -23679,7 +23779,8 @@ msgstr ""
 msgid "Firmware emulated"
 msgstr ""
 
-msgid "Automatic detects a physical A0h chip and falls back to emulated EEPROM."
+msgid ""
+"Automatic detects a physical A0h chip and falls back to emulated EEPROM."
 msgstr ""
 
 msgid "Applied live without interrupting service."
@@ -23691,10 +23792,14 @@ msgstr ""
 msgid "Redirect omcid logs to the serial console."
 msgstr ""
 
-msgid "Redirects omcid log output to the serial console instead of /tmp/log/omcid_debug."
+msgid ""
+"Redirects omcid log output to the serial console instead of /tmp/log/"
+"omcid_debug."
 msgstr ""
 
-msgid "Redirects omcid log output to the serial console (requires serial console enabled)."
+msgid ""
+"Redirects omcid log output to the serial console (requires serial console "
+"enabled)."
 msgstr ""
 
 msgid "OMCI Log Level"
@@ -23718,13 +23823,16 @@ msgstr ""
 msgid "4 — Off"
 msgstr ""
 
-msgid "omcid log verbosity (0 = all, 3 = errors only, 4 = off). Use 0–1 only while debugging to avoid filling RAM."
+msgid ""
+"omcid log verbosity (0 = all, 3 = errors only, 4 = off). Use 0–1 only while "
+"debugging to avoid filling RAM."
 msgstr ""
 
 msgid "Re-register OMCI"
 msgstr ""
 
-msgid "Re-register with the OLT using saved settings (brief service interruption)."
+msgid ""
+"Re-register with the OLT using saved settings (brief service interruption)."
 msgstr ""
 
 msgid "omcid is not running; saved settings apply on next start."
@@ -23733,7 +23841,8 @@ msgstr ""
 msgid "Registration Delay"
 msgstr ""
 
-msgid "Seconds to hold PON link down at boot while Web/SSH are reachable (0 or ≥5)."
+msgid ""
+"Seconds to hold PON link down at boot while Web/SSH are reachable (0 or ≥5)."
 msgstr ""
 
 msgid "Disable PON Link"
@@ -23784,10 +23893,14 @@ msgstr ""
 msgid "Fibre-Toggle Factory Reset"
 msgstr ""
 
-msgid "Reset to defaults (%s / %s, blank root password) after 5 optical LOS events within the window."
+msgid ""
+"Reset to defaults (%s / %s, blank root password) after 5 optical LOS events "
+"within the window."
 msgstr ""
 
-msgid "Reset to factory defaults (blank root password) after 5 optical LOS events within the window."
+msgid ""
+"Reset to factory defaults (blank root password) after 5 optical LOS events "
+"within the window."
 msgstr ""
 
 msgid "Time window in seconds (10–86400; default 600)."
@@ -23802,7 +23915,9 @@ msgstr ""
 msgid "One-shot reboot after the configured delay on Save & Apply."
 msgstr ""
 
-msgid "Reboots once after the delay below (auto-clears on next boot). Requires a non-zero delay."
+msgid ""
+"Reboots once after the delay below (auto-clears on next boot). Requires a "
+"non-zero delay."
 msgstr ""
 
 msgid "Delay in seconds (60–300 recommended)."
@@ -23826,13 +23941,17 @@ msgstr ""
 msgid "U-Boot Environment (Redundant)"
 msgstr ""
 
-msgid "Redundant U-Boot environment across ubootconfigA and ubootconfigB. Factory optical calibration is stored separately on mtd4."
+msgid ""
+"Redundant U-Boot environment across ubootconfigA and ubootconfigB. Factory "
+"optical calibration is stored separately on mtd4."
 msgstr ""
 
 msgid "U-Boot Environment"
 msgstr ""
 
-msgid "Boot environment containing optical calibration and identity. Back up before making changes."
+msgid ""
+"Boot environment containing optical calibration and identity. Back up before "
+"making changes."
 msgstr ""
 
 msgid "Edit U-Boot Environment…"
@@ -23847,7 +23966,9 @@ msgstr ""
 msgid "Configuration Overlay (UBIFS)"
 msgstr ""
 
-msgid "Writable UBIFS overlay storing UCI configuration and installed packages across reboots."
+msgid ""
+"Writable UBIFS overlay storing UCI configuration and installed packages "
+"across reboots."
 msgstr ""
 
 msgid "Backup / Restore Configuration…"
@@ -23871,13 +23992,16 @@ msgstr ""
 msgid "Set as Next Boot"
 msgstr ""
 
-msgid "Use System › Backup / Flash Firmware (sysupgrade) to flash firmware updates."
+msgid ""
+"Use System › Backup / Flash Firmware (sysupgrade) to flash firmware updates."
 msgstr ""
 
 msgid "Switch Boot Slot to %s?"
 msgstr ""
 
-msgid "Set U-Boot default boot slot to %s. The active slot remains untouched; takes effect after reboot."
+msgid ""
+"Set U-Boot default boot slot to %s. The active slot remains untouched; takes "
+"effect after reboot."
 msgstr ""
 
 msgid "Boot slot switch failed: %s"
@@ -23892,16 +24016,24 @@ msgstr ""
 msgid "Failed to read flash layout: %s"
 msgstr ""
 
-msgid "128 MiB SPI-NAND flash layout: U-Boot, redundant environment, factory calibration, dual-bank firmware (Bank A / B), and UBIFS overlay."
+msgid ""
+"128 MiB SPI-NAND flash layout: U-Boot, redundant environment, factory "
+"calibration, dual-bank firmware (Bank A / B), and UBIFS overlay."
 msgstr ""
 
-msgid "Flash partition layout: bootloader, environment, and firmware slots. Select a partition to inspect or back up."
+msgid ""
+"Flash partition layout: bootloader, environment, and firmware slots. Select "
+"a partition to inspect or back up."
 msgstr ""
 
-msgid "Archive of critical SPI-NAND partitions (env A/B, calibration, U-Boot, GPHY firmware) with SHA-256 manifest. Download Bank A/B separately below."
+msgid ""
+"Archive of critical SPI-NAND partitions (env A/B, calibration, U-Boot, GPHY "
+"firmware) with SHA-256 manifest. Download Bank A/B separately below."
 msgstr ""
 
-msgid "Full flash image including bootloader environment, factory calibration, and firmware slots."
+msgid ""
+"Full flash image including bootloader environment, factory calibration, and "
+"firmware slots."
 msgstr ""
 
 msgid "Download Full Backup"
@@ -24087,7 +24219,9 @@ msgstr ""
 msgid "LOID password"
 msgstr ""
 
-msgid "End-to-end PON link diagnostics, OMCI service mapping, and remediation controls."
+msgid ""
+"End-to-end PON link diagnostics, OMCI service mapping, and remediation "
+"controls."
 msgstr ""
 
 msgid "Capturing initial snapshot."
@@ -24096,34 +24230,45 @@ msgstr ""
 msgid "Waiting for PON driver"
 msgstr ""
 
-msgid "Waiting for PON driver status (O1/O5). Baseline capture starts upon first O1 reading."
+msgid ""
+"Waiting for PON driver status (O1/O5). Baseline capture starts upon first O1 "
+"reading."
 msgstr ""
 
 msgid "Capturing dark baseline"
 msgstr ""
 
-msgid "%s / 5 min dark baseline recorded. Keep fibre disconnected until complete."
+msgid ""
+"%s / 5 min dark baseline recorded. Keep fibre disconnected until complete."
 msgstr ""
 
 msgid "Baseline discarded"
 msgstr ""
 
-msgid "Dark baseline was purged. Restart logger with fibre disconnected to recapture."
+msgid ""
+"Dark baseline was purged. Restart logger with fibre disconnected to "
+"recapture."
 msgstr ""
 
 msgid "Baseline complete — connect fibre"
 msgstr ""
 
-msgid "Connect fibre now. Capture finishes 20 min after first light if O5 is reached, or 5 min otherwise."
+msgid ""
+"Connect fibre now. Capture finishes 20 min after first light if O5 is "
+"reached, or 5 min otherwise."
 msgstr ""
 
 msgid "Optical signal detected (pending O5)"
 msgstr ""
 
-msgid "First light detected %s ago. Finishes in %s if O5 is not reached (20 min total if O5 is reached)."
+msgid ""
+"First light detected %s ago. Finishes in %s if O5 is not reached (20 min "
+"total if O5 is reached)."
 msgstr ""
 
-msgid "Optical signal detected, but O5 not reached within 5 min. Report is ready for download."
+msgid ""
+"Optical signal detected, but O5 not reached within 5 min. Report is ready "
+"for download."
 msgstr ""
 
 msgid "Registered (O5) — collecting"
@@ -24138,7 +24283,9 @@ msgstr ""
 msgid "Capture PON, OMCI, and optical telemetry snapshots for troubleshooting."
 msgstr ""
 
-msgid "Inspect and edit U-Boot environment variables. Changes take effect on next reboot."
+msgid ""
+"Inspect and edit U-Boot environment variables. Changes take effect on next "
+"reboot."
 msgstr ""
 
 msgid "1 service does not reach the host router."
@@ -24191,7 +24338,9 @@ msgstr ""
 msgid "VEIP (Router ONT)"
 msgstr ""
 
-msgid "Add VLAN tag to untagged packets (1-4094), or enter \"u\" for untagged-to-untagged."
+msgid ""
+"Add VLAN tag to untagged packets (1-4094), or enter \"u\" for untagged-to-"
+"untagged."
 msgstr ""
 
 msgid "VLAN Translation / Binding"
@@ -24206,7 +24355,9 @@ msgstr ""
 msgid "Disable RX_LOS Reporting"
 msgstr ""
 
-msgid "Mask RX_LOS so host SFP+ link stays up when fiber is removed or unplugged. Applied live."
+msgid ""
+"Mask RX_LOS so host SFP+ link stays up when fiber is removed or unplugged. "
+"Applied live."
 msgstr ""
 
 msgid "Enable TTL Console (UART)"
@@ -24218,7 +24369,9 @@ msgstr ""
 msgid "Ignore RX_LOSS Messages"
 msgstr ""
 
-msgid "Ignore \"PLOAM Rx - message lost\" events to prevent temporary disconnections."
+msgid ""
+"Ignore \"PLOAM Rx - message lost\" events to prevent temporary "
+"disconnections."
 msgstr ""
 
 msgid "OMCID Log Redirect"
@@ -24248,7 +24401,8 @@ msgstr ""
 msgid "Wait Checks Before Restart LCT"
 msgstr ""
 
-msgid "Consecutive failed pings before restarting LCT interface (5–10 recommended)."
+msgid ""
+"Consecutive failed pings before restarting LCT interface (5–10 recommended)."
 msgstr ""
 
 msgid "Reachable LAN IP to monitor via Ping (e.g. gateway router)."
@@ -24287,28 +24441,54 @@ msgstr ""
 msgid "Switch Partition"
 msgstr ""
 
-msgid "Add a default VLAN tag to untagged packets from the router (VID 0-4094, e.g. 41). Enter \"u\" for untagged-to-untagged passthrough (for ISPs with untagged Internet). Leave empty to follow OLT automatically."
-msgstr ""
-
-msgid "Translate/bind router-side VLANs to ISP VLANs as comma-separated pairs (max 16), e.g. \"2:41,3:43,4:u,5:44@5,x:46\" — maps router VLANs 2→41, 3→43, 4→untagged, 5→44 with priority 5, and blocks ISP VLAN 46 (VID 0-4094, u=untagged, @0-7=802.1p PCP, @8=keep PCP, x:V=drop; QinQ: S.V:V or R:V.R)."
+msgid ""
+"Add a default VLAN tag to untagged packets from the router (VID 0-4094, e.g. "
+"41). Enter \"u\" for untagged-to-untagged passthrough (for ISPs with "
+"untagged Internet). Leave empty to follow OLT automatically."
 msgstr ""
 
 msgid ""
-"Maps router-side VLANs to ISP/OLT VLANs as comma-separated \"router:olt\" pairs (max 16).\n"
-"Examples: 41:41 (tagged passthrough), 2:41,3:43 (cross-VLAN translation), 4:u (router VLAN 4 ↔ OLT untagged), 5:44@5 (set upstream 802.1p PCP 0-7; @8 preserves router PCP), x:46 (block OLT VLAN 46), 200.41:41 (QinQ toward router), 100:1001.100 (QinQ toward OLT).\n"
+"Translate/bind router-side VLANs to ISP VLANs as comma-separated pairs (max "
+"16), e.g. \"2:41,3:43,4:u,5:44@5,x:46\" — maps router VLANs 2→41, 3→43, "
+"4→untagged, 5→44 with priority 5, and blocks ISP VLAN 46 (VID 0-4094, "
+"u=untagged, @0-7=802.1p PCP, @8=keep PCP, x:V=drop; QinQ: S.V:V or R:V.R)."
+msgstr ""
+
+msgid ""
+"Maps router-side VLANs to ISP/OLT VLANs as comma-separated \"router:olt\" "
+"pairs (max 16).\n"
+"Examples: 41:41 (tagged passthrough), 2:41,3:43 (cross-VLAN translation), "
+"4:u (router VLAN 4 ↔ OLT untagged), 5:44@5 (set upstream 802.1p PCP 0-7; @8 "
+"preserves router PCP), x:46 (block OLT VLAN 46), 200.41:41 (QinQ toward "
+"router), 100:1001.100 (QinQ toward OLT).\n"
 "Untagged frames from the router are controlled by PVID above."
 msgstr ""
 
-msgid "Translate downstream IPTV multicast VLAN to the router IPTV (auth) VLAN: enter \"A[@P]\" (e.g. 43 or 43@5) to translate all multicast to VLAN A, or \"A[@P]:M\" (e.g. 43@5:40 or 45:4000) to also admit ISP multicast source VLAN M. Enter \"u\" for untagged, \"x\" to block, or leave empty to follow OLT (VID 1-4094, PCP 0-7)."
+msgid ""
+"Translate downstream IPTV multicast VLAN to the router IPTV (auth) VLAN: "
+"enter \"A[@P]\" (e.g. 43 or 43@5) to translate all multicast to VLAN A, or "
+"\"A[@P]:M\" (e.g. 43@5:40 or 45:4000) to also admit ISP multicast source "
+"VLAN M. Enter \"u\" for untagged, \"x\" to block, or leave empty to follow "
+"OLT (VID 1-4094, PCP 0-7)."
 msgstr ""
 
-msgid "Allow multiple router-side VLANs to translate/bind to the same ISP VLAN (e.g. tvlan \"10:100,20:100\") using hardware N:1 shared-VLAN MAC learning. Note: distinct client MAC addresses are required to distinguish different router VLANs."
+msgid ""
+"Allow multiple router-side VLANs to translate/bind to the same ISP VLAN "
+"(e.g. tvlan \"10:100,20:100\") using hardware N:1 shared-VLAN MAC learning. "
+"Note: distinct client MAC addresses are required to distinguish different "
+"router VLANs."
 msgstr ""
 
-msgid "ISP TR-069 / ACS management VLAN ID (1-4094, e.g. 46). Runs a local DHCP client on pon_mgmt; must differ from the Internet PVID. Leave empty to disable."
+msgid ""
+"ISP TR-069 / ACS management VLAN ID (1-4094, e.g. 46). Runs a local DHCP "
+"client on pon_mgmt; must differ from the Internet PVID. Leave empty to "
+"disable."
 msgstr ""
 
-msgid "Dedicated local management VLAN ID (1-4094, e.g. 100) on eth0_0_1_lct for isolated Web/SSH access from the router SFP+ port. Do not reuse any PON service VLAN ID; leave empty for untagged LAN only."
+msgid ""
+"Dedicated local management VLAN ID (1-4094, e.g. 100) on eth0_0_1_lct for "
+"isolated Web/SSH access from the router SFP+ port. Do not reuse any PON "
+"service VLAN ID; leave empty for untagged LAN only."
 msgstr ""
 
 msgid "Active VLAN Status"
@@ -24329,7 +24509,8 @@ msgstr ""
 msgid "Select LOID or PLOAM Password, SN is always sent independently."
 msgstr ""
 
-msgid "Custom MAC for PON0 (xx:xx:xx:xx:xx:xx). Leave empty to use U-Boot ethaddr."
+msgid ""
+"Custom MAC for PON0 (xx:xx:xx:xx:xx:xx). Leave empty to use U-Boot ethaddr."
 msgstr ""
 
 msgid "Auto Maintenance"
@@ -24358,7 +24539,8 @@ msgstr ""
 
 msgid ""
 "MAC address reported to the OLT in OMCI ME 134/347.\n"
-"Priority: ISP Management Interface MAC (gpon.onu.mgmt_mac) → cloned LCT/LAN MAC → factory U-Boot ethaddr + 1."
+"Priority: ISP Management Interface MAC (gpon.onu.mgmt_mac) → cloned LCT/LAN "
+"MAC → factory U-Boot ethaddr + 1."
 msgstr ""
 
 msgid "Module default (%s)"
@@ -24367,7 +24549,9 @@ msgstr ""
 msgid "Module default"
 msgstr ""
 
-msgid "\"%s\" is not a valid profile entry. Use CELL=VALUE (e.g. 257.3=340) with \"\\x20\" for spaces; ONT Identity fields are configured on the device."
+msgid ""
+"\"%s\" is not a valid profile entry. Use CELL=VALUE (e.g. 257.3=340) with "
+"\"\\x20\" for spaces; ONT Identity fields are configured on the device."
 msgstr ""
 
 msgid "Module thresholds"
@@ -24379,10 +24563,14 @@ msgstr ""
 msgid "Module optical thresholds could not be read."
 msgstr ""
 
-msgid "All settings and diagnostic pages (ONT Profile, MIB, Optical Calibration, U-Boot) are visible."
+msgid ""
+"All settings and diagnostic pages (ONT Profile, MIB, Optical Calibration, U-"
+"Boot) are visible."
 msgstr ""
 
-msgid "Simple mode: essential settings only. Modified options are shown under \"Local Overrides\"."
+msgid ""
+"Simple mode: essential settings only. Modified options are shown under "
+"\"Local Overrides\"."
 msgstr ""
 
 msgid "Local override"
@@ -24466,31 +24654,46 @@ msgstr ""
 msgid "How ONT identity layers work"
 msgstr ""
 
-msgid "The OLT queries OMCI identity attributes (Vendor ID, Equipment ID, HW/SW versions) during MIB upload to authorize service provisioning."
+msgid ""
+"The OLT queries OMCI identity attributes (Vendor ID, Equipment ID, HW/SW "
+"versions) during MIB upload to authorize service provisioning."
 msgstr ""
 
-msgid "Values resolve in priority order: Local override > Custom profile > ONT preset > Module default."
+msgid ""
+"Values resolve in priority order: Local override > Custom profile > ONT "
+"preset > Module default."
 msgstr ""
 
-msgid "Built-in ONT presets are read-only. Local overrides are stored separately and apply only to modified fields."
+msgid ""
+"Built-in ONT presets are read-only. Local overrides are stored separately "
+"and apply only to modified fields."
 msgstr ""
 
-msgid "GPON SN, PLOAM Password, and LOID credentials are configured under Basic Authentication and are never modified by ONT presets."
+msgid ""
+"GPON SN, PLOAM Password, and LOID credentials are configured under Basic "
+"Authentication and are never modified by ONT presets."
 msgstr ""
 
-msgid "\"Device-specific\" attributes belong to this unit rather than the preset. \"Not specified in preset\" falls back to the vendor family or module default."
+msgid ""
+"\"Device-specific\" attributes belong to this unit rather than the preset. "
+"\"Not specified in preset\" falls back to the vendor family or module "
+"default."
 msgstr ""
 
-msgid "Disable a local override to revert to the ONT preset value, or remove the custom profile to restore all preset defaults."
+msgid ""
+"Disable a local override to revert to the ONT preset value, or remove the "
+"custom profile to restore all preset defaults."
 msgstr ""
 
-msgid "Connections tracked by the module's local firewall (management traffic only)."
+msgid ""
+"Connections tracked by the module's local firewall (management traffic only)."
 msgstr ""
 
 msgid "Unicast downstream"
 msgstr ""
 
-msgid "Unicast downstream throughput for this ONU (excluding shared multicast IPTV)."
+msgid ""
+"Unicast downstream throughput for this ONU (excluding shared multicast IPTV)."
 msgstr ""
 
 msgid "Multicast downstream (IPTV)"
@@ -24499,10 +24702,14 @@ msgstr ""
 msgid "Shared PON multicast downstream throughput (IPTV streams)."
 msgstr ""
 
-msgid "Downstream unicast GEM data ports provisioned by the OLT (excluding OMCI and multicast)."
+msgid ""
+"Downstream unicast GEM data ports provisioned by the OLT (excluding OMCI and "
+"multicast)."
 msgstr ""
 
-msgid "Number of downstream unicast GEM data ports with AES encryption enabled by the OLT."
+msgid ""
+"Number of downstream unicast GEM data ports with AES encryption enabled by "
+"the OLT."
 msgstr ""
 
 msgid "Disabled by OLT"
@@ -24526,7 +24733,10 @@ msgstr ""
 msgid "Other ONUs"
 msgstr ""
 
-msgid "Downstream: counts this ONU's unicast and shared multicast traffic only. Enable \"Upstream Bandwidth Sweep\" in ONU Configuration to sample aggregate PON utilization."
+msgid ""
+"Downstream: counts this ONU's unicast and shared multicast traffic only. "
+"Enable \"Upstream Bandwidth Sweep\" in ONU Configuration to sample aggregate "
+"PON utilization."
 msgstr ""
 
 msgid "Matching serial number vendor"
@@ -24535,7 +24745,9 @@ msgstr ""
 msgid "Models matching serial number vendor — select your ISP ONT if listed:"
 msgstr ""
 
-msgid "ONT models from this vendor differ in OMCI attributes; select a preset or set Equipment ID."
+msgid ""
+"ONT models from this vendor differ in OMCI attributes; select a preset or "
+"set Equipment ID."
 msgstr ""
 
 msgid "ISP ONT Model"
@@ -24547,13 +24759,17 @@ msgstr ""
 msgid "No preset matches current identity. Search or filter by vendor."
 msgstr ""
 
-msgid "No matching ONT preset. Select Automatic and configure values under ONU Configuration › ONT Identity."
+msgid ""
+"No matching ONT preset. Select Automatic and configure values under ONU "
+"Configuration › ONT Identity."
 msgstr ""
 
 msgid "Edit under ONU Configuration › ONT Identity"
 msgstr ""
 
-msgid "ME instances: extracted from firmware (unverified on line); module defaults are used until enabled."
+msgid ""
+"ME instances: extracted from firmware (unverified on line); module defaults "
+"are used until enabled."
 msgstr ""
 
 msgid "ME instances: not defined in preset; module defaults are used."
@@ -24565,10 +24781,13 @@ msgstr ""
 msgid "Stored locally on this device; excluded from exported profiles."
 msgstr ""
 
-msgid "Unhandled OLT OMCI requests. If the ISP ONT responds differently, add an override to the custom profile."
+msgid ""
+"Unhandled OLT OMCI requests. If the ISP ONT responds differently, add an "
+"override to the custom profile."
 msgstr ""
 
-msgid "No preset response recorded for the ISP ONT; select a response code below."
+msgid ""
+"No preset response recorded for the ISP ONT; select a response code below."
 msgstr ""
 
 msgid "Matches ISP ONT model: %s."
@@ -24589,52 +24808,75 @@ msgstr ""
 msgid "▼ Module thresholds, ▲ Host SFP+ thresholds."
 msgstr ""
 
-msgid "Physical hardware EEPROM responds to the host, but contains no valid identity. Set \"Identity Source\" below to Automatic or Emulated."
+msgid ""
+"Physical hardware EEPROM responds to the host, but contains no valid "
+"identity. Set \"Identity Source\" below to Automatic or Emulated."
 msgstr ""
 
-msgid "Physical hardware EEPROM provides host identity: vendor %s, part number %s."
+msgid ""
+"Physical hardware EEPROM provides host identity: vendor %s, part number %s."
 msgstr ""
 
-msgid "Physical hardware EEPROM provides host identity: vendor %s, part number %s (read-only)."
+msgid ""
+"Physical hardware EEPROM provides host identity: vendor %s, part number %s "
+"(read-only)."
 msgstr ""
 
 msgid "Physical hardware EEPROM responds to the host for SFF-8472 A0h fields."
 msgstr ""
 
-msgid "Physical hardware EEPROM responds to the host, but its contents could not be read."
+msgid ""
+"Physical hardware EEPROM responds to the host, but its contents could not be "
+"read."
 msgstr ""
 
 msgid "Write Values to Hardware EEPROM"
 msgstr ""
 
-msgid "Persist the six SFF-8472 A0h identity fields into the onboard hardware EEPROM across firmware changes. Original data is backed up to /etc/omci-ng/chip_a0.original."
+msgid ""
+"Persist the six SFF-8472 A0h identity fields into the onboard hardware "
+"EEPROM across firmware changes. Original data is backed up to /etc/omci-ng/"
+"chip_a0.original."
 msgstr ""
 
-msgid "SFP serial number reported to the host (up to 16 characters). Excluded from diagnostic reports unless personal data is permitted."
+msgid ""
+"SFP serial number reported to the host (up to 16 characters). Excluded from "
+"diagnostic reports unless personal data is permitted."
 msgstr ""
 
 msgid "Shared PON Utilization"
 msgstr ""
 
-msgid "Indicates whether the OLT encrypts downstream unicast GEM ports (AES) for this ONU. Multicast IPTV and OMCI management channels are excluded."
+msgid ""
+"Indicates whether the OLT encrypts downstream unicast GEM ports (AES) for "
+"this ONU. Multicast IPTV and OMCI management channels are excluded."
 msgstr ""
 
-msgid "Upstream T-CONT grant allocations per second from the OLT and any refused grants."
+msgid ""
+"Upstream T-CONT grant allocations per second from the OLT and any refused "
+"grants."
 msgstr ""
 
-msgid "Downstream FEC-corrected bit errors and uncorrectable codewords. Uncorrectable blocks indicate optical loss or connector issues."
+msgid ""
+"Downstream FEC-corrected bit errors and uncorrectable codewords. "
+"Uncorrectable blocks indicate optical loss or connector issues."
 msgstr ""
 
-msgid "Electrical SerDes link between the module and host SFP+ cage: code errors, transient sync losses, and link-down events."
+msgid ""
+"Electrical SerDes link between the module and host SFP+ cage: code errors, "
+"transient sync losses, and link-down events."
 msgstr ""
 
 msgid "ONU-ID assigned by the OLT upon registration."
 msgstr ""
 
-msgid "Peak upstream bandwidth granted by the OLT since boot (1-second average)."
+msgid ""
+"Peak upstream bandwidth granted by the OLT since boot (1-second average)."
 msgstr ""
 
-msgid "Equalization delay (EqD) assigned by the OLT for upstream TDMA burst alignment."
+msgid ""
+"Equalization delay (EqD) assigned by the OLT for upstream TDMA burst "
+"alignment."
 msgstr ""
 
 msgid "Downstream Forward Error Correction (FEC) state controlled by the OLT."
@@ -24649,7 +24891,9 @@ msgstr ""
 msgid "OLT vendor, equipment ID, and version reported via OMCI."
 msgstr ""
 
-msgid "Host SFP+ electrical interface (10GBASE-R / USXGMII SerDes) and SFF-8472 EEPROM (0x50 / 0x51)."
+msgid ""
+"Host SFP+ electrical interface (10GBASE-R / USXGMII SerDes) and SFF-8472 "
+"EEPROM (0x50 / 0x51)."
 msgstr ""
 
 msgid "Host SFP electrical interface (SGMII SerDes) and SFF-8472 EEPROM."
@@ -24658,7 +24902,8 @@ msgstr ""
 msgid "Host-Visible DDM Telemetry"
 msgstr ""
 
-msgid "Hardware EEPROM reports no DDM support; host does not poll live readings."
+msgid ""
+"Hardware EEPROM reports no DDM support; host does not poll live readings."
 msgstr ""
 
 msgid "Host DDM cache refreshes every 5 s; internal sensors refresh every 1 s."
@@ -24670,19 +24915,27 @@ msgstr ""
 msgid "Hardware EEPROM Identity"
 msgstr ""
 
-msgid "Physical hardware EEPROM responds to the host, but contains no valid identity."
+msgid ""
+"Physical hardware EEPROM responds to the host, but contains no valid "
+"identity."
 msgstr ""
 
 msgid "Read from the physical hardware EEPROM exposed to the host."
 msgstr ""
 
-msgid "Host has not read A0h yet. If a physical hardware EEPROM is present on the bus, the host will read it instead of the emulated bank."
+msgid ""
+"Host has not read A0h yet. If a physical hardware EEPROM is present on the "
+"bus, the host will read it instead of the emulated bank."
 msgstr ""
 
-msgid "Module identity and runtime diagnostics read from U-Boot environment and system state."
+msgid ""
+"Module identity and runtime diagnostics read from U-Boot environment and "
+"system state."
 msgstr ""
 
-msgid "Consecutive reboots triggered by \"Reboot When Not Registered\" (Auto Maintenance tab, off by default). Resets to 0 once O5 is reached."
+msgid ""
+"Consecutive reboots triggered by \"Reboot When Not Registered\" (Auto "
+"Maintenance tab, off by default). Resets to 0 once O5 is reached."
 msgstr ""
 
 msgid "OLT detected this module but rejected its serial number."
@@ -24694,7 +24947,8 @@ msgstr ""
 msgid "OLT reports another ONU on this PON port is already using this LOID."
 msgstr ""
 
-msgid "Disconnect the ISP ONT from the line. No configuration change is needed."
+msgid ""
+"Disconnect the ISP ONT from the line. No configuration change is needed."
 msgstr ""
 
 msgid "Brief optical signal loss detected; re-registering with OLT."
@@ -24703,22 +24957,28 @@ msgstr ""
 msgid "OLT queried ONT identity attributes and halted provisioning."
 msgstr ""
 
-msgid "OLT likely validates the ONT model. Clone the ISP ONT identity (see below)."
+msgid ""
+"OLT likely validates the ONT model. Clone the ISP ONT identity (see below)."
 msgstr ""
 
-msgid "OLT services are provisioned, but local VLAN/module settings need attention."
+msgid ""
+"OLT services are provisioned, but local VLAN/module settings need attention."
 msgstr ""
 
 msgid "Duplicate LOID on PON port"
 msgstr ""
 
-msgid "Another ONU is already registered with this LOID. Disconnect the ISP ONT (OLT allows one ONU per LOID)."
+msgid ""
+"Another ONU is already registered with this LOID. Disconnect the ISP ONT "
+"(OLT allows one ONU per LOID)."
 msgstr ""
 
 msgid "OLT validates ONT model identity"
 msgstr ""
 
-msgid "OLT queried ONT model/versions and halted provisioning. Cloning the ISP ONT identity typically resolves this."
+msgid ""
+"OLT queried ONT model/versions and halted provisioning. Cloning the ISP ONT "
+"identity typically resolves this."
 msgstr ""
 
 msgid "Clone ISP ONT Identity"
@@ -24727,7 +24987,9 @@ msgstr ""
 msgid "OLT queried ONU restart history (ME 441)"
 msgstr ""
 
-msgid "OLT queried restart history (ME 441). The ISP ONT returns the same response; no impact."
+msgid ""
+"OLT queried restart history (ME 441). The ISP ONT returns the same response; "
+"no impact."
 msgstr ""
 
 msgid "OLT queried an ME unsupported by the ISP ONT as well"
@@ -24745,7 +25007,9 @@ msgstr ""
 msgid "Module returned \"unknown ME\" for OMCI entity %d"
 msgstr ""
 
-msgid "Recorded OMCI frames between OLT and ONU. \"Redacted\" exports strip GPON SN, LOID, and passwords."
+msgid ""
+"Recorded OMCI frames between OLT and ONU. \"Redacted\" exports strip GPON "
+"SN, LOID, and passwords."
 msgstr ""
 
 msgid "OMCI Log — Full (TXT)"
@@ -24763,7 +25027,10 @@ msgstr ""
 msgid "IPTV Multicast Proxy"
 msgstr ""
 
-msgid "Restoring the EEPROM writes only changed bytes in the SFF-8472 identity area (A0h bytes 0–95). A0h bytes 96–255 and A2h are never modified so the transceiver's internal optical calibration is preserved."
+msgid ""
+"Restoring the EEPROM writes only changed bytes in the SFF-8472 identity area "
+"(A0h bytes 0–95). A0h bytes 96–255 and A2h are never modified so the "
+"transceiver's internal optical calibration is preserved."
 msgstr ""
 
 msgid "Not readable"
@@ -24775,8 +25042,1250 @@ msgstr ""
 msgid "Not known for this model:"
 msgstr ""
 
-msgid "Type the values of the operator's ONT under ONU Configuration › ONT Identity."
+msgid ""
+"Type the values of the operator's ONT under ONU Configuration › ONT Identity."
 msgstr ""
 
-msgid "The model this profile was made for has been replaced by a newer one: the profile's own values are used on the new model, its old entity list is left out."
+msgid ""
+"The model this profile was made for has been replaced by a newer one: the "
+"profile's own values are used on the new model, its old entity list is left "
+"out."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "%s down / %s up"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "%s modem"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "-- add MAC --"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "-- add MAC or MAC range --"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "-- default --"
+msgstr ""
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
+msgid "2.5 Gbit/s without auto-negotiation"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid ""
+"<em>Automatic</em> uses the client ID configured below, else the default "
+"DUID of this device, else a DUID-LL derived from the MAC address of this "
+"interface."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid ""
+"<em>Automatic</em> uses the client ID configured below, else the default "
+"DUID of this device, else the MAC address of this interface."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid ""
+"<em>Default DUID</em> always uses the default DUID of this device, even if a "
+"client ID is configured below."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid ""
+"<em>Hardware address</em> always uses a DUID-LL derived from the MAC address "
+"of this interface."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid ""
+"<em>Hardware address</em> always uses the MAC address of this interface."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "<em>None</em> sends no client identifier at all."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "A section named \"%s\" already exists"
+msgstr ""
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
+msgid ""
+"A value \"from this unit\" is specific to this module. \"Not known for this "
+"model\" means the model has no recorded value. The module sends the value "
+"for the model family or its own value; an Equipment ID is left empty."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Add execute permission to directories"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid ""
+"Advertise the GCMP-256 pairwise cipher. Mandatory for Wi-Fi 7 (EHT) and "
+"recommended otherwise, but some clients and chipsets fail to associate when "
+"it is offered. Enabled by default only in Compatibility Mode on a Wi-Fi 7 "
+"(EHT) radio, disabled otherwise."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid ""
+"Advertise the SAE-EXT-KEY AKM (SAE using a group-dependent hash). Mandatory "
+"for Wi-Fi 7 (EHT) and recommended otherwise, but some clients misbehave when "
+"it is offered, in particular together with 802.11r Fast Transition. Enabled "
+"by default only in Compatibility Mode on a Wi-Fi 7 (EHT) radio, disabled "
+"otherwise."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "All instances"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Allow browsing directories"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Amber"
+msgstr ""
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js
+msgid "Applies after a restart of the module."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid ""
+"Ask the device to renew its lease now; the lease is forgotten if the device "
+"does not respond"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Auto negotiation"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js
+msgid ""
+"Automatic and On both hold the router back. This has an effect when the "
+"router accepts PAUSE frames (flow control) on the port the module is in. The "
+"module asks for that when the link is negotiated, and a router that offers "
+"it switches it on by itself. Where the router declines, or the link is not "
+"negotiated and the router ignores the frames, PAUSE reception has to be "
+"switched on at the router. Choose Off if the router's link becomes unstable."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid ""
+"Automatic channel selection skips the DFS channels. These need a radar check "
+"of 1 to 10 minutes before the access point starts, and the access point has "
+"to leave the channel when a radar is detected. Where all 5 GHz channels are "
+"DFS channels, no channel is found then."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js
+msgid ""
+"Automatic suits nearly every router. Choose a speed only when the link does "
+"not hold or settles at the wrong one. 2.5 Gbit/s without auto-negotiation is "
+"for routers that do not negotiate at this speed. The module cannot tell then "
+"whether the link is up, and always shows it as up. The router must run the "
+"same speed. A router that takes the speed from the module reads it when it "
+"starts: restart the router after the change, or set the speed on the "
+"router's port. The change is a trial: if you do not keep it, because the "
+"module cannot be reached any more, it goes back by itself."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Blue"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Both apply to the same interfaces."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Brightness"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Changes the administrator password for accessing the device"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid ""
+"Check that the DSL cable is plugged into this device and into the wall "
+"socket."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Color"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Connected for"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Connecting"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Controls the receive (RX) flow control"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Controls the transmission (TX) flow control"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Create Folder"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Current directory:"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Customize permissions"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "DSLAM (%s)"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Delete file…"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Directories"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid ""
+"Directory to store the hosts file (IP address to hostname mapping) of this "
+"interface in, e.g. for a separate DNS server instance. If unspecified, the "
+"global hosts directory (Network &gt; DHCP &gt; odhcpd) is used. Otherwise, a "
+"subdirectory of the global one is recommended (odhcpd only)."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid ""
+"Directory to store the lease files in (one file per interface, their "
+"contents are internal to <code>odhcpd</code>)."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid ""
+"Disable to manually control the duplex and link speed of the network device."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Disconnected"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid ""
+"Dnsmasq instance to which this DHCP server is bound. If unspecified, the "
+"section is valid for all dnsmasq instances."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js
+msgid "Done, with the values it has (result 0)"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Download speed in use"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Edit the static lease of this device"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Enter a MAC address or a range"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js
+msgid ""
+"Every SFP module gives the router a small data page: maker, type, speed and "
+"live readings. The router reads it over an I2C bus. Some routers use the "
+"same bus for other parts of their own. If that bus locks up with the module "
+"fitted, \"Identity only\" lets a hardware block of the module answer instead "
+"of its software: the router still recognises the module, but reads no live "
+"values. \"Off\" keeps the module away from the bus. The internet service "
+"itself does not use it."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Everyone"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Everyone: read/write"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Exclude DFS channels"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Execute"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Expecting a preset or \"file/directory\" octal pair (e.g. 0640/0750)"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Expecting a preset or octal permission mask (e.g. 0640)"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "FT roam"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Failed to generate the mount configuration"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Forbidden"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Forget addresses"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Forget lease"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid ""
+"Forget the addresses the device has registered; it registers them again if "
+"it still uses them"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Full duplex"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "GCMP-256 pairwise cipher"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid ""
+"Global directory to store hosts files in (IP address to hostname mapping, "
+"one file per interface)."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Green"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Group"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Group only"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Half duplex"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Hardware address"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Hosts directory"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "I understand, continue"
+msgstr ""
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js
+msgid "Identity only"
+msgstr ""
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js
+msgid ""
+"If the router's I2C bus locks up with the module fitted, try Identity only: "
+"the router recognises the module but reads no live values. If it still locks "
+"up, choose Off: the router then reads nothing and may refuse the module or "
+"need the port speed set by hand."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "In other words: \"%s these %s to set this %s\"."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgctxt "this tag gets these options"
+msgid "In other words: \"This %s gets these %s\"."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Infrared"
+msgstr ""
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+msgid "Install it anyway"
+msgstr ""
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+msgid "Install this file?"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid ""
+"Interfaces on which odhcpd offers this static lease. If unspecified, odhcpd "
+"offers it on all interfaces."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Interfaces → Devices"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Internally, these configuration entries are called %s."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Invalid set name"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js
+msgid "Late change counter"
+msgstr ""
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/profile.js
+msgid "Later versions of this firmware can still read the file."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Lease directory"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Leave empty to use the maximum brightness supported by the LED."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid ""
+"Limit matching to %{limit.inv?%{gt}}<var>%{limit.num}</var> packets per "
+"<var>%{limit.unit}</var>%{limit.burst? burst <var>%{limit.burst}</var>}"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid ""
+"Limits traffic matching to the specified rate. Prefix with ! to match "
+"packets exceeding the rate."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Link Speed"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Mark VLAN as locally terminated on the bridge"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Match %s, Tag %s, sets a tag of the same name"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Matching option syntax: %s."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Missing plugin:"
+msgstr ""
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js
+msgid "Module Data for the Router"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid ""
+"Most commonly this means that a port has its primary VLAN (PVID) set to a "
+"different VLAN than its untagged egress VLAN — a combination that is allowed "
+"by 802.1Q but very rarely intentional."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid ""
+"Must match the nft table family that holds the set, as shown by nft list "
+"sets."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "New folder name"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "No access"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid ""
+"No bridge eligible for switch-style configuration was found. This view "
+"requires a bridge with VLAN filtering enabled (explicitly or implicitly via "
+"bridge-vlan sections) whose member ports are all physical ethernet or DSA "
+"switch ports. Bridges containing wireless, tunnel, VLAN sub-interfaces or "
+"other virtual members are intentionally excluded."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "No managed switch found"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "No ports are configured on this bridge."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "No self-generated addresses found"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "No subdirectories"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Noise margin"
+msgstr ""
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js
+msgid ""
+"Not known yet: the router has not read the module, and the module could not "
+"tell whether the board has its own EEPROM chip."
+msgstr ""
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+msgid "Not signed: a private build, or a file with a language built in."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgctxt "invalid tag combinations may cause crashes"
+msgid "Note: invalid %s combinations may cause dnsmasq to crash silently."
+msgstr ""
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js
+msgid "On (default)"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "One of them has an IPv4 address outside the DHCP pools."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "One of them ignores the host."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Only forget leases of devices which are gone."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Only one of them has an IPv4 address."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Or \"These %s set this %s\"."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Others"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Others only"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Owner & group"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Owner & group: read/write"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Owner & group: read/write, others: read-only"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Owner only"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Owner only: read/write"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Owner: read/write, others: read-only"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Passwords do not match."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Pink"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Please contact your administrator."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Please enter a VLAN ID between %d and %d."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Please review the configuration via the legacy"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Port \"%s\" already has VLAN %d as its native (untagged) VLAN."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid ""
+"Port \"%s\" has the primary VLAN flag together with tagged egress on VLAN %d "
+"(PVID ≠ untagged VLAN)."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Port \"%s\" is both tagged and untagged on VLAN %d."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid ""
+"Port \"%s\" is configured as untagged on more than one VLAN (%d and %d)."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid ""
+"Port \"%s\" is the primary VLAN on VLAN %d but has no untagged egress (PVID "
+"≠ untagged VLAN)."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Port specification \"%s\" on VLAN %d cannot be parsed."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Preferred client ID"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Prefix named (IPv6) options with %s."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgctxt "prepend a tag with ! to invert their meaning"
+msgid ""
+"Prepend a %s with %s to invert their domain of application, e.g. to send "
+"options to a host lacking a %s."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js
+msgid "Processing error on a read (result 1)"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Provider"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Purple"
+msgstr ""
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_flash.js
+msgid "Reads the whole image and checks it, about 10 s. Nothing is written."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Red"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Remove VLAN %d"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Remove VLAN %d as tagged from all selected ports"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Remove VLAN %d as tagged from selected ports that have it"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Remove VLAN %d as untagged (native) from all selected ports"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Remove VLAN %d as untagged (native) from selected ports that have it"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Remove VLAN %d?"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Renew lease"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid ""
+"Router Lifetime published in <abbr title=\"Router Advertisement, ICMPv6 Type "
+"134\">RA</abbr> messages. 0 means that this router is not a default router. "
+"Values above 9000 seconds might not work with some older hosts."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "SAE-EXT-KEY (SAE-GDH)"
+msgstr ""
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js
+msgid ""
+"SPI NOR flash, %s: the boot loader, its settings, and one firmware image."
+msgstr ""
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js
+msgid ""
+"SPI NOR flash, %s: the boot loader, its settings, and two firmware images — "
+"one runs, the other waits. Inspect reads what an image holds from the flash "
+"itself."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Select Directory"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Select Folder"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Select all ports"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Select all ports having VLAN %d assigned as tagged (%d)"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Select all ports having VLAN %d assigned as untagged / native (%d)"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Select one or more ports first"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Select one or more ports first."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Select ports"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid ""
+"Selects the <abbr title=\"DHCP Unique Identifier\">DUID</abbr> to send when "
+"requesting DHCPv6."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid ""
+"Selects the client identifier (DHCP option 61) to send when requesting DHCP."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Self-generated IPv6 Addresses"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid ""
+"Signal Transition Disable (WPA3 Specification v3.5 section 13) so that a "
+"client which has connected once no longer downgrades to a weaker security "
+"mode for this SSID. The advertised bitmap is derived from the encryption "
+"mode."
+msgstr ""
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+msgid "Signed by the Peter-Pon project."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Source MAC address (range)"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Speed"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Static"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Static (kernel: none)"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Supported link speeds: %s"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Switch / VLAN Configuration"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Switch/VLAN config"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "System log size"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "The LED stays in the configured default state, on or off."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "The MAC address %h is already used by another static lease."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js
+msgid ""
+"The OLT reads this software version, as the one that runs. Some OLTs accept "
+"only versions from their own ONTs. Find \"Software version\" on the "
+"operator's ONT web page (for example V5R019C10S125). Enter up to 14 "
+"characters. Disable this setting to send the model's value. Use \"\\xHH\" "
+"for bytes you cannot type and \"\\0\" for trailing padding."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid ""
+"The Switch / VLAN configuration view is new and still considered "
+"experimental. Bugs in this view may result in network misconfiguration that "
+"can leave your device unreachable over the network."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid ""
+"The bridge device \"%s\" has a VLAN configuration that this view cannot "
+"represent."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/gpon_keytext.js
+msgid ""
+"The change counter the OLT reads takes in its latest writes six seconds "
+"after the last one, as this model's does. The module itself applies every "
+"write at once."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "The default fw4 table uses inet (IPv4+6)."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "The device does not support being asked to renew; forget the lease"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid ""
+"The device has been asked to renew its lease; forget the lease without "
+"waiting for it"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid ""
+"The files are rewritten whenever a lease changes: a directory on volatile "
+"storage (e.g. under <code>/tmp</code>) avoids flash wear."
+msgstr ""
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
+msgid "The flash did not always store the boot settings at the first try"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid ""
+"The lease is forgotten at once and its address can be given to another "
+"device. The device itself is not told: if it is still connected, it keeps "
+"using the address until it renews its lease, which can cause address "
+"conflicts."
+msgstr ""
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
+msgid ""
+"The link to the router restarts. Keep this page open: the setting stays as "
+"soon as the module answers again."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "The modem is negotiating with the provider side."
+msgstr ""
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js
+msgid ""
+"The module data for the router is switched off (GPON > ONU Configuration > "
+"Module EEPROM): the router reads nothing from the module."
+msgstr ""
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js
+msgid ""
+"The module data for the router is switched off: the router reads nothing "
+"from the module."
+msgstr ""
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
+msgid ""
+"The module did not answer over the new link in time. It puts the setting "
+"back by itself."
+msgstr ""
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon_svg.js
+msgid "The operator set this service up for another port of its own ONT."
+msgstr ""
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon_svg.js
+msgid ""
+"The operator set this service up for another port of its own ONT. It reaches "
+"the router with VLAN %d."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid ""
+"The requested change conflicts with the existing native VLAN assignment of "
+"one or more selected ports. No change was made; a port cannot have the same "
+"VLAN as both native and tagged."
+msgstr ""
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/hood.js
+msgid ""
+"The router reads the identity only, no live values (GPON > ONU Configuration "
+"> Module EEPROM)."
+msgstr ""
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+msgid ""
+"The settings do not fit beside this firmware, so it can only be installed "
+"without them. To keep them, remove files you added and start again."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "The zone name is already used by another zone"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "There are no self-generated addresses"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "They filter which options apply to which hosts."
+msgstr ""
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_goi.js
+msgid ""
+"This board keeps its calibration in a flash block of its own, written in the "
+"factory. The module reads it there at every start and never changes it: "
+"nothing has to be stored or imported here."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "This device"
+msgstr ""
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+msgid "This file is signed with a key this module does not know."
+msgstr ""
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_slotjob.js
+msgid ""
+"This file was changed or damaged after it was signed. Download it again if "
+"you did not change it."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "This lease is static, but its configuration was not found"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Transition Disable"
+msgstr ""
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/pp_models.js
+msgid ""
+"Type the values of the operator's ONT on ONU Configuration › What the OLT "
+"sees."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Ultraviolet"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Unable to remove the lease: %s"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Unknown error"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Unnamed set"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Unsupported VLAN configuration"
+msgstr ""
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
+msgid "Upload limits from the OLT: %s"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Upload speed in use"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid ""
+"Use a speed compatible with your device, forcing a higher speed will result "
+"in the system setting a lower value, but one that is compatible with the "
+"network interface"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Use digits only. With a leading zero, use octal digits (0-7)."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgctxt "use the add button to add a new tag"
+msgid "Use the <em>%s</em> button to add a new %s."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Use the <em>Add</em> Button to add a new %s."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "VLAN"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "VLAN %d does not exist."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "VLAN %d is already configured."
+msgstr ""
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/connection.js
+msgid "VLAN %s: %s Mbit/s"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "VLAN ID %s is outside the valid range %d–%d."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "VLANs"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Violet"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "White"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Wi-Fi %d"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Wildcards (%s) allowed."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid ""
+"With inet, dnsmasq uses the UCI family option if set, otherwise infers it "
+"from the set name or type."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid ""
+"With ip or ip6, dnsmasq adds only IPv4 or IPv6 addresses to the set, "
+"respectively."
+msgstr ""
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/view/gpon/config_onu.js
+msgid "Without an EEPROM chip on the board, the router reads: %s"
+msgstr ""
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
+msgid ""
+"Writes that needed another try, over all starts: %d. The settings are sound "
+"now. Keep a backup on a PC (System > Backup / Flash Firmware). If the number "
+"grows, send us a PON Logger report."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "Yellow"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid ""
+"You are about to remove VLAN %d%s. This will also remove the VLAN from every "
+"port that currently has it assigned (tagged or untagged)."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "You can enable VLAN filtering on a bridge from the"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "You do not have access to any page of this menu."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid ""
+"a DUID of an even number (20 to 260) of hexadecimal characters, optionally "
+"followed by \"%\" and an IAID of 1 to 8 hexadecimal characters"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgctxt "interfaces"
+msgid "all"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid ""
+"and either correct the unusual configuration or remove the offending VLAN "
+"assignments before returning here."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "custom"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "directories not browsable"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgctxt "when a specific tag is encountered"
+msgid ""
+"dnsmasq conditionally applies chosen DHCP options when a specific %s is "
+"encountered."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "execute-only"
+msgstr ""
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon_svg.js
+msgid "from another port of the operator's ONT"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "group"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid ""
+"kiB: Sets maximum log buffer size independently of maximum log file size; "
+"default is the same maximum as for the log file size"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid ""
+"kiB: Sets maximum log file and maximum log buffer size, unless maximum log "
+"buffer size is specified separately"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "label"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "label (optional)"
+msgstr ""
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon.js
+msgid "not known for this model: type the value of the operator's ONT"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "others"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "page."
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "read/execute"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "read/write"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "read/write/execute"
+msgstr ""
+
+#: package/luci-app-gpon/htdocs/luci-static/resources/tools/gpon_svg.js
+msgid ""
+"set up for another port of the operator's ONT; the VLAN rules of the "
+"router's port would change its VLAN"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "up"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "valid IPv4 address or address with prefix length"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "valid IPv4 netmask"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "valid MAC address range"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "valid multicast MAC address range"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "write-only"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "write/execute"
+msgstr ""
+
+#: package/luci-app-gpon/msgids/luci_core.js
+msgid "… and %d more."
 msgstr ""

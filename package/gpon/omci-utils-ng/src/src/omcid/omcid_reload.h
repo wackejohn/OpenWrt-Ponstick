@@ -45,11 +45,6 @@ struct omcid_cred {
 	u8   snb[8], pwb[36];
 	u8   outcome;                /* OMCID_CRED_* */
 };
-#define OMCID_IOC_GTC_SN_SET   0x80080313u   /* gtc_func_tbl nr 19 gtc_serial_number_set, 8 B in (7.5.1 abi; config_onu.c) */
-#define OMCID_IOC_GTC_SN_GET   0x40080314u   /* nr 20 gtc_serial_number_get, 8 B out */
-#define OMCID_IOC_GTC_PW_SET   0x80240315u   /* nr 21 gtc_password_set, 36 B in (XG-PON/XGS-PON Registration ID) */
-#define OMCID_IOC_GTC_PW_GET   0x40240316u   /* nr 22 gtc_password_get, 36 B out (XG-PON/XGS-PON Registration ID) */
-#define OMCID_IOC_PLOAM_STATE_GET 0x400c0604u   /* {curr, previous, elapsed_ms}, 12 B (gpon/gpon.h GPON_FIO_PLOAM_STATE_GET) */
 void omcid_cred_plan(struct omci_ctx *ctx, const struct omcid_cfg_io *io, struct omcid_cred *c);
 /* set the differing ones and read them back; c->outcome = how (OMCID_CRED_SET / _SET_LINE_OFF) or OMCID_CRED_FAILED */
 void omcid_cred_set(struct omci_ctx *ctx, struct omcid_cred *c, u8 how);
@@ -73,7 +68,8 @@ struct omcid_rr_res {
 	bool up;                                /* on again (read back), or never switched off */
 	bool retried;                           /* the switch-on needed its retry */
 	int  build_rc;                          /* ops->build's */
-	int  start_rc;                          /* omci_api_start's */
+	int  start_rc;                          /* plat_start's */
+	struct plat_started started;            /* what it waited for, when it switched the line on */
 	u32  dropped;                           /* step 4: frames the core queue still held (`pe 0`) dropped */
 	u32  took_ms;
 };
@@ -82,7 +78,7 @@ void omcid_rereg_run(struct omci_ctx *ctx, struct omcid_cred *cred, const struct
 const char *omcid_rr_line_word(const struct omcid_rr_res *r);
 
 void omcid_rereg_teardown(struct omci_ctx *ctx, struct mib *m);
-/* step 7 as a new process's start did it, in its order: the omci_api state zeroed (omci_ctx_open's memset), apply(user)
+/* step 7 as a new process's start did it, in its order: the omci_api state zeroed (omcid_ctx_init's memset), apply(user)
  * (the new configuration into ctx: -o / -i / -g, the template, ME 7's mode and boot snapshot), omci_api_init_seq
  * (capability, port map, GTC configuration, the event start, the mapper reset), mib_init_ex (the classes,
  * mib_reset(force): the template through the transform stage, the LCT ME, the snapshot). Returns the first failure (an

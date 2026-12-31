@@ -253,19 +253,77 @@ u32 fm_jffs2_resv_blocks(u32 blocks)
 	return 2 + (u32)(size / FM_BLOCK);
 }
 
-u32 fm_overlay_need(u32 alen, u32 blocks)
+/* About what n bytes (at most 4 KiB) take in one LZMA node: what repeats inside them, and every other byte at the bits their
+ * alphabet needs. Beside mkfs.jffs2: never less, at most half more */
+static u32 node_data(const u8 *d, u32 n)
 {
-	u32 n = fm_jffs2_resv_blocks(blocks);
-	if (alen) n += fm_jffs2_len(alen) / FM_BLOCK + (u32)(((u64)alen * FM_RESTORE_FACTOR + FM_BLOCK - 1) / FM_BLOCK);
+	static u16 last[1024];                         /* the last place (+ 1) these three bytes were seen at */
+	bool used[256] = { false };
+	u32 distinct = 0, lit = 1, bits = 0;
+	for (u32 i = 0; i < n; i++)
+		if (!used[d[i]]) used[d[i]] = true, distinct++;
+	while (1u << lit < distinct) lit++;
+	memset(last, 0, sizeof last);
+	for (u32 i = 0, len; i < n; i += len) {
+		len = 0;
+		for (u32 k = i; k < i + (len ? len : 1) && k + 3 <= n; k++) {
+			u16 *at = &last[((u32)(d[k] << 16 | d[k + 1] << 8 | d[k + 2]) * 2654435761u) >> 22];
+			if (k == i && *at)
+				while (i + len < n && len < 270 && d[*at - 1u + len] == d[i + len]) len++;
+			*at = (u16)(k + 1);
+		}
+		bits += len >= 3 ? 20 : lit;
+		if (len < 3) len = 1;
+	}
+	return MIN(n, (bits + 7) / 8);
+}
+
+/* An entry of the archive: its directory entry and a node with its owner and mode, each with an entry in their block's summary;
+ * then a file's data, a node per 4 KiB: tar writes in such pieces */
+u32 fm_files_len(const u8 *tar, u32 n)
+{
+	u64 sum = 0;
+	for (u32 o = 0;;) {
+		if (n - o < 512) return 0;
+		const u8 *h = tar + o;
+		if (!h[0]) return sum > 0xffffffffu ? 0xffffffffu : (u32)sum;
+		u32 size = 0, name = 0;
+		if (memcmp(h + 257, "ustar", 5)) return 0;
+		for (u32 i = 124; i < 135 && h[i]; i++) {
+			if (h[i] == ' ') continue;
+			if (h[i] < '0' || h[i] > '7') return 0;
+			size = size * 8 + h[i] - '0';
+		}
+		for (u32 i = 0; i < 100 && h[i]; i++)
+			name = h[i] == '/' && i < 99 && h[i + 1] ? 0 : name + 1;
+		bool file = h[156] == '0' || !h[156];
+		if (n - o - 512 < size) return 0;
+		o += 512;
+		if (file || h[156] == '2' || h[156] == '5') sum += 40 + 24 + 2 * name + 3 + 68 + 18;
+		for (u32 i = 0; file && i < size; i += 4096) sum += 68 + 18 + 3 + node_data(tar + o + i, MIN(size - i, 4096u));
+		u32 room = (size + 511) & ~511u;
+		if (n - o < room) return 0;
+		o += room;
+	}
+}
+
+u32 fm_settings_blocks(u32 alen, u32 files)
+{
+	return fm_jffs2_len(alen) / FM_BLOCK + (u32)(((u64)files + FM_BLOCK - 1) / FM_BLOCK);
+}
+
+u32 fm_overlay_need(u32 set, u32 blocks)
+{
+	u32 n = fm_jffs2_resv_blocks(blocks) + set;
 	return n > FM_OVERLAY_MIN_BLOCKS ? n : FM_OVERLAY_MIN_BLOCKS;
 }
 
-omng_fr fm_copy_decide(const struct fm_facts *f, u32 alen, s32 *target)
+omng_fr fm_copy_decide(const struct fm_facts *f, u32 set, s32 *target)
 {
-	return fm_write_decide(f, f->span, alen, target) | (f->span ? 0 : fm_refusals_common(f) & OMNG_FR_SPAN);
+	return fm_write_decide(f, f->span, set, target) | (f->span ? 0 : fm_refusals_common(f) & OMNG_FR_SPAN);
 }
 
-omng_fr fm_write_decide(const struct fm_facts *f, u32 span, u32 alen, s32 *target)
+omng_fr fm_write_decide(const struct fm_facts *f, u32 span, u32 set, s32 *target)
 {
 	omng_fr r = fm_refusals_common(f) & ~OMNG_FR_SPAN;
 	s32 t = f->running >= 0 ? 1 - f->running : -1;
@@ -283,7 +341,7 @@ omng_fr fm_write_decide(const struct fm_facts *f, u32 span, u32 alen, s32 *targe
 	r |= omng_fr_start(f->env_read, f->committed, t, false);
 	if (f->flash_bad[t]) r |= OMNG_FR_RETIRED;
 	u32 tsize = fm_slot_size(&f->lay, t);
-	if (span && (span > tsize || !fm_overlay_fits(alen, tsize - span))) r |= OMNG_FR_NO_FIT;
+	if (span && (span > tsize || !fm_overlay_fits(set, tsize - span))) r |= OMNG_FR_NO_FIT;
 	return r;
 }
 
@@ -420,7 +478,7 @@ omng_fr fm_refusals_layout(const struct fm_facts *f)
 	return r | omng_fr_start(f->env_read, f->committed, -1, true);
 }
 
-omng_fr fm_layout_decide(const struct fm_facts *f, bool single, u32 b, u32 alen, u8 *op)
+omng_fr fm_layout_decide(const struct fm_facts *f, bool single, u32 b, u32 set, u8 *op)
 {
 	omng_fr r = fm_refusals_layout(f);
 	*op = FM_OP_NONE;
@@ -437,7 +495,7 @@ omng_fr fm_layout_decide(const struct fm_facts *f, bool single, u32 b, u32 alen,
 		u64 s0 = single ? FM_FLASH_SIZE - FM_SLOT0_OFF : b - FM_SLOT0_OFF, s1 = single ? need : FM_FLASH_SIZE - b;
 		if (s0 < need || s1 < need) r |= OMNG_FR_NO_FIT;
 		/* a shrink carries the settings into the new, smaller overlay: it must hold them and their restore */
-		if (*op == FM_OP_SHRINK && s0 >= f->span && !fm_overlay_fits(alen, (u32)(s0 - f->span))) r |= OMNG_FR_NO_FIT;
+		if (*op == FM_OP_SHRINK && s0 >= f->span && !fm_overlay_fits(set, (u32)(s0 - f->span))) r |= OMNG_FR_NO_FIT;
 		if (!single && (f->lay.mks > s0 || f->lay.mks > s1)) r |= OMNG_FR_MKS;
 	}
 	return r;

@@ -975,7 +975,7 @@ void co_knob_host_link(void)
 	uget(OMNG_HOST_LINK_KEY, opt, sizeof opt);
 	int ch = omng_host_link_parse(opt);
 	if (ch < 0) {
-		co_logt("[lan]", "The link speed to the router is set to '%s', which is not auto, 1g or 2g5: the module uses automatic.",
+		co_logt("[lan]", "The link speed to the router is set to '%s', which is not auto, 1g, 2g5 or 2g5_aneg_off: the module uses automatic.",
 			opt);
 		ch = OMNG_HL_AUTO;
 	}

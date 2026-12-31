@@ -31,6 +31,10 @@ void omcid_place_olt_bp(struct omci_ctx *ctx, struct mib *mib, u8 action, u16 in
 /* R5, the join: is OLT bridge port `bp_inst` (class 47) one the last compile of THIS MIB joined to the router's bridge? Asked by
  * vtfd_update (omcid_me_vlan.c): an ALCL OLT's extra TCI 0 is not added to its list, which is the VLANs it brings and no more */
 bool omcid_place_joined(const struct mib *mib, u16 bp_inst);
+/* the VLANs with an address table of their own, at most max -> their number; and the VLAN operation (class << 16 | ME) the last
+ * compile left on the router's port, 0 = none it knows of */
+u32  omcid_place_own_tables(const struct mib *mib, u16 *vid, u32 max);
+u32  omcid_place_router_table(struct mib *mib);
 bool omcid_place_mc_tags(const struct mib *mib, u16 sub, u8 *us_ctrl, u16 *us_tci, u8 *ds_ctrl, u16 *ds_tci);
 bool omcid_place_me78_rows(const struct mib *mib, u16 inst, u8 (*rows)[16], u32 max, u32 *n, u32 *lan, u16 *drop, u32 *ndrop);
 u32  omcid_place_owner_rows(const struct mib *mib, u16 inst, u8 (*rows)[16], u32 max);
@@ -286,7 +290,6 @@ struct omcid_pl_map {
 	/* the T-CONTs with an Alloc-ID that no service's GEM port uses, with the GEM ports (outside every service) on them */
 	u32 ntc;
 	struct { u16 inst, alloc; u8 ngem; u16 gems[OMCID_PL_GEMS]; } tc[OMCID_PL_TC_MAX];
-	bool mc_owner_placed;
 };
 const struct omcid_pl_map *omcid_place_map(void);
 /* forget the model (every compile's start, a MIB rebuilt, the start) */

@@ -1095,7 +1095,7 @@ static void br_live(void)
 	memset(st, 0, sizeof st);
 	st[0] = 0xff;
 	env_invalidate();
-	b.lane = b.src == SFP_BR_SRC_LANE ? sfp_br_lane_env() : -1;
+	b.lane = b.src == SFP_BR_SRC_LANE ? sfp_br_host_link(false) : -1;
 	int got = b.src == SFP_BR_SRC_LANE && b.lane < 0 ? -1 : sfp_env_image(0, st, false, 0);
 	env_invalidate();
 	if (got < 0) {

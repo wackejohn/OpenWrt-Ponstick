@@ -85,6 +85,16 @@ _('The bit rate the module tells the router (EEPROM page A0h, in units of 100 Mb
 _('Speed shown to the router');
 _('The router links at 1 Gbit/s on a 2.5 Gbit/s port.');
 _('Sets the nominal bit rate of EEPROM page A0h (byte 12, in units of 100 Mbit/s), which a router may trust to choose its link speed.');
+// gpon.onu.host_link
+_('Automatic suits nearly every router. Choose a speed only when the link does not hold or settles at the wrong one.\n2.5 Gbit/s without auto-negotiation is for routers that do not negotiate at this speed. The module cannot tell then whether the link is up, and always shows it as up.\nThe router must run the same speed. A router that takes the speed from the module reads it when it starts: restart the router after the change, or set the speed on the router\'s port.\nThe change is a trial: if you do not keep it, because the module cannot be reached any more, it goes back by itself.');
+_('Link speed to the router');
+_('The link to the router does not come up, or comes up at the wrong speed.');
+_('Automatic follows the router: the module tries 2.5 Gbit/s and 1 Gbit/s until the link holds. A fixed speed ends that search and is also the speed the module shows the router in its EEPROM.');
+// sfp_eeprom.default.a0_enh_options
+_('The enhanced option flags (EEPROM page A0h, byte 93) tell the router which signals it can read over I2C. Bit 6 covers TX disable, bit 5 TX fault and bit 4 loss of signal. A router without the corresponding SFP pin polls over I2C. A failed read can appear as a fault and bring the link down.\nClearing a bit hides that state from routers without the pin. Routers with the pin are unaffected.\nFactory (empty, the default) uses the factory value, for example 0xE0 (bits 7, 6 and 5).\nThis setting has no effect if the board\'s own EEPROM chip responds to the router.');
+_('Status signals shown to the router');
+_('The router intermittently drops its link to the module on its own.');
+_('Sets the enhanced options of EEPROM page A0h (byte 93), which tell a router whose SFP cage lacks the TX fault and loss of signal pins to poll those states in page A2h instead.');
 // sfp_eeprom.default.write_protect
 _('A router can write into the module\'s EEPROM and so change the identity and settings it reads back. With protection on, the module refuses those writes; the router can still use the user area and switch the laser off. The original firmware leaves this off.');
 // sfp_eeprom.default.a0_source

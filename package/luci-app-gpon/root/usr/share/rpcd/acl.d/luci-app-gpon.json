@@ -60,6 +60,7 @@
 				"/usr/sbin/vlan-probe": [ "exec" ],
 				"/etc/init.d/pon-voip": [ "exec" ],
 				"/bin/pidof": [ "exec" ],
+				"/sbin/sysupgrade -n --test /tmp/firmware.bin": [ "exec" ],
 				"/usr/sbin/omng flash_map backup": [ "exec" ],
 				"/usr/sbin/omng flash_map backup --part uboot_env": [ "exec" ],
 				"/usr/sbin/omng flash_map backup --part uboot": [ "exec" ],
