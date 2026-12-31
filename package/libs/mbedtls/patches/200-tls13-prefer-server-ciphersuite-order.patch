@@ -1,0 +1,62 @@
+From: OpenWrt-Ponstick <noreply@github.com>
+Subject: [PATCH] tls13: honor server ciphersuite preference order
+
+OpenWrt ustream-ssl lists MBEDTLS_TLS1_3_CHACHA20_POLY1305_SHA256 first
+in default_ciphersuites_server[] so CPUs without hardware AES/GHASH
+acceleration (e.g. MIPS) avoid slow software AES-GCM.
+
+In Mbed TLS 3.6, ssl_tls13_select_ciphersuite() always iterates over the
+client's ClientHello list instead of conf->ciphersuite_list, ignoring
+conf->respect_cli_pref (which defaults to server preference for TLS 1.2).
+As a result desktop browsers always negotiate AES-GCM, throttling HTTPS
+uploads on 400 MHz MIPS devices by >4x.
+
+Honor server preference order when !ssl->conf->respect_cli_pref and
+ssl->conf->ciphersuite_list is configured.
+
+--- a/library/ssl_tls13_server.c
++++ b/library/ssl_tls13_server.c
+@@ -70,6 +70,43 @@ static void ssl_tls13_select_ciphersuite
+         return;
+     }
+ 
++    if (!ssl->conf->respect_cli_pref && ssl->conf->ciphersuite_list != NULL) {
++        for (const int *srv = ssl->conf->ciphersuite_list; *srv != 0; srv++) {
++            uint16_t id = (uint16_t) *srv;
++            int offered = 0;
++
++            for (const unsigned char *p = cipher_suites;
++                 p < cipher_suites_end; p += 2) {
++                if (MBEDTLS_GET_UINT16_BE(p, 0) == id) {
++                    offered = 1;
++                    break;
++                }
++            }
++            if (!offered) {
++                continue;
++            }
++
++            const mbedtls_ssl_ciphersuite_t *info =
++                ssl_tls13_validate_peer_ciphersuite(ssl, id);
++            if (info == NULL) {
++                continue;
++            }
++
++            if (psk_ciphersuite_id != 0) {
++                if (id != psk_ciphersuite_id) {
++                    continue;
++                }
++            } else if (psk_hash_alg != PSA_ALG_NONE) {
++                if (mbedtls_md_psa_alg_from_type((mbedtls_md_type_t) info->mac) !=
++                    psk_hash_alg) {
++                    continue;
++                }
++            }
++
++            *selected_ciphersuite_info = info;
++            return;
++        }
++    } else
+     for (const unsigned char *p = cipher_suites;
+          p < cipher_suites_end; p += 2) {
+         /*
