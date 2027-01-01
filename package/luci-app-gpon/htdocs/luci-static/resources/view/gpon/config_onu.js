@@ -446,6 +446,8 @@ return view.extend({
 				_('Select PON standard (active: %s). Reloads PON firmware and omcid.').format(curMode));
 			o.value('xgspon', _('XGS-PON (10G / 10G)'));
 			o.value('xgpon', _('XG-PON (10G / 2.5G)'));
+			if (pmRaw === 'gpon' || String(uci.get('gpon', 'onu', 'pon_mode') || '').toLowerCase() === 'gpon')
+				o.value('gpon', _('GPON (2.5G / 1.25G)'));
 			o.default = 'xgspon';
 			o.rmempty = false;
 			T(o, _('Selects the optical PON standard and firmware loaded into the PRX300 PON IP.\nSave & Apply reloads omcid and resets the PON interface.'));

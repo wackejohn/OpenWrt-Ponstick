@@ -277,6 +277,20 @@ int pon_hal_mbox_reset(u8 mode)
 		}
 	}
 	close(fd);
+	if (ret < 0) {
+		const char *ms = (mode == PON_HAL_MODE_GPON) ? "gpon\n" :
+				 (mode == PON_HAL_MODE_XGPON) ? "xgpon\n" :
+				 (mode == PON_HAL_MODE_XGSPON) ? "xgspon\n" : NULL;
+		if (ms) {
+			int dfd = open("/sys/kernel/debug/pon_mbox/mode", O_WRONLY | O_CLOEXEC);
+			if (dfd >= 0) {
+				ssize_t w = write(dfd, ms, strlen(ms));
+				close(dfd);
+				if (w > 0)
+					ret = 0;
+			}
+		}
+	}
 	return ret;
 }
 
@@ -2787,21 +2801,28 @@ void pon_hal_omci_ik_set(const u8 omci_ik[16])
 }
 static unsigned int g_omci_ifidx = 0u;
 
+static bool prx300_extract_uci_val(const char *line, const char *key, char *out, size_t cap);
+
 static u8 prx300_read_uci_pon_mode(void)
 {
 	FILE *f = fopen("/etc/config/gpon", "r");
-	char line[256];
+	char line[256], val[32];
 	u8 mode = PON_HAL_MODE_XGSPON;
 
 	if (!f)
 		return mode;
 	while (fgets(line, sizeof line, f)) {
-		if (strstr(line, "pon_mode")) {
-			if (strstr(line, "xgspon"))
+		const char *p = line;
+		while (*p == ' ' || *p == '\t')
+			p++;
+		if (*p == '#')
+			continue;
+		if (prx300_extract_uci_val(p, "option pon_mode", val, sizeof val)) {
+			if (strcmp(val, "xgspon") == 0)
 				mode = PON_HAL_MODE_XGSPON;
-			else if (strstr(line, "xgpon"))
+			else if (strcmp(val, "xgpon") == 0)
 				mode = PON_HAL_MODE_XGPON;
-			else if (strstr(line, "gpon"))
+			else if (strcmp(val, "gpon") == 0)
 				mode = PON_HAL_MODE_GPON;
 			break;
 		}

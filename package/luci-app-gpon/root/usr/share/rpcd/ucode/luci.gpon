@@ -464,8 +464,10 @@ function status() {
 	const now = mono();
 	if (status_cache && now - status_ts < 3) {
 		if (status_cache.platform == 'prx300') {
-			const mnl = readfile('/sys/module/pon_eth/parameters/mcast_no_learn');
-			status_cache.mcast_no_learn = (mnl != null) ? (match(trim(mnl), /^[1yY]/) ? 1 : 0) : null;
+			const prx = prx300_pon_status();
+			status_cache.pon_mode = prx.pon_mode;
+			status_cache.tx_disable = prx.tx_disable;
+			status_cache.mcast_no_learn = prx.mcast_no_learn;
 		}
 		return status_cache;
 	}

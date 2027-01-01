@@ -172,6 +172,23 @@ int plat_open(struct plat **out, struct omci_ctx *ctx)
 	memset(p, 0, sizeof *p);
 	p->omci_fd = -1;
 
+	if (pon_hal_is_active()) {
+		p->omci_fd = pon_hal_omci_sock_open(&p->is_pkt_sock);
+		omcid_sec_msk_hook_set(prx300_sec_msk_commit);
+	}
+	if (p->omci_fd < 0) {
+		p->omci_fd = kit_fibre();
+		if (p->omci_fd >= 0)
+			p->using_kit = true;
+	}
+	if (p->omci_fd < 0 && !p->using_kit) {
+		/* Allow kit_wire runs (where plat_fds/plat_omci_send are wrapped) to open cleanly on host. */
+		if (!pon_hal_is_active())
+			p->using_kit = true;
+		else
+			return PLAT_FAILED;
+	}
+
 	mode = pon_hal_is_active() ? pon_hal_pon_mode_get() : PON_HAL_MODE_XGSPON;
 	p->caps = (struct plat_caps){
 		.pon = mode == PON_HAL_MODE_GPON ? PLAT_PON_GPON :
@@ -190,23 +207,6 @@ int plat_open(struct plat **out, struct omci_ctx *ctx)
 		.reading_fails_get = false,
 		.id_at_boot = true,
 	};
-
-	if (pon_hal_is_active()) {
-		p->omci_fd = pon_hal_omci_sock_open(&p->is_pkt_sock);
-		omcid_sec_msk_hook_set(prx300_sec_msk_commit);
-	}
-	if (p->omci_fd < 0) {
-		p->omci_fd = kit_fibre();
-		if (p->omci_fd >= 0)
-			p->using_kit = true;
-	}
-	if (p->omci_fd < 0 && !p->using_kit) {
-		/* Allow kit_wire runs (where plat_fds/plat_omci_send are wrapped) to open cleanly on host. */
-		if (!pon_hal_is_active())
-			p->using_kit = true;
-		else
-			return PLAT_FAILED;
-	}
 
 	p->quarter_epoch_ms = mono_ms();
 	*out = p;
