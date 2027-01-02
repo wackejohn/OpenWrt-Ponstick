@@ -14,6 +14,8 @@ Usage: sh saturn_upgrade.sh [options] openwrt-...-erofs-sysupgrade.bin
   --dry-run          Validate hardware, image and plan without touching flash
   --sha256 HASH      Check the whole file against a trusted release SHA-256
   --no-activate      Leave U-Boot unchanged (default, boot from serial)
+  --try-once         Arm a one-shot self-reverting bootcmd (auto-reverts both
+                     env copies to stock before booting the target bank)
   --activate         Persist a direct bootcmd after read-back; no auto rollback
   --yes              Skip the confirmation prompt
   -h, --help         Show this message
@@ -46,6 +48,7 @@ while [ "$#" -gt 0 ]; do
 		--yes) yes=1 ;;
 		--no-activate) activate=0 ;;
 		--activate) activate=1 ;;
+		--try-once) activate=2 ;;
 		--sha256) shift; expected=${1:?missing SHA-256}; [ "${#expected}" = 64 ] || die "Invalid SHA-256" ;;
 		-*) die "Unknown option $1" ;;
 		*) [ -z "$image" ] || die "Only one image is allowed"; image=$1 ;;
@@ -347,6 +350,31 @@ install_bank() {
 		done
 		[ "$mirrored" = 1 ] || die "Boot copies disagree; check UART before rebooting"
 		echo "Persistent bootcmd selected $target. No automatic rollback."
+	elif [ "$activate" = 2 ]; then
+		check_env
+		# One-shot self-reverting boot: store the script in try_once (not
+		# bootcmd itself, avoiding hush UAF when setenv mutates bootcmd) so
+		# U-Boot restores stock bootcmd to BOTH redundant copies before bootm.
+		trycmd="setenv bootcmd $stockcmd; saveenv; saveenv; $bootcmd"
+		seq=$(fw_printenv -n try_once_seq 2>/dev/null || echo 0)
+		[ "$seq" = 1 ] && seq=2 || seq=1
+		fw_setenv try_once "$trycmd" || die "try_once update failed; check UART before rebooting"
+		fw_setenv bootcmd 'run try_once' || die "bootcmd update failed; check UART before rebooting"
+		fw_setenv try_once_seq "$seq" || die "env mirror failed; check UART before rebooting"
+		sync
+		[ "$(fw_printenv -n bootcmd)" = 'run try_once' ] &&
+		[ "$(fw_printenv -n try_once)" = "$trycmd" ] || die "try_once read-back failed; check UART"
+		mirrored=1
+		for n in 1 11; do
+			dd if="/dev/mtd$n" bs=131072 count=1 2>/dev/null |
+				dd bs=1 skip=5 2>/dev/null | tr '\000' '\n' |
+				grep -Fx 'bootcmd=run try_once' >/dev/null || mirrored=0
+			dd if="/dev/mtd$n" bs=131072 count=1 2>/dev/null |
+				dd bs=1 skip=5 2>/dev/null | tr '\000' '\n' |
+				grep -Fx "try_once=$trycmd" >/dev/null || mirrored=0
+		done
+		[ "$mirrored" = 1 ] || die "Boot copies disagree; check UART before rebooting"
+		echo "One-shot bootcmd armed for $target. Both env copies will self-revert to stock $active before bootm."
 	else
 		echo "Boot environment unchanged. Select $target manually over UART."
 	fi
@@ -539,6 +567,8 @@ args="console=ttyS0,115200 root=/dev/mtdblock$rootfs rootfstype=$fstype"
 bootcmd="run setparts && setenv bootargs $args \${mtdparts} && spi_nand read 0x85100000 $ko $len && spi_nand read 0x85000000 $dto 0x20000 && fdt addr 0x85000000 0x4000 && fdt set /chosen bootargs \"\${bootargs}\" && bootm 0x85100000 - 0x85000000"
 if [ "$activate" = 1 ]; then
 	echo "WARNING: --activate replaces bootcmd after verification. Keep serial access available."
+elif [ "$activate" = 2 ]; then
+	echo "NOTE: --try-once arms a one-shot boot into $target; U-Boot reverts both env copies to stock $active before bootm."
 fi
 if [ "$dry" = 1 ]; then
 	echo "DRY RUN: no detach, flash, activation or reboot."

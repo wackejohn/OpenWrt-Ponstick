@@ -84,14 +84,22 @@ nandwrite() {
     fi
     if [ -e corrupt ]; then echo x >"$3"; fi
 }
-fw_printenv() { cat "env.$2"; }
+fw_printenv() { [ -f "env.$2" ] && cat "env.$2"; }
 fw_setenv() {
     echo activation >>events
-    n=11
-    if [ -e first ]; then n=1; fi
-    : >first
-    printf '12345bootcmd=%s\000' "$2" >"dev/mtd$n"
     echo "$2" >"env.$1"
+    if [ -e env_next ] && [ "$(cat env_next)" = 1 ]; then
+        n=1; echo 11 >env_next
+    else
+        n=11; echo 1 >env_next
+    fi
+    {
+        printf '12345'
+        for ef in env.*; do
+            [ -f "$ef" ] || continue
+            printf '%s=%s\000' "${ef#env.}" "$(cat "$ef")"
+        done
+    } >"dev/mtd$n"
 }
 """
     (root / "upgrade").write_text(mocks + script)
@@ -197,3 +205,20 @@ for active, slot in [(4, "B"), (7, "A")]:
             assert (root / f"dev/mtd{i}").read_text() == "untouched\n"
         assert not list((root / "tmp").iterdir())
         print(f"{board}: Stock mtd{active} -> OpenWrt {slot} verified")
+
+    # Verify --try-once one-shot self-reverting bootcmd mirrors try_once + bootcmd to both mtd1 and mtd11
+    with tempfile.TemporaryDirectory() as d:
+        root = Path(d)
+        setup(active)
+        rid = 11 - active
+        result = invoke("--yes", "--try-once")
+        assert "One-shot bootcmd armed" in result
+        assert (root / "env.bootcmd").read_text().strip() == "run try_once"
+        try_once = (root / "env.try_once").read_text().strip()
+        assert try_once.startswith(f"setenv bootcmd {stockcmd}; saveenv; saveenv; ")
+        assert f"root=/dev/mtdblock{rid}" in try_once
+        for n in (1, 11):
+            blob = (root / f"dev/mtd{n}").read_bytes()
+            assert b"bootcmd=run try_once\x00" in blob
+            assert f"try_once={try_once}\x00".encode() in blob
+        print(f"{board}: --try-once Stock mtd{active} -> OpenWrt {slot} verified")
