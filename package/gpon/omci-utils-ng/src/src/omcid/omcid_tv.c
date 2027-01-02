@@ -766,6 +766,10 @@ static void choice_json(const struct omcid_rb_ops *rb, const struct omcid_pl_map
 		rb->str(rb->u, "router_vid", "untagged");
 	else
 		rb->u32(rb->u, "router_vid", m->intent.mc_vid);
+	if (!m->intent.mc_off && !m->intent.mc_untag && m->intent.mc_pcp >= 0 && m->intent.mc_pcp <= 7)
+		rb->u32(rb->u, "router_pcp", (u32)m->intent.mc_pcp);
+	if (!m->intent.mc_off && !m->intent.mc_untag && m->intent.mc_olt_vid > 0u)
+		rb->u32(rb->u, "olt_vid", m->intent.mc_olt_vid);
 	rb->boolean(rb->u, "in_force", m->tv_placed || m->tv_off);
 	if (m->tv_st.why[0] && m->tv_st.reason)
 		rb->str(rb->u, "reason", m->tv_st.reason);
@@ -846,6 +850,8 @@ static void tv_json(const struct omcid_rb_ops *rb)
 		snprintf(why, sizeof why, "the OLT's set-up has not been read yet");
 	}
 	rb->str(rb->u, "why", why);
+	if (m->compiled && m->intent.igmp_version >= 1u && m->intent.igmp_version <= 3u)
+		rb->u32(rb->u, "igmp_override", m->intent.igmp_version);
 	choice_json(rb, m);
 	choosable_json(rb, m);
 	rb->array_open(rb->u, "services");

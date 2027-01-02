@@ -663,6 +663,8 @@ static void map_json(const struct omcid_rb_ops *rb)
 			rb->table_open(rb->u, NULL);
 			vid_json(rb, "olt_vid", s->ds[k].olt_vid);
 			vid_json(rb, "router_vid", s->ds[k].router_vid);
+			if (s->ds[k].pcp >= 0)
+				rb->u32(rb->u, "pcp", (u32)s->ds[k].pcp);
 			rb->table_close(rb->u);
 		}
 		rb->array_close(rb->u);
@@ -812,6 +814,10 @@ static void map_json(const struct omcid_rb_ops *rb)
 			rb->str(rb->u, "router_vid", "untagged");
 		else
 			rb->u32(rb->u, "router_vid", m->intent.mc_vid);
+		if (!m->intent.mc_off && !m->intent.mc_untag && m->intent.mc_pcp >= 0 && m->intent.mc_pcp <= 7)
+			rb->u32(rb->u, "router_pcp", (u32)m->intent.mc_pcp);
+		if (!m->intent.mc_off && !m->intent.mc_untag && m->intent.mc_olt_vid > 0u)
+			rb->u32(rb->u, "olt_vid", m->intent.mc_olt_vid);
 		rb->boolean(rb->u, "placed", m->tv_placed || m->tv_off);
 		if (m->tv_placed)
 			vid_json(rb, "join_vid", m->tv_join);

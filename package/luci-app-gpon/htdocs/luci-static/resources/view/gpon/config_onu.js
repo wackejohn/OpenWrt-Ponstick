@@ -1302,10 +1302,22 @@ return view.extend({
 				kids.push.apply(kids, refusedLines('tvlan'));
 			}
 			if (mcVal !== '') {
-				const mc = svcLocal ? svcLocal.mcast : null;
-				kids.push(!mc ? placedLine(null, _('Multicast VLAN') + ':')
-					: (mc.placed === true) ? stLine('ok', _('Active.'), null, _('Multicast VLAN') + ':')
-					: stLine('wait', _('Pending OLT multicast provisioning.'), null, _('Multicast VLAN') + ':'));
+				const mc = svcLocal ? (svcLocal.tv || svcLocal.mcast) : null;
+				const mcMap = function(x) {
+					if (!x) return '';
+					if (x.router_vid === 'none') return _('not delivered');
+					const r = (x.router_vid === 'untagged') ? _('untagged')
+						: (x.router_vid != null ? 'VLAN ' + x.router_vid + (x.router_pcp != null ? '@' + x.router_pcp : '') : '');
+					const o = (x.olt_vid != null) ? 'VLAN ' + x.olt_vid : '';
+					return (o && r) ? (o + ' → ' + r) : r;
+				};
+				if (!mc)
+					kids.push(placedLine(null, _('Multicast VLAN') + ':'));
+				else if (mc.placed === true) {
+					const desc = mcMap(mc);
+					kids.push(stLine('ok', desc ? _('Active (%s).').format(desc) : _('Active.'), mc.why || null, _('Multicast VLAN') + ':'));
+				} else
+					kids.push(placedLine(mc, _('Multicast VLAN') + ':'));
 				kids.push.apply(kids, refusedLines('mc_vlan'));
 			}
 			if (/[0-9]/.test(mgmtVid)) {
