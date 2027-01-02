@@ -32192,3 +32192,33 @@ msgstr "组播经 %s 到达；路由器侧接收 %s。"
 
 msgid "Auto"
 msgstr "自动"
+
+msgid "Unicast Service"
+msgstr "单播业务"
+
+msgid "Internet & Services"
+msgstr "宽带与综合业务"
+
+msgid "local mgmt"
+msgstr "本机接管"
+
+msgid "Module (TR-069)"
+msgstr "本机管理 (TR-069)"
+
+msgid "Local · TR-069"
+msgstr "本机 · TR-069"
+
+msgid "Not reaching module"
+msgstr "未到达本机"
+
+msgid "Each coloured line shows one service: router VLAN left, module action middle, operator VLAN right. Point at a line for its fibre channels (GEM ports) and state."
+msgstr "每条彩色线表示一项业务：左侧为路由器侧 VLAN，中间为模块动作，右侧为运营商 OLT VLAN。将鼠标悬停在线条上可查看光纤通道（GEM 端口）和状态。"
+
+msgid "The router behind this module. Its VLAN numbers are on the left of each lane."
+msgstr "接在本模块后的路由器。其 VLAN 编号显示在每条线路的左侧。"
+
+msgid "The OLT at the other end of the fibre. Its VLAN numbers are on the right of each lane."
+msgstr "光纤另一端的 OLT。其 VLAN 编号显示在每条线路的右侧。"
+
+msgid "router: %s · operator: %s"
+msgstr "路由器：%s · 运营商：%s"

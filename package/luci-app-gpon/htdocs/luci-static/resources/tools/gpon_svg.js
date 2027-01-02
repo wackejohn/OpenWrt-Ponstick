@@ -679,8 +679,9 @@ function serviceLanes(map, o) {
 		const x = sides(svc), cut = x.cut, pv = x.pv, r = x.r, ov = x.ov;
 		const op0 = laneOp(r, ov);
 		const op = (kind === 'tv') ? ((op0 === 'add') ? 'remove' : (op0 === 'remove') ? 'add' : op0) : op0;
-		/* short: the title also names the service's box in the QoS diagram (tools/pp_qos.js); the tip says the rest */
-		const pn = purposeName(svc.purpose);
+		/* short: the title also names the service's box in the QoS diagram (tools/pp_qos.js); the tip says the rest.
+		 * A shared multi-VLAN GEM that merely includes TR069 mgmt_vid should not be titled solely as TR069. */
+		const pn = (svc.purpose === 'management' && ov.length > 1) ? _('Internet & Services') : purposeName(svc.purpose);
 		const ob = byOlt[String(svc.id)];
 		const title = (pn && kind !== 'tv') ? pn
 			: (kind === 'tv') ? _('Multicast (TV)')
@@ -745,8 +746,11 @@ function serviceLanes(map, o) {
 		const why = cut ? why0.text : null;
 		/* the owner's QinQ choices: each side's frame in words (the strips are drawn from qq), the module's two steps in the middle */
 		const qq = (cut || kind === 'tv') ? null : laneQinq(svc);
+		const tvPcp = (kind === 'tv' && r.length === 1 && Array.isArray(svc.ds) && svc.ds.length === 1 &&
+			typeof svc.ds[0].pcp === 'number' && svc.ds[0].pcp >= 0 && svc.ds[0].pcp <= 7) ? svc.ds[0].pcp : null;
+		const rtrLbl = cut ? ((svc.reason === 'owner_off') ? _('off') : '') : (tvPcp != null ? (sideText(r) + '@' + tvPcp) : sideText(r));
 		const lane = { id: String(svc.id), members: [ String(svc.id) ], kind: kind, tone: (kind === 'other') ? (tone++ % 3) : 0,
-			title: title, name: title, left: sideText(ov), right: cut ? ((svc.reason === 'owner_off') ? _('off') : '') : sideText(r), mid: cut ? _('not delivered') : vlanOp(op), op: op,
+			title: title, name: title, left: rtrLbl, right: sideText(ov), mid: cut ? _('not delivered') : vlanOp(op), op: op,
 			dir: (kind === 'tv') ? 'down' : 'both',
 			text: (pv.length && pv.every(function(k) { return /^[0-9]+$/.test(k); })) ? _('The operator carries this service on %s.').format(sideText(pv))
 				: laneSentence(kind, r, ov, op),
@@ -754,8 +758,8 @@ function serviceLanes(map, o) {
 			cut: cut, plan: plan, planHl: !!(bind && !bind.present), decision: decision, why: why,
 			aside: !!(cut && (svc.absent_uni || (why0 && why0.normal))) };
 		if (qq) {
-			lane.left = frameWords(qq.operator);
-			lane.right = frameWords(qq.router);
+			lane.left = frameWords(qq.router);
+			lane.right = frameWords(qq.operator);
 			lane.mid = qq.lines.join('; ');
 			lane.text = qq.sentence;
 			lane.qq = { kind: qq.kind, router: qq.router, operator: qq.operator, lines: qq.lines };
@@ -769,18 +773,18 @@ function serviceLanes(map, o) {
 		kind: 'lanes',
 		title: o.title || _('What the OLT provisioned'),
 		ends: [
-			Object.assign({ id: 'olt', icon: 'building', title: _('The operator'), subtitle: _('OLT'),
-				tip: _('The OLT at the other end of the fibre. Its VLAN numbers are on the left of each lane.') }, o.olt || {}),
+			Object.assign({ id: 'lan', icon: 'router', title: _('The router'), subtitle: _('Ethernet'),
+				tip: _('The router behind this module. Its VLAN numbers are on the left of each lane.') +
+					((map && map.double_tagged === 'dropped') ? '\n' + _('Double-tagged frames from the router that no service names are dropped, as the OLT set it up.') : '') }, o.router || {}),
 			Object.assign({ id: 'onu', icon: 'stick', title: _('This module'), subtitle: _('GPON module'),
 				tip: _('Between the two sides the module keeps, adds, changes or removes the VLAN tag, as each lane shows.') }, o.onu || {}),
-			Object.assign({ id: 'lan', icon: 'router', title: _('The router'), subtitle: _('Ethernet'),
-				tip: _('The router behind this module. Its VLAN numbers are on the right of each lane.') +
-					((map && map.double_tagged === 'dropped') ? '\n' + _('Double-tagged frames from the router that no service names are dropped, as the OLT set it up.') : '') }, o.router || {})
+			Object.assign({ id: 'olt', icon: 'building', title: _('The operator'), subtitle: _('OLT'),
+				tip: _('The OLT at the other end of the fibre. Its VLAN numbers are on the right of each lane.') }, o.olt || {})
 		],
-		links: [ Object.assign({ label: _('fibre'), style: 'fibre' }, o.fibre || {}), Object.assign({ label: _('cable'), style: 'solid' }, o.cable || {}) ],
+		links: [ Object.assign({ label: _('cable'), style: 'solid' }, o.cable || {}), Object.assign({ label: _('fibre'), style: 'fibre' }, o.fibre || {}) ],
 		lanes: lanes,
 		titles: titles,
-		heads: [ _('What the OLT set up'), _('What the module does'), _('What the router gets') ],
+		heads: [ _('What the router gets'), _('What the module does'), _('What the OLT set up') ],
 		empty: o.empty || _('No service is set up yet.')
 	};
 	spec.desc = o.desc || lanes.map(function(l) { return l.title + ': ' + l.text; }).join(' ') || spec.empty;
@@ -830,29 +834,28 @@ function laneLayout(spec, width) {
 		const midW = Math.min(cw - 16, Math.max(40, textWidth(l.mid || '', LANE.PILL, true) + 18));
 		ly.mid = { x: xs[1], w: midW, lines: wrap(l.mid || '', midW - 10, LANE.PILL, true) };
 		const room = function(a, b) { return Math.max(24, (b - a) - midW / 2 - 18); };
-		const lw = Math.min(room(lx[0], xs[1]), textWidth(l.left || '', LANE.PILL, true) + 18);
-		const rtxt = l.right || ((l.cut && spec && spec.change && spec.change[l.id]) ? _('off') : '');
-		const rw = Math.min(room(xs[1], lx[1]), textWidth(rtxt, LANE.PILL, true) + 18);
+		const ltxt = l.left || ((l.cut && spec && spec.change && spec.change[l.id]) ? _('off') : '');
+		const lw = Math.min(room(lx[0], xs[1]), textWidth(ltxt, LANE.PILL, true) + 18);
+		const rw = Math.min(room(xs[1], lx[1]), textWidth(l.right || '', LANE.PILL, true) + 18);
 		ly.x0 = lx[0];
 		ly.x2 = lx[1];
-		ly.left = { x: (lx[0] + xs[1] - midW / 2) / 2, w: lw, lines: wrap(l.left || '', lw - 10, LANE.PILL, true) };
-		ly.right = { x: (xs[1] + midW / 2 + lx[1]) / 2, w: rw, lines: wrap(rtxt, rw - 10, LANE.PILL, true) };
+		ly.left = { x: (lx[0] + xs[1] - midW / 2) / 2, w: lw, lines: wrap(ltxt, lw - 10, LANE.PILL, true) };
+		ly.right = { x: (xs[1] + midW / 2 + lx[1]) / 2, w: rw, lines: wrap(l.right || '', rw - 10, LANE.PILL, true) };
 		/* a pill's text wraps and the pill grows: the lane line moves down by half the growth, what is under it by all of it */
 		const grow = (Math.max(1, ly.left.lines.length, ly.right.lines.length, ly.mid.lines.length) - 1) * LANE.CAPLINE;
 		ly.lineY = y + 34 + grow / 2;
-		/* one caption under each third — the OLT's plan, the module's decision, what the router gets (a cut lane:
-		 * why it gets nothing) — each wrapped inside its third; the lane grows by the lines of its longest one */
+		/* one caption under each third — what the router gets (left), the module's decision (middle), the OLT's plan (right) */
 		const third = Math.max(40, (lx[1] - lx[0]) / 3 - 8);
 		ly.capY = ly.lineY + 24 + grow / 2;
 		ly.caps = [
-			{ x: ly.left.x, lines: wrap(l.plan || '', third, LANE.CAP), hl: !!l.planHl },
+			{ x: ly.left.x, lines: wrap(l.cut ? (l.why || '') : '', third, LANE.CAP), hl: false, rate: !l.cut },
 			{ x: xs[1], lines: wrap(l.decision || '', third, LANE.CAP), hl: true },
-			{ x: ly.right.x, lines: wrap(l.cut ? (l.why || '') : '', third, LANE.CAP), hl: false, rate: !l.cut }
+			{ x: ly.right.x, lines: wrap(l.plan || '', third, LANE.CAP), hl: !!l.planHl }
 		];
 		ly.rateLines = (!l.cut && textWidth(RATE_SAMPLE, LANE.CAP) > third) ? 2 : 1;
 		const capN = Math.max.apply(null, ly.caps.map(function(c) { return c.rate ? ly.rateLines : Math.max(1, c.lines.length); }));
 		ly.third = third;
-		ly.cutX = xs[1] - midW / 2;
+		ly.cutX = xs[1] + midW / 2;
 		ly.text = wrap(l.text || '', W - 2 * E0 - LANE.INDENT, LANE.SENT);
 		ly.textY = ly.lineY + 46 + grow / 2 + (capN - 1) * LANE.CAPLINE;
 		ly.h = 34 + 46 + grow + (capN - 1) * LANE.CAPLINE + Math.max(0, ly.text.length - 1) * LANE.LINE + 22;
@@ -876,14 +879,13 @@ function laneLayout(spec, width) {
  * operator is on the left in every page (the drawing stays left-to-right, ppt.coords) */
 function qqLayout(ly, l, spec, W, xs, lx) {
 	const y = ly.y, act = !!(spec && spec.change && spec.change[l.id]), pen = act ? 27 : 0;
-	const qa = [ '◂ ' + l.qq.lines[0], l.qq.lines[1] + ' ▸' ];
-	const ow = frameLayout(l.qq.operator, 'full').w + 12, rw = frameLayout(l.qq.router, 'full').w + 12;
+	const qa = [ l.qq.lines[0] + ' ▸', '◂ ' + l.qq.lines[1] ];
+	const rw = frameLayout(l.qq.router, 'full').w + 12, ow = frameLayout(l.qq.operator, 'full').w + 12;
 	const half = xs[1] - lx[0];
 	const midText = Math.max(textWidth(qa[0], LANE.PILL, true), textWidth(qa[1], LANE.PILL)) + 24;
 	const want = Math.min(midText, 300, (lx[1] - lx[0]) / 3);
-	/* side by side: both strips inside their room (laneLayout's: from the lane's end to 18 px short of the middle pill) and the
-	 * pencil inside the drawing */
-	const wide = 2 * (half - 18 - Math.max(ow, rw)) >= want && (xs[1] + want / 2 + lx[1]) / 2 + rw / 2 + pen <= W - LANE.EDGE;
+	/* side by side: both strips inside their room and the pencil inside the drawing */
+	const wide = 2 * (half - 18 - Math.max(ow, rw + pen)) >= want;
 	const midW = wide ? want : Math.min(midText, lx[1] - lx[0] - 16);
 	const l1 = wrap(qa[0], midW - 20, LANE.PILL, true), l2 = wrap(qa[1], midW - 20, LANE.PILL);
 	const midH = 26 + (l1.length + l2.length - 1) * LANE.CAPLINE;
@@ -893,32 +895,31 @@ function qqLayout(ly, l, spec, W, xs, lx) {
 	ly.x2 = lx[1];
 	let up, down;
 	if (wide) {
-		/* what reaches past a one-line pill (22 px), above and below the lane: the strip pills are 34 px high */
 		up = down = Math.max(17, midH / 2) - 11;
 		ly.lineY = y + 34 + up;
-		ly.left = { x: (lx[0] + xs[1] - midW / 2) / 2, y: ly.lineY, w: ow, tags: l.qq.operator, data: 'full', lines: [] };
-		ly.right = { x: (xs[1] + midW / 2 + lx[1]) / 2, y: ly.lineY, w: rw, tags: l.qq.router, data: 'full', lines: [] };
+		ly.left = { x: (lx[0] + xs[1] - midW / 2) / 2, y: ly.lineY, w: rw, tags: l.qq.router, data: 'full', lines: [] };
+		ly.right = { x: (xs[1] + midW / 2 + lx[1]) / 2, y: ly.lineY, w: ow, tags: l.qq.operator, data: 'full', lines: [] };
 	}
 	else {
 		const rowY = y + 23 + 17;
 		ly.lineY = rowY + 17 + 8 + midH / 2;
 		up = ly.lineY - (y + 34);
 		down = midH / 2 - 11;
-		ly.left = { x: lx[0] + ow / 2, y: rowY, w: ow, tags: l.qq.operator, data: 'full', lines: [] };
-		ly.right = { x: lx[1] - pen - rw / 2, y: rowY, w: rw, tags: l.qq.router, data: 'full', lines: [] };
+		ly.left = { x: lx[0] + rw / 2, y: rowY, w: rw, tags: l.qq.router, data: 'full', lines: [] };
+		ly.right = { x: lx[1] - ow / 2, y: rowY, w: ow, tags: l.qq.operator, data: 'full', lines: [] };
 	}
 	const third = Math.max(40, (lx[1] - lx[0]) / 3 - 8);
 	const cx = wide ? [ ly.left.x, xs[1], ly.right.x ] : [ lx[0] + third / 2 + 4, xs[1], lx[1] - third / 2 - 4 ];
 	ly.capY = ly.lineY + 24 + down;
 	ly.caps = [
-		{ x: cx[0], lines: wrap(l.plan || '', third, LANE.CAP), hl: !!l.planHl },
+		{ x: cx[0], lines: [], hl: false, rate: true },
 		{ x: cx[1], lines: wrap(l.decision || '', third, LANE.CAP), hl: true },
-		{ x: cx[2], lines: [], hl: false, rate: true }
+		{ x: cx[2], lines: wrap(l.plan || '', third, LANE.CAP), hl: !!l.planHl }
 	];
 	ly.rateLines = (textWidth(RATE_SAMPLE, LANE.CAP) > third) ? 2 : 1;
 	const capN = Math.max.apply(null, ly.caps.map(function(c) { return c.rate ? ly.rateLines : Math.max(1, c.lines.length); }));
 	ly.third = third;
-	ly.cutX = xs[1] - midW / 2;
+	ly.cutX = xs[1] + midW / 2;
 	ly.text = wrap(l.text || '', W - 2 * LANE.EDGE - LANE.INDENT, LANE.SENT);
 	ly.textY = ly.lineY + 46 + down + (capN - 1) * LANE.CAPLINE;
 	ly.h = 34 + 46 + up + down + (capN - 1) * LANE.CAPLINE + Math.max(0, ly.text.length - 1) * LANE.LINE + 22;
@@ -1251,40 +1252,39 @@ function renderLanes(spec, width) {
 		if (l.status === 'warn' || l.status === 'err')
 			g.appendChild(el('circle', { 'class': 'dot ' + l.status, 'cx': LANE.EDGE + LANE.INDENT + textWidth(ly.title, LANE.TITLE, true) * 1.08 + 12, 'cy': ly.y + 11, 'r': 5 }));
 		if (l.cut) {
-			/* a service the OLT set up that the module does not deliver runs from the OLT and stops at the module */
-			g.appendChild(el('path', { 'class': 'lane-line cut', 'd': 'M' + x0 + ',' + y + ' L' + ly.cutX + ',' + y }));
-			g.appendChild(el('circle', { 'class': 'lane-stop', 'cx': x0, 'cy': y, 'r': 6 }));
-			g.appendChild(pill(ly.left, y, 'side'));
+			/* a service the OLT set up that the module does not deliver runs from the OLT (right) and stops at the module */
+			g.appendChild(el('path', { 'class': 'lane-line cut', 'd': 'M' + x2 + ',' + y + ' L' + ly.cutX + ',' + y }));
+			g.appendChild(el('circle', { 'class': 'lane-stop', 'cx': x2, 'cy': y, 'r': 6 }));
+			g.appendChild(pill(ly.right, y, 'side'));
 			g.appendChild(pill(ly.mid, y, 'stop'));
 			if (spec.onchange && spec.change && spec.change[l.id])
-				g.appendChild(actPill(ly.right, y, spec.change[l.id], function() { spec.onchange(l.id); }));
+				g.appendChild(actPill(ly.left, y, spec.change[l.id], function() { spec.onchange(l.id); }));
 		}
 		else {
 			g.appendChild(el('path', { 'class': 'lane-line' + ((l.op === 'unknown' || l.op === 'unset' || l.op === 'blocked') ? ' unknown' : ''), 'd': 'M' + x0 + ',' + y + ' L' + x2 + ',' + y }));
-			/* the live traffic: dots running along the lane, ↓ to the router above the centre line, ↑ to the operator
-			 * below it; off until setFlow() is given a rate — the page feeds it from its live poller */
+			/* the live traffic: dots running along the lane, ↓ from OLT (right) to router (left) above centre, ↑ from router to OLT below */
 			if (l.dir !== 'up')
-				g.appendChild(el('path', { 'class': 'lane-flow dn', 'data-lane': l.id, 'd': 'M' + x0 + ',' + (y - 1.5) + ' L' + x2 + ',' + (y - 1.5) }));
+				g.appendChild(el('path', { 'class': 'lane-flow dn', 'data-lane': l.id, 'd': 'M' + x2 + ',' + (y - 1.5) + ' L' + x0 + ',' + (y - 1.5) }));
 			if (l.dir === 'both')
-				g.appendChild(el('path', { 'class': 'lane-flow up', 'data-lane': l.id, 'd': 'M' + x2 + ',' + (y + 1.5) + ' L' + x0 + ',' + (y + 1.5) }));
+				g.appendChild(el('path', { 'class': 'lane-flow up', 'data-lane': l.id, 'd': 'M' + x0 + ',' + (y + 1.5) + ' L' + x2 + ',' + (y + 1.5) }));
 			g.appendChild(el('circle', { 'class': 'lane-stop', 'cx': x0, 'cy': y, 'r': 6 }));
 			g.appendChild(el('circle', { 'class': 'lane-stop', 'cx': x2, 'cy': y, 'r': 6 }));
 			if (l.dir === 'down')
-				g.appendChild(el('path', { 'class': 'lane-arrow', 'd': 'M' + (x2 - 22) + ',' + (y - 6) + ' L' + (x2 - 12) + ',' + y + ' L' + (x2 - 22) + ',' + (y + 6) }));
-			else if (l.dir === 'up')
 				g.appendChild(el('path', { 'class': 'lane-arrow', 'd': 'M' + (x0 + 22) + ',' + (y - 6) + ' L' + (x0 + 12) + ',' + y + ' L' + (x0 + 22) + ',' + (y + 6) }));
+			else if (l.dir === 'up')
+				g.appendChild(el('path', { 'class': 'lane-arrow', 'd': 'M' + (x2 - 22) + ',' + (y - 6) + ' L' + (x2 - 12) + ',' + y + ' L' + (x2 - 22) + ',' + (y + 6) }));
 			if (ly.qq) {
-				/* a QinQ lane: the frames at both ends, the module's two steps in the middle */
-				g.appendChild(framePill(ly.left));
+				/* a QinQ lane: router frame left, OLT frame right, module's two steps middle */
 				g.appendChild((spec.onchange && spec.change && spec.change[l.id])
-					? actOn(framePill(ly.right, 'act'), ly.right.x + ly.right.w / 2 + 16, ly.right.y, spec.change[l.id], function() { spec.onchange(l.id); })
-					: framePill(ly.right));
+					? actOn(framePill(ly.left, 'act'), ly.left.x + ly.left.w / 2 + 16, ly.left.y, spec.change[l.id], function() { spec.onchange(l.id); })
+					: framePill(ly.left));
+				g.appendChild(framePill(ly.right));
 				g.appendChild(qqPill(ly.mid, y));
 			}
 			else {
-				g.appendChild(pill(ly.left, y, 'side'));
-				g.appendChild((spec.onchange && spec.change && spec.change[l.id]) ? actPill(ly.right, y, spec.change[l.id], function() { spec.onchange(l.id); })
-					: pill(ly.right, y, 'side'));
+				g.appendChild((spec.onchange && spec.change && spec.change[l.id]) ? actPill(ly.left, y, spec.change[l.id], function() { spec.onchange(l.id); })
+					: pill(ly.left, y, 'side'));
+				g.appendChild(pill(ly.right, y, 'side'));
 				g.appendChild(pill(ly.mid, y, 'op'));
 			}
 		}
