@@ -1119,6 +1119,23 @@ function injectStyle() {
 		'.gpc-tv-ch { list-style:none; margin:.4em 0 .6em; padding:0 } .gpc-tv-ch > li { display:flex; flex-wrap:wrap; align-items:center; gap:.35em; margin:.25em 0 }',
 		'.gpc-tv-ch .gpa-icon { flex:0 0 auto; opacity:.8 }',
 		'.gpc-tv-set { width:auto; margin:.2em 0 .6em } .gpc-tv-set .td { padding:.25em 1.2em .25em 0 }',
+		'.gpc-vlans { width:100%; border-collapse:collapse; margin:.7em 0 .5em; font-size:.92em }',
+		'.gpc-vlans th { text-align:left; font-size:.82em; font-weight:600; color:var(--pp-muted-fg, #666); padding:.35em .6em .35em 0; border-bottom:1px solid var(--border-color-medium, #ccc) }',
+		'.gpc-vlans td { padding:.45em .6em .45em 0; border-bottom:1px solid var(--border-color-low, #e5e5e5); vertical-align:middle }',
+		'.gpc-vlans .gpc-v-sub { display:block; font-size:.82em; color:var(--pp-muted-fg, #666); margin-top:.1em }',
+		'.gpc-vlans .gpc-v-pill { display:inline-block; padding:.05em .45em; border-radius:calc(var(--fs-radius-base, 12px) * 6 / 12); font-size:.82em; border:1px solid var(--border-color-medium, #bbb); white-space:nowrap }',
+		'.gpc-vlans .gpc-v-act { font-family:monospace }',
+		'.gpc-vlans .gpc-v-ok { color:var(--pp-ok-fg, #2e7d32); border-color:currentColor }',
+		'.gpc-vlans .gpc-v-warn { color:var(--pp-warn-fg, #b26a00); border-color:currentColor }',
+		'.gpc-vlans .gpc-v-err { color:var(--pp-err-fg, #c62828); border-color:currentColor }',
+		'.gpc-vlans .gpc-v-info { color:var(--pp-info-fg, #1565c0); border-color:currentColor }',
+		'.gpc-vlans .gpc-v-edit { margin-left:.4em; padding:.05em .45em; font-size:.82em; cursor:pointer; border-radius:calc(var(--fs-radius-base, 12px) * 4 / 12); border:1px solid var(--border-color-medium, #bbb); background:none; color:inherit }',
+		'@media (max-width: 640px) { .gpc-vlans, .gpc-vlans tbody, .gpc-vlans tr, .gpc-vlans td { display:block; width:100% } .gpc-vlans thead { display:none }',
+		'  .gpc-vlans tr { padding:.45em 0; border-bottom:1px solid var(--border-color-low, #e5e5e5) } .gpc-vlans td { border-bottom:none; padding:.12em 0 }',
+		'  .gpc-vlans td[data-l]::before { content:attr(data-l) ": "; font-size:.85em; color:var(--pp-muted-fg, #666) } }',
+		'.gpc-tv-fields { display:flex; flex-wrap:wrap; gap:.6em 1em; margin:.4em 0 0 1.6em; align-items:flex-end }',
+		'.gpc-tv-fields label { display:block; font-size:.85em; font-weight:600; margin-bottom:.15em }',
+		'.gpc-tv-fields input, .gpc-tv-fields select { width:7.5em }',
 		'.gpc-choice { margin:0 0 .7em } .gpc-choice label { display:inline; font-weight:600 } .gpc-choice-note { margin:.1em 0 0 1.6em }',
 		'.gpc-choice .gpc-vid { width:7em; margin:.3em 0 0 1.6em; display:block }',
 		/* the delivery choices' frames: one column at the rows' end (router frame · ⇄ · operator frame), under its two heads; on a
@@ -1325,10 +1342,117 @@ function notInForceWhy(rec) {
 	return (rec && rec.why) || '';
 }
 
-/* the owner's TV choice from gpon.onu.mc_vlan: null = automatic · 'x' = not delivered · 'u' = untagged · N = VLAN N */
+/* the owner's TV choice from gpon.onu.mc_vlan: null = automatic · 'x' = not delivered · 'u' = untagged · N[@P][:M] */
 function tvChoiceOf(v) {
 	const t = (v == null) ? '' : String(v).trim();
-	return (t === '') ? null : (t === 'x') ? { choice: 'none' } : (t === 'u') ? { choice: 'untagged' } : /^[0-9]+$/.test(t) ? { choice: 'vlan', vid: +t } : null;
+	if (t === '')
+		return null;
+	if (t === 'x')
+		return { choice: 'none' };
+	if (t === 'u')
+		return { choice: 'untagged' };
+	const m = /^([0-9]+)(?:@([0-7]))?(?::([0-9]+))?$/.exec(t);
+	if (!m)
+		return null;
+	const vid = +m[1];
+	if (vid > 4094)
+		return null;
+	const pcp = (m[2] != null) ? +m[2] : null;
+	const olt = (m[3] != null) ? +m[3] : null;
+	if (olt != null && (olt < 1 || olt > 4094))
+		return null;
+	return { choice: 'vlan', vid: vid, pcp: pcp, olt: olt };
+}
+
+function tvChoiceEqual(a, b) {
+	if (!a && !b)
+		return true;
+	if (!a || !b || a.choice !== b.choice)
+		return false;
+	if (a.choice !== 'vlan')
+		return true;
+	return a.vid === b.vid && (a.pcp != null ? a.pcp : null) === (b.pcp != null ? b.pcp : null) &&
+		(a.olt != null ? a.olt : null) === (b.olt != null ? b.olt : null);
+}
+
+function tvChoiceWords(c) {
+	if (!c)
+		return _('automatic');
+	if (c.choice === 'none')
+		return _('not delivered');
+	if (c.choice === 'untagged')
+		return _('untagged (no VLAN)');
+	const dst = _('VLAN %d').format(c.vid) + (c.pcp != null ? '@' + c.pcp : '');
+	return (c.olt != null) ? _('VLAN %d → %s').format(c.olt, dst) : dst;
+}
+
+function tvChoiceToUci(c) {
+	if (!c || c.choice === 'auto')
+		return null;
+	if (c.choice === 'none')
+		return 'x';
+	if (c.choice === 'untagged')
+		return 'u';
+	return String(c.vid) + (c.pcp != null ? '@' + c.pcp : '') + (c.olt != null ? ':' + c.olt : '');
+}
+
+function fmtVidPcp(v, pcp) {
+	if (v === 'untagged' || v === 'u')
+		return _('untagged');
+	if (v === 'any')
+		return _('any VLAN');
+	if (v === 'none' || v === 'x')
+		return _('off');
+	const n = num(v);
+	if (n == null)
+		return '?';
+	if (n === 0)
+		return (pcp != null && pcp >= 0 && pcp <= 7) ? _('priority-tagged (@%d)').format(pcp) : _('priority-tagged');
+	return (pcp != null && pcp >= 0 && pcp <= 7) ? _('VLAN %d@%d').format(n, pcp) : _('VLAN %d').format(n);
+}
+
+/* Effective (olt_vid -> router_vid) rows for one service: drops shadowed identity rows (V -> V)
+ * whenever an explicit non-identity translation (? -> V) exists on the same service. */
+function effectiveSvcRows(sv) {
+	if (!sv)
+		return [];
+	const isMc = !!(sv.mc || sv.role === 'multicast' || sv.role === 'broadcast');
+	const us = Array.isArray(sv.us) ? sv.us : [];
+	const ds = Array.isArray(sv.ds) ? sv.ds : [];
+	const out = [];
+	const pushRow = function(ov, op, rv, rp) {
+		const ok = gsvg.vidKey(ov), rk = gsvg.vidKey(rv);
+		if (ok == null && rk == null)
+			return;
+		for (let i = 0; i < out.length; i++) {
+			if (out[i].ok === ok && out[i].rk === rk) {
+				if (out[i].op == null && op != null) out[i].op = op;
+				if (out[i].rp == null && rp != null) out[i].rp = rp;
+				return;
+			}
+		}
+		out.push({ ok: ok, rk: rk, ov: ov, rv: rv, op: op, rp: rp });
+	};
+	if (isMc) {
+		ds.forEach(function(r) {
+			pushRow(r ? r.olt_vid : null, null, r ? r.router_vid : null, num(r && r.pcp));
+		});
+		return out;
+	}
+	us.forEach(function(r) {
+		pushRow(r ? r.olt_vid : null, num(r && r.pcp), r ? r.router_vid : null, num(r && r.router_pcp));
+	});
+	ds.forEach(function(r) {
+		pushRow(r ? r.olt_vid : null, null, r ? r.router_vid : null, num(r && r.pcp));
+	});
+	const transOlt = {};
+	out.forEach(function(r) {
+		if (r.ok != null && r.rk != null && r.ok !== 'any' && r.ok !== r.rk)
+			transOlt[r.ok] = true;
+	});
+	return out.filter(function(r) {
+		return !(r.ok != null && r.rk != null && r.ok === r.rk && transOlt[r.ok]);
+	});
 }
 
 function ownerDelivery(uv, tv, v) {
@@ -1643,10 +1767,19 @@ return view.extend({
 			sec.appendChild(P(_('The OLT has not set up a service yet.'), 'gpa-muted'));
 			return this.quietLines(sec);
 		}
-		/* THE ACTION: the router-side VLAN of every unicast service the module delivers */
-		const wan = [], outer = [];
+		/* THE ACTION: the effective router-side VLAN of every unicast service the module delivers */
+		const wan = [], outer = [], mcWan = [];
 		svcs.forEach(function(sv) {
-			if (!sv || sv.mc || sv.role === 'multicast' || sv.role === 'broadcast' || sv.delivered !== 'yes')
+			if (!sv || sv.delivered !== 'yes')
+				return;
+			if (sv.mc || sv.role === 'multicast') {
+				effectiveSvcRows(sv).forEach(function(r) {
+					if (r.rk != null && mcWan.indexOf(r.rk) < 0)
+						mcWan.push(r.rk);
+				});
+				return;
+			}
+			if (sv.role === 'broadcast')
 				return;
 			/* the owner's outer VLAN S around the operator's V (delivery.choice stacked): the router sends "S around V", not V */
 			const so = (sv.delivery && sv.delivery.choice === 'stacked') ? num(sv.delivery.outer) : null, sv0 = num(sv.delivery && sv.delivery.olt_vid);
@@ -1655,10 +1788,9 @@ return view.extend({
 					outer.push([ so, sv0 ]);
 				return;
 			}
-			(Array.isArray(sv.us) ? sv.us : []).forEach(function(r) {
-				const k = gsvg.vidKey(r ? r.router_vid : null);
-				if (k != null && wan.indexOf(k) < 0)
-					wan.push(k);
+			effectiveSvcRows(sv).forEach(function(r) {
+				if (r.rk != null && wan.indexOf(r.rk) < 0)
+					wan.push(r.rk);
 			});
 		});
 		/* untagged first, then the VLANs in order ('p' = priority-tagged, 'any' = the module passes or sets every VLAN) */
@@ -1675,7 +1807,8 @@ return view.extend({
 			}
 			return gsvg.vlanText(wan) + ', ' + outer.map(qw).join(', ');
 		};
-		const wanText = (wan.length || outer.length) ? _('Router WAN: %s').format(wanWords()) : null;
+		const mcNote = mcWan.length ? _(' · Multicast: %s').format(gsvg.vlanText(mcWan)) : '';
+		const wanText = (wan.length || outer.length) ? (_('Router WAN: %s').format(wanWords()) + mcNote) : null;
 		sec.appendChild(E('div', { 'class': 'gpc-wan' + (wanText ? '' : ' gpc-wan-none'),
 			'title': wanText ? _('What the router\'s WAN interface uses for the services the module delivers. The module handles the operator\'s side.')
 				: _('No unicast service reaches the router both ways yet. The findings below name what is missing.') }, [
@@ -1705,7 +1838,7 @@ return view.extend({
 		const by = {};
 		this.stages().forEach(function(st) { by[st.id] = st.state; });
 		const olt = this.ctx().olt;
-		const spec = gsvg.serviceLanes(m, { flaps: flaps,
+		const spec = gsvg.serviceLanes(m, { flaps: flaps, platform: this.platform || 'falcon',
 			olt: { title: olt || _('The operator'), subtitle: olt ? _('the operator') : _('OLT'),
 				status: by.registered === 'ok' ? 'ok' : (by.registered === 'err' ? 'err' : null) },
 			fibre: { label: _('fibre'), style: 'fibre', status: by.light === 'err' ? 'err' : (by.light === 'warn' ? 'warn' : null) }
@@ -1720,64 +1853,170 @@ return view.extend({
 		const choosable = function(sv) {
 			return num(sv.delivery && sv.delivery.olt_vid) != null && (sv.delivered === 'yes' || sv.delivery.by === 'owner');
 		};
-		const titleOf = {};
-		(spec.lanes || []).forEach(function(l) { titleOf[l.id] = l.title; });
+		const titleOf = {}, laneOf = {};
+		(spec.lanes || []).forEach(function(l) { titleOf[l.id] = l.title; laneOf[l.id] = l; });
 		const uv = this.uciOk ? uci.get('gpon', 'onu', 'uvlan') : null, tv = this.uciOk ? uci.get('gpon', 'onu', 'tvlan') : null;
-		const rows = svcs.filter(function(sv) {
-			if (!sv || sv.mc || sv.role === 'multicast' || sv.role === 'broadcast')
-				return false;
-			return choosable(sv) ||
-				(sv.delivered === 'yes' && needWord(sv.router) && (gsvg.purposeName(sv.purpose) || num(sv.router && sv.router.pcp) != null));
-		});
-		if (rows.length)
-			sec.appendChild(E('ul', { 'class': 'gpc-needs' }, rows.map(function(sv) {
-				const title = titleOf[String(sv.id)] || gsvg.purposeName(sv.purpose) || _('Service', 'operator service');
-				const v = num(sv.delivery && sv.delivery.olt_vid);
-				/* the owner's outer tag in force (delivery.choice stacked, delivery.outer) */
+		const mcUci = this.uciOk ? (uci.get('gpon', 'onu', 'mc_vlan') || uci.get('gpon', 'onu', 'mcast_vlan')) : null;
+		const tvId = this.uciOk ? this.tvChoiceId() : null;
+		const lo = m.local || {};
+
+		/* Unified Effective VLAN & Service Table (unicast + multicast + broadcast) */
+		const tableRows = svcs.filter(function(sv) { return sv && !sv.absent_uni; });
+		if (tableRows.length) {
+			const tbody = E('tbody', {}, tableRows.map(function(sv) {
+				const id = String(sv.id);
+				const isMc = !!(sv.mc || sv.role === 'multicast');
+				const title = titleOf[id] || (isMc ? _('Multicast (TV)') : gsvg.purposeName(sv.purpose) || _('Service', 'operator service'));
+				const lane = laneOf[id] || null;
+				const eff = effectiveSvcRows(sv);
+				const gems = Array.isArray(sv.gems) && sv.gems.length ? ('GEM ' + sv.gems.join(', ')) : '';
+				const tconts = [];
+				(Array.isArray(sv.gem_ports) ? sv.gem_ports : []).forEach(function(g) {
+					const aid = num(g && g.tcont && g.tcont.alloc_id);
+					if (aid != null && tconts.indexOf(aid) < 0)
+						tconts.push(aid);
+				});
+				const svcSub = [ gems, tconts.length ? ('Alloc-ID ' + tconts.join(', ')) : '' ].filter(Boolean).join(' · ');
+
+				/* OLT side text */
 				const outerNow = (sv.delivery && sv.delivery.choice === 'stacked') ? num(sv.delivery.outer) : null;
-				/* the router's own VLAN carried inside the operator's (delivery.choice nested, router.vid) */
 				const nestNow = (sv.delivery && sv.delivery.choice === 'nested') ? num(sv.router && sv.router.vid) : null;
-				/* the router's untagged frames carried inside the operator's two VLANs (delivery.choice wrapped, stacked[0].inner) */
 				const wrapNow = (sv.delivery && sv.delivery.choice === 'wrapped') ? wrappedInner(sv) : null;
-				const now = (outerNow != null && v != null) ? qinqWords('stacked', v, outerNow, 'got')
-					: (nestNow != null && v != null) ? qinqWords('nested', nestNow, v, 'got')
-					: (wrapNow != null && v != null) ? qinqWords('wrapped', wrapNow, v, 'got')
-					: needWord(sv.router) || ((sv.delivered === 'no') ? _('not delivered') : _('not known yet'));
-				const li = E('li', {}, [ E('strong', {}, [ title + ':' ]), ' ', now ]);
-				if (!choosable(sv))
-					return li;
-				const owner = sv.delivery.by === 'owner';
-				li.appendChild(E('span', { 'class': 'gpa-muted gpa-small' }, [ ' · ', owner ? _('local setting') : _('as the OLT set it up') ]));
-				if (!self.uciOk)
-					return li;
-				/* staged but not applied yet: what the settings say differs from what omcid shows in force */
-				const st = ownerDelivery(uv, tv, v);
-				const inForce = owner ? { choice: sv.delivery.choice, vid: (sv.delivery.choice === 'wrapped') ? wrapNow : num(sv.router && sv.router.vid),
-					outer: num(sv.delivery.outer) } : null;
-				const same = (!st && !inForce) || (st && inForce && st.choice === inForce.choice &&
-					((st.choice !== 'vlan' && st.choice !== 'nested' && st.choice !== 'wrapped') || st.vid === inForce.vid) &&
-					(st.choice !== 'stacked' || st.outer === inForce.outer));
-				const lo = m.local || {};
-				const rec = !st ? null : (st.choice === 'untagged') ? ((lo.untag && num(lo.untag.olt_vid) === v) ? lo.untag : null)
-					: (Array.isArray(lo.tvlan) ? lo.tvlan.filter(function(t) {
-						/* a nested pair's row: olt_outer the operator's VLAN, olt_vid and router_vid the router's; a wrapped pair's:
-						 * olt_outer the operator's VLAN, olt_vid the inner one, router_vid untagged */
-						if (st.choice === 'nested')
-							return num(t.olt_outer) === v && num(t.router_vid) === st.vid;
-						if (st.choice === 'wrapped')
-							return num(t.olt_outer) === v && t.router_vid === 'untagged' && num(t.olt_vid) === st.vid;
-						return num(t.olt_vid) === v && num(t.olt_outer) == null && ((st.choice === 'none') ? t.router_vid === 'none'
-							: (st.choice === 'stacked') ? num(t.router_outer) === st.outer
-							: (num(t.router_outer) == null && num(t.router_vid) === (st.choice === 'tagged' ? v : st.vid)));
-					})[0] : null);
-				if (!same && rec && rec.placed === false)
-					li.appendChild(E('span', { 'class': 'gpc-pending', 'title': notInForceWhy(rec) }, [ ' → ', deliveryWords(st, v), ' ',
-						E('span', { 'class': 'gpa-small' }, [ _('(not in force)') ]) ]));
-				else if (!same)
-					li.appendChild(E('span', { 'class': 'gpc-pending' }, [ ' → ', st ? deliveryWords(st, v) : _('as the OLT set it up'), ' ',
-						E('span', { 'class': 'gpa-muted gpa-small' }, [ _('(after Save & Apply)') ]) ]));
-				return li;
-			})));
+				const v = num(sv.delivery && sv.delivery.olt_vid);
+
+				let oltText = '';
+				if (nestNow != null && v != null)
+					oltText = _('VLAN %d / %d').format(v, nestNow);
+				else if (wrapNow != null && v != null)
+					oltText = _('VLAN %d / %d').format(v, wrapNow);
+				else if (eff.length) {
+					const oParts = [];
+					eff.forEach(function(r) {
+						const t = fmtVidPcp(r.ov, r.op);
+						if (oParts.indexOf(t) < 0) oParts.push(t);
+					});
+					oltText = oParts.join(', ');
+				} else if (sv.plan && Array.isArray(sv.plan.vids) && sv.plan.vids.length) {
+					oltText = sv.plan.vids.map(function(x) { return fmtVidPcp(x, null); }).join(', ');
+				} else {
+					oltText = (lane && lane.left) || '—';
+				}
+
+				/* Action text */
+				let actText = (sv.delivered === 'no') ? _('off')
+					: (outerNow != null) ? _('QinQ −outer')
+					: (nestNow != null) ? _('QinQ +outer')
+					: (wrapNow != null) ? _('QinQ +2 tags')
+					: (lane && lane.mid) ? lane.mid : '—';
+
+				/* Router side text */
+				let rtrText = '';
+				if (sv.delivered === 'no')
+					rtrText = (sv.reason === 'owner_off') ? _('off') : _('not delivered');
+				else if (outerNow != null && v != null)
+					rtrText = qinqWords('stacked', v, outerNow, 'got');
+				else if (nestNow != null && v != null)
+					rtrText = fmtVidPcp(nestNow, null);
+				else if (wrapNow != null && v != null)
+					rtrText = _('untagged');
+				else if (eff.length) {
+					const rParts = [];
+					eff.forEach(function(r) {
+						const t = fmtVidPcp(r.rv, r.rp);
+						if (rParts.indexOf(t) < 0) rParts.push(t);
+					});
+					rtrText = rParts.join(', ');
+				} else {
+					rtrText = needWord(sv.router) || ((lane && lane.right) || '—');
+				}
+
+				/* Staged / pending check & edit button */
+				const rtrCell = [ E('span', {}, [ rtrText ]) ];
+				let pendingBadge = null;
+				if (isMc && self.uciOk) {
+					const stagedMc = tvChoiceOf(mcUci);
+					const tvCh = (self.tv && self.tv.choice) || null;
+					const appliedMc = !tvCh ? null : (tvCh.router_vid === 'none') ? { choice: 'none' }
+						: (tvCh.router_vid === 'untagged' || tvCh.router_vid === 'u') ? { choice: 'untagged' }
+						: (num(tvCh.router_vid) != null) ? { choice: 'vlan', vid: num(tvCh.router_vid), pcp: num(tvCh.router_pcp), olt: num(tvCh.olt_vid) } : null;
+					if (!tvChoiceEqual(stagedMc, appliedMc)) {
+						rtrCell.push(E('span', { 'class': 'gpc-v-sub gpc-pending' }, [ '→ ', tvChoiceWords(stagedMc), ' ', _('(after Save & Apply)') ]));
+						pendingBadge = [ 'warn', _('Pending') ];
+					} else if (tvCh && tvCh.in_force === false) {
+						rtrCell.push(E('span', { 'class': 'gpc-v-sub gpc-pending', 'title': notInForceWhy(tvCh) }, [ _('(not in force)') ]));
+						pendingBadge = [ 'warn', _('Not in force') ];
+					}
+					if (tvId === id)
+						rtrCell.push(E('button', { 'type': 'button', 'class': 'gpc-v-edit', 'title': _('Change how TV reaches the router'),
+							'click': function(ev) { ev.preventDefault(); self.chooseTv(); } }, [ '✎' ]));
+				} else if (!isMc && sv.role !== 'broadcast' && choosable(sv)) {
+					if (self.uciOk && v != null) {
+						const owner = sv.delivery.by === 'owner';
+						const st = ownerDelivery(uv, tv, v);
+						const inForce = owner ? { choice: sv.delivery.choice, vid: (sv.delivery.choice === 'wrapped') ? wrapNow : num(sv.router && sv.router.vid),
+							outer: num(sv.delivery.outer) } : null;
+						const same = (!st && !inForce) || (st && inForce && st.choice === inForce.choice &&
+							((st.choice !== 'vlan' && st.choice !== 'nested' && st.choice !== 'wrapped') || st.vid === inForce.vid) &&
+							(st.choice !== 'stacked' || st.outer === inForce.outer));
+						const rec = !st ? null : (st.choice === 'untagged') ? ((lo.untag && num(lo.untag.olt_vid) === v) ? lo.untag : null)
+							: (Array.isArray(lo.tvlan) ? lo.tvlan.filter(function(t) {
+								if (st.choice === 'nested')
+									return num(t.olt_outer) === v && num(t.router_vid) === st.vid;
+								if (st.choice === 'wrapped')
+									return num(t.olt_outer) === v && t.router_vid === 'untagged' && num(t.olt_vid) === st.vid;
+								return num(t.olt_vid) === v && num(t.olt_outer) == null && ((st.choice === 'none') ? t.router_vid === 'none'
+									: (st.choice === 'stacked') ? num(t.router_outer) === st.outer
+									: (num(t.router_outer) == null && num(t.router_vid) === (st.choice === 'tagged' ? v : st.vid)));
+							})[0] : null);
+						if (!same && rec && rec.placed === false) {
+							rtrCell.push(E('span', { 'class': 'gpc-v-sub gpc-pending', 'title': notInForceWhy(rec) }, [ '→ ', deliveryWords(st, v), ' ', _('(not in force)') ]));
+							pendingBadge = [ 'warn', _('Not in force') ];
+						} else if (!same) {
+							rtrCell.push(E('span', { 'class': 'gpc-v-sub gpc-pending' }, [ '→ ', st ? deliveryWords(st, v) : _('as the OLT set it up'), ' ', _('(after Save & Apply)') ]));
+							pendingBadge = [ 'warn', _('Pending') ];
+						}
+						rtrCell.push(E('button', { 'type': 'button', 'class': 'gpc-v-edit', 'title': _('Change how this service reaches the router: %s').format(title),
+							'click': function(ev) { ev.preventDefault(); self.chooseDelivery(sv, title); } }, [ '✎' ]));
+					}
+				}
+
+				/* Status / Source badge */
+				const isOwner = (sv.delivery && sv.delivery.by === 'owner') || (sv.decision === 'owner_override') ||
+					(isMc && lo.tv && lo.tv.placed === true);
+				let badgeCls = 'gpc-v-info', badgeTxt = _('Unknown');
+				if (pendingBadge) {
+					badgeCls = 'gpc-v-' + pendingBadge[0];
+					badgeTxt = pendingBadge[1];
+				} else if (sv.delivered === 'yes') {
+					badgeCls = 'gpc-v-ok';
+					badgeTxt = isOwner ? _('Active · Local') : _('Active · OLT');
+				} else if (sv.delivered === 'no') {
+					badgeCls = (sv.reason === 'owner_off' || sv.reason === 'mgmt_vlan' || sv.reason === 'module_ip_host') ? 'gpc-v-info' : 'gpc-v-err';
+					badgeTxt = (sv.reason === 'owner_off') ? _('Disabled · Local') : _('Not delivered');
+				}
+
+				return E('tr', {}, [
+					E('td', { 'data-l': _('Service', 'operator service') }, [
+						E('strong', {}, [ title ]),
+						svcSub ? E('span', { 'class': 'gpc-v-sub' }, [ svcSub ]) : ''
+					]),
+					E('td', { 'data-l': _('OLT VLAN') }, [ oltText ]),
+					E('td', { 'data-l': _('Action') }, [ E('span', { 'class': 'gpc-v-pill gpc-v-act' }, [ actText ]) ]),
+					E('td', { 'data-l': _('Router VLAN') }, rtrCell),
+					E('td', { 'data-l': _('Status'), 'title': sv.why || '' }, [ E('span', { 'class': 'gpc-v-pill ' + badgeCls }, [ badgeTxt ]) ])
+				]);
+			}));
+			sec.appendChild(E('table', { 'class': 'gpc-vlans' }, [
+				E('thead', {}, [ E('tr', {}, [
+					E('th', {}, [ _('Service', 'operator service') ]),
+					E('th', {}, [ _('OLT VLAN') ]),
+					E('th', {}, [ _('Action') ]),
+					E('th', {}, [ _('Router VLAN') ]),
+					E('th', {}, [ _('Status') ])
+				]) ]),
+				tbody
+			]));
+		}
 		if (this.uciOk) {
 			spec.change = {};
 			svcs.forEach(function(sv) {
@@ -1785,7 +2024,6 @@ return view.extend({
 					spec.change[String(sv.id)] = _('Change how this service reaches the router: %s').format(titleOf[String(sv.id)] || gsvg.purposeName(sv.purpose) || _('Service', 'operator service'));
 			});
 			/* TV's own choice (gpon.onu.mc_vlan), on its lane too — where omcid says one can be in force, or one is set */
-			const tvId = this.tvChoiceId();
 			if (tvId != null)
 				spec.change[tvId] = _('Change how TV reaches the router');
 			spec.onchange = function(id) {
@@ -1802,7 +2040,7 @@ return view.extend({
 		if (m.router_point && m.router_point.source === 'routed')
 			sec.appendChild(P(_('The OLT set up these services on another port. The module delivers them to the router.'), 'gpa-muted gpa-small gpc-note'));
 		/* the local VLAN settings (ONU Configuration), only when set */
-		const lo = m.local || {}, local = [];
+		const local = [];
 		const vidOf = function(v) { return (v === 'untagged') ? _('untagged') : (v === 'none') ? _('off') : String(v); };
 		/* a setting omcid could not put in force says so here too (placed false) */
 		const nif = function(o) { return (o && o.placed === false) ? ' ' + _('(not in force)') : ''; };
@@ -1814,12 +2052,22 @@ return view.extend({
 			const qq = function(t) { return num(t.olt_outer) != null || num(t.router_outer) != null; };
 			const plain = lo.tvlan.filter(function(t) { return !qq(t); });
 			if (plain.length)
-				local.push(_('VLAN translation %s').format(plain.map(function(t) { return vidOf(t.router_vid) + '→' + vidOf(t.olt_vid) + nif(t); }).join(', ')));
+				local.push(_('VLAN translation %s').format(plain.map(function(t) {
+					const rp = num(t.router_pcp), op = num(t.olt_pcp);
+					const l = vidOf(t.router_vid) + (rp != null ? '@' + rp : '');
+					const r = vidOf(t.olt_vid) + (op != null ? '@' + op : '');
+					return l + '→' + r + nif(t);
+				}).join(', ')));
 			lo.tvlan.filter(qq).forEach(function(t) {
 				local.push(((num(t.olt_outer) != null && t.router_vid === 'untagged') ? qinqWords('wrapped', num(t.olt_vid), num(t.olt_outer), 'local')
 					: (num(t.olt_outer) != null) ? qinqWords('nested', num(t.router_vid), num(t.olt_outer), 'local')
 					: qinqWords('stacked', num(t.olt_vid), num(t.router_outer), 'local')) + nif(t));
 			});
+		}
+		if (lo.tv && lo.tv.router_vid != null) {
+			const tvR = vidOf(lo.tv.router_vid) + (num(lo.tv.router_pcp) != null ? '@' + num(lo.tv.router_pcp) : '');
+			const tvO = num(lo.tv.olt_vid) != null ? (num(lo.tv.olt_vid) + '→') : '';
+			local.push(_('Multicast VLAN %s').format(tvO + tvR) + nif(lo.tv));
 		}
 		if (lo.mgmt_vid != null)
 			local.push((lo.mgmt_delivered === false) ? _('management VLAN %d (not reaching the module)').format(lo.mgmt_vid) : _('management VLAN %d').format(lo.mgmt_vid));
@@ -2116,16 +2364,14 @@ return view.extend({
 		const tv = this.tv;
 		if (!this.uciOk || !tv || tv.present !== true || !Array.isArray(tv.services) || !tv.services.length || tv.services[0].service == null)
 			return null;
-		const set = uci.get('gpon', 'onu', 'mc_vlan') != null;
+		const set = (uci.get('gpon', 'onu', 'mc_vlan') || uci.get('gpon', 'onu', 'mcast_vlan')) != null;
 		return ((tv.choosable && (tv.choosable.ok === true || tv.choosable.off === true)) || set || tv.choice) ? String(tv.services[0].service) : null;
 	},
 
 	chooseTv: function() {
 		const self = this, tv = this.tv || {}, now = (tv.choosable && tv.choosable.now) || null;
 		const vlanOk = !!(tv.choosable && tv.choosable.ok === true), offOk = !!(tv.choosable && tv.choosable.off === true);
-		const svcs = (this.map && Array.isArray(this.map.services)) ? this.map.services : [];
-		const tvSvc = String((tv.services && tv.services[0] && tv.services[0].service) || '');
-		const cur = tvChoiceOf(uci.get('gpon', 'onu', 'mc_vlan'));
+		const cur = tvChoiceOf(uci.get('gpon', 'onu', 'mc_vlan') || uci.get('gpon', 'onu', 'mcast_vlan'));
 		const name = 'gpc-tvd';
 		const radio = function(val, label, note, extra, dis) {
 			const r = E('input', { 'type': 'radio', 'name': name, 'value': val, 'id': name + '-' + val });
@@ -2136,12 +2382,26 @@ return view.extend({
 			return E('div', { 'class': 'gpc-choice' }, [ r, ' ', E('label', { 'for': name + '-' + val }, [ label ]),
 				note ? E('div', { 'class': 'gpa-small gpa-muted gpc-choice-note' }, [ note ]) : '', extra || '' ]);
 		};
-		const vid = E('input', { 'type': 'number', 'min': '1', 'max': '4094', 'class': 'cbi-input-text gpc-vid', 'aria-label': _('Router VLAN') });
-		if (!vlanOk && !(cur && cur.choice === 'vlan'))
-			vid.disabled = true;
-		if (cur && cur.choice === 'vlan')
+		const vid = E('input', { 'type': 'number', 'min': '0', 'max': '4094', 'class': 'cbi-input-text', 'placeholder': '50', 'aria-label': _('Router VLAN') });
+		const pcp = E('select', { 'class': 'cbi-input-select', 'aria-label': _('Priority (PCP)') },
+			[ E('option', { 'value': '' }, [ _('Auto') ]) ].concat([0, 1, 2, 3, 4, 5, 6, 7].map(function(p) { return E('option', { 'value': String(p) }, [ '@' + p ]); })));
+		const olt = E('input', { 'type': 'number', 'min': '1', 'max': '4094', 'class': 'cbi-input-text', 'placeholder': _('optional'), 'aria-label': _('OLT Source VLAN') });
+		const fieldsDisabled = !vlanOk && !(cur && cur.choice === 'vlan');
+		vid.disabled = pcp.disabled = olt.disabled = fieldsDisabled;
+		if (cur && cur.choice === 'vlan') {
 			vid.value = String(cur.vid);
-		vid.addEventListener('focus', function() { const r = document.getElementById(name + '-vlan'); if (r && !r.disabled) r.checked = true; });
+			if (cur.pcp != null) pcp.value = String(cur.pcp);
+			if (cur.olt != null) olt.value = String(cur.olt);
+		}
+		const selVlan = function() { const r = document.getElementById(name + '-vlan'); if (r && !r.disabled) r.checked = true; };
+		vid.addEventListener('focus', selVlan);
+		pcp.addEventListener('focus', selVlan);
+		olt.addEventListener('focus', selVlan);
+		const extraFields = E('div', { 'class': 'gpc-tv-fields' }, [
+			E('div', {}, [ E('label', {}, [ _('Router VLAN') ]), vid ]),
+			E('div', {}, [ E('label', {}, [ _('Priority (PCP)') ]), pcp ]),
+			E('div', {}, [ E('label', {}, [ _('OLT Source VLAN') ]), olt ])
+		]);
 		const err = E('div', { 'class': 'gpc-err', 'aria-live': 'polite' });
 		const engine = !now ? null : now.untagged ? _('untagged') : (num(now.vid) != null) ? _('VLAN %d').format(num(now.vid)) : null;
 		const whyNoVlan = !vlanOk ? (notInForceWhy(tv.choosable) || '') : '';
@@ -2150,7 +2410,7 @@ return view.extend({
 			radio('auto', _('Automatic', 'delivery choice'), engine ? _('As the OLT set up the router\'s port. Now: %s.').format(engine) : _('As the OLT set up the router\'s port.')),
 			radio('untagged', _('Untagged', 'delivery choice'), vlanOk ? _('For a router port without VLANs.') : whyNoVlan, null,
 				!vlanOk && !(cur && cur.choice === 'untagged')),
-			radio('vlan', _('Another VLAN'), vlanOk ? _('The router receives TV and requests channels on this VLAN. The module translates it to the OLT\'s VLAN.') : whyNoVlan, vid,
+			radio('vlan', _('Specific VLAN / Translation'), vlanOk ? _('Translate downstream multicast to the router VLAN (optionally with priority @PCP and ISP source multicast VLAN, e.g. 50:45 or 43@5:40).') : whyNoVlan, extraFields,
 				!vlanOk && !(cur && cur.choice === 'vlan')),
 			radio('none', _('Do not deliver'), _('The router does not receive TV; its channel requests are not passed on.'), null,
 				!offOk && !(cur && cur.choice === 'none')),
@@ -2165,17 +2425,24 @@ return view.extend({
 			else if (c === 'untagged')
 				val = 'u';
 			else if (c === 'vlan') {
-				const n = +vid.value;
-				if (!/^[0-9]+$/.test(String(vid.value).trim()) || n < 1 || n > 4094) {
-					ppt.content(err, _('Enter a VLAN from 1 to 4094.'));
+				const vs = String(vid.value).trim();
+				const n = +vs;
+				if (!/^[0-9]+$/.test(vs) || n < 0 || n > 4094) {
+					ppt.content(err, _('Enter a VLAN from 0 to 4094.'));
 					return;
 				}
-				/* the router's VLAN must not already carry another service */
-				if (svcs.some(function(x) { return x && String(x.id) !== tvSvc && routerVids(x).indexOf(n) >= 0; })) {
-					ppt.content(err, _('VLAN %d already carries another service to the router.').format(n));
-					return;
+				const ps = String(pcp.value).trim();
+				const pv = ps !== '' ? +ps : null;
+				const os = String(olt.value).trim();
+				let ov = null;
+				if (os !== '') {
+					ov = +os;
+					if (!/^[0-9]+$/.test(os) || ov < 1 || ov > 4094) {
+						ppt.content(err, _('Enter an OLT source VLAN from 1 to 4094 (or leave empty).'));
+						return;
+					}
 				}
-				val = String(n);
+				val = tvChoiceToUci({ choice: 'vlan', vid: n, pcp: pv, olt: ov });
 			}
 			const bad = gpon.vKey('gpon.onu.mc_vlan')('onu', val == null ? '' : val);
 			if (bad !== true) {
@@ -2186,6 +2453,7 @@ return view.extend({
 				uci.unset('gpon', 'onu', 'mc_vlan');
 			else
 				uci.set('gpon', 'onu', 'mc_vlan', val);
+			uci.unset('gpon', 'onu', 'mcast_vlan');
 			return uci.save().then(function() {
 				dlg.close();
 				self.renderAll();
@@ -2201,21 +2469,20 @@ return view.extend({
 	 * not in force with omcid's reason — how TV reaches the router otherwise is the lane's to say */
 	tvChoiceLine: function() {
 		const tv = this.tv || {}, ch = tv.choice || null;
-		const staged = this.uciOk ? tvChoiceOf(uci.get('gpon', 'onu', 'mc_vlan')) : null;
+		const staged = this.uciOk ? tvChoiceOf(uci.get('gpon', 'onu', 'mc_vlan') || uci.get('gpon', 'onu', 'mcast_vlan')) : null;
 		const applied = !ch ? null : (ch.router_vid === 'none') ? { choice: 'none' }
 			: (ch.router_vid === 'untagged' || ch.router_vid === 'u') ? { choice: 'untagged' }
-			: (num(ch.router_vid) != null) ? { choice: 'vlan', vid: num(ch.router_vid) } : null;
-		const words = function(c) { return !c ? _('automatic') : (c.choice === 'none') ? _('not delivered') : (c.choice === 'untagged') ? _('untagged (no VLAN)') : _('VLAN %d').format(c.vid); };
-		const same = (!staged && !applied) || (staged && applied && staged.choice === applied.choice && staged.vid === applied.vid);
+			: (num(ch.router_vid) != null) ? { choice: 'vlan', vid: num(ch.router_vid), pcp: num(ch.router_pcp), olt: num(ch.olt_vid) } : null;
+		const same = tvChoiceEqual(staged, applied);
 		if (!same)
-			return E('p', { 'class': 'gpa-small gpc-pending', 'data-tv-choice': 'staged' }, [ _('TV to the router: %s').format(words(staged)), ' ',
+			return E('p', { 'class': 'gpa-small gpc-pending', 'data-tv-choice': 'staged' }, [ _('TV to the router: %s').format(tvChoiceWords(staged)), ' ',
 				E('span', { 'class': 'gpa-muted gpa-small' }, [ _('(after Save & Apply)') ]) ]);
 		if (!applied)
 			return '';
 		if (ch.in_force === false)
-			return E('p', { 'class': 'gpa-small gpc-pending', 'data-tv-choice': 'refused', 'data-reason': ch.reason || null }, [ _('The TV choice (%s) is not in force: %s').format(words(applied),
+			return E('p', { 'class': 'gpa-small gpc-pending', 'data-tv-choice': 'refused', 'data-reason': ch.reason || null }, [ _('The TV choice (%s) is not in force: %s').format(tvChoiceWords(applied),
 				notInForceWhy(ch) || _('the module could not put it in force.')) ]);
-		return E('p', { 'class': 'gpa-small', 'data-tv-choice': 'in-force' }, [ _('TV to the router: %s').format(words(applied)), ' ',
+		return E('p', { 'class': 'gpa-small', 'data-tv-choice': 'in-force' }, [ _('TV to the router: %s').format(tvChoiceWords(applied)), ' ',
 			E('span', { 'class': 'gpa-muted gpa-small' }, [ _('(local setting)') ]) ]);
 	},
 
@@ -2978,22 +3245,35 @@ return view.extend({
 		const ch = (Array.isArray(wt.groups) ? wt.groups : []).filter(function(c) { return c && c.tv === true; });
 		const nW = (num(wt.channels) != null) ? num(wt.channels) : ch.length;
 		const now = num(tv.updated_s);
-		const st = (ev.state === 'seen') ? [ 'ok', _('TV is reaching the router.') ]
+		const hasMcc = !this.platform || this.platform === 'falcon';
+		const mcOff = !!(msvc && msvc.delivered === 'no' && msvc.reason === 'owner_off');
+		const effMc = effectiveSvcRows(msvc);
+		const mapWords = effMc.length ? effMc.map(function(r) {
+			return fmtVidPcp(r.ov, null) + ' → ' + fmtVidPcp(r.rv, r.rp);
+		}).join(', ') : null;
+		const st = mcOff ? [ 'info', _('Multicast is disabled by local setting.') ]
+			: !hasMcc ? ((msvc && msvc.delivered === 'yes')
+				? [ 'ok', mapWords ? _('Multicast forwarding active (%s).').format(mapWords) : _('Multicast forwarding active.') ]
+				: [ 'info', _('Waiting for OLT multicast provisioning.') ])
+			: (ev.state === 'seen') ? [ 'ok', _('TV is reaching the router.') ]
 			: (nW > 0) ? [ 'warn', N_(nW, 'The router asked for a channel, but no TV is passing to it yet.', 'The router asked for %d channels, but no TV is passing to it yet.').format(nW) ]
 			: [ 'info', _('No channel is being watched. TV passes to the router once it asks for a channel.') ];
 		const col = { ok: 'var(--success-color-high,#2e7d32)', warn: 'var(--warn-color-high,#ef6c00)', info: 'currentColor' }[st[0]];
+		const igmpText = (num(tv.igmp_override) != null)
+			? _('IGMPv%d (local override)').format(num(tv.igmp_override))
+			: (p.protocol || 'IGMP');
 		/* how TV reaches the router (tagged / untagged) is the lane's to say, one fact one place: here the channel requests */
-		const kids = [ this.tvChoiceLine(), P(_('The router asks for channels with %s.').format(p.protocol || 'IGMP'), 'gpa-small') ];
-		/* watching now */
-		if (ch.length)
+		const kids = [ this.tvChoiceLine(), P(_('The router asks for channels with %s.').format(igmpText), 'gpa-small') ];
+		/* watching now (Falcon MCC) */
+		if (hasMcc && ch.length)
 			kids.push(E('ul', { 'class': 'gpc-tv-ch' }, ch.map(function(c) {
 				const src = Array.isArray(c.sources) && c.sources.length ? _('from %s').format(c.sources.join(', ') + ((num(c.sources_total) || 0) > c.sources.length ? ' …' : '')) : null;
 				const since = (now != null && num(c.since_s) != null) ? agoWords(now - num(c.since_s)) : null;
 				return E('li', {}, [ gpon.icon('tv', 16), E('strong', {}, [ String(c.group) ]),
 					src ? E('span', { 'class': 'gpa-muted' }, [ '· ', src ]) : '', since ? E('span', { 'class': 'gpa-muted' }, [ '· ', _('asked for %s').format(since) ]) : '' ]);
 			})));
-		/* the module's measurement, said so */
-		if (num(tr.rx_kbps) != null)
+		/* the module's measurement, said so (Falcon MCC only) */
+		if (hasMcc && num(tr.rx_kbps) != null)
 			kids.push(P(_('Measured by the module: %s of TV arrives on the fibre (all subscribers\' active channels). %d packets/s reach the router.')
 				.format(tvRate(tr.rx_kbps), num(tr.to_router_pps) || 0), 'gpa-muted gpa-small'));
 		/* expert: the operator's whole set-up */
@@ -3274,6 +3554,7 @@ return view.extend({
 		this.tv = data[7];
 		this.asked = data[8];
 		this.rescue = data[9];
+		this.platform = 'falcon';
 		this.uciOk = data[6] === true;   /* the delivery choices read and stage gpon.onu uvlan / tvlan */
 		this.key = JSON.stringify([ assistKey(data[0]), data[1], data[3], this.persona, tvKey(data[7]), askKey(data[8]), rescueKey(data[9]) ]);
 		this.open = {};
