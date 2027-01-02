@@ -19,6 +19,9 @@ check_root() {
 	for file in fw_printenv fw_setenv ubirmvol ubimkvol; do
 		test -x "$root/usr/sbin/$file"
 	done
+	for file in base.zh-cn.lmo firewall.zh-cn.lmo footstrap.zh-cn.lmo gpon.zh-cn.lmo; do
+		test -s "$root/usr/lib/lua/luci/i18n/$file"
+	done
 	for file in lib/preinit/79_saturn_overlay lib/upgrade/platform.sh sbin/saturn-slot; do
 		cmp "target/linux/cortina/base-files/$file" "$root/$file"
 	done
