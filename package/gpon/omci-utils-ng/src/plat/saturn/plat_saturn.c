@@ -345,7 +345,15 @@ int plat_omci_send(struct plat *p, const u8 *msg, u32 len)
 	return pon_hal_omci_send(p->omci_fd, p->is_pkt_sock, msg, len) == 0 ? PLAT_OK : PLAT_FAILED;
 }
 
-int  plat_frame_want(struct plat *p, u32 kinds, bool on) { (void)p; (void)kinds; (void)on; return PLAT_CANNOT; }
+int  plat_frame_want(struct plat *p, u32 kinds, bool on)
+{
+	(void)on;
+	/* Saturn forwards IGMP/MLD in the hardware/bridge data path rather than CPU-trapping joins;
+	 * report PLAT_OK on live hardware so plan_joins() does not falsely mark multicast chip_cannot. */
+	if (p && !p->using_kit && kinds == (1u << PLAT_FR_JOIN))
+		return PLAT_OK;
+	return PLAT_CANNOT;
+}
 int  plat_frame_pass(struct plat *p) { (void)p; return PLAT_CANNOT; }
 int  plat_sections_keep(struct plat *p, bool keep) { (void)p; (void)keep; return PLAT_CANNOT; }
 long plat_sections_read(struct plat *p, u8 *window, u32 cap) { (void)p; (void)window; (void)cap; return PLAT_CANNOT; }
