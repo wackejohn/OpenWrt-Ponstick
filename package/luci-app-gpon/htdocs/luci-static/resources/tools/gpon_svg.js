@@ -306,10 +306,28 @@ function vidKey(v) {
 	return (v == null) ? null : (v === 'untagged') ? 'u' : (v === 'any') ? 'any' : (+v === 0) ? 'p' : String(v);
 }
 
+function effectivePairs(svc) {
+	const isMc = !!(svc && (svc.mc || svc.role === 'multicast' || svc.role === 'broadcast'));
+	const raw = isMc ? (svc.ds || []) : ((Array.isArray(svc.ds) && svc.ds.length && Array.isArray(svc.us) && svc.us.length)
+		? [].concat(svc.us, svc.ds) : [].concat(svc.us || [], svc.ds || []));
+	if (isMc)
+		return raw;
+	/* drop shadowed identity pairs (V -> V) when an explicit non-identity pair (? -> V) exists */
+	const translatedOlt = {};
+	raw.forEach(function(r) {
+		const ok = vidKey(r && r.olt_vid), rk = vidKey(r && r.router_vid);
+		if (ok != null && rk != null && ok !== 'any' && ok !== rk)
+			translatedOlt[ok] = true;
+	});
+	return raw.filter(function(r) {
+		const ok = vidKey(r && r.olt_vid), rk = vidKey(r && r.router_vid);
+		return !(ok != null && rk != null && ok === rk && translatedOlt[ok]);
+	});
+}
+
 function sideVids(svc, key) {
 	const out = [];
-	const rows = (svc.mc || svc.role === 'multicast' || svc.role === 'broadcast') ? (svc.ds || []) : [].concat(svc.us || [], svc.ds || []);
-	rows.forEach(function(r) {
+	effectivePairs(svc).forEach(function(r) {
 		const k = vidKey(r ? r[key] : null);
 		if (k == null)
 			return;
@@ -361,11 +379,25 @@ function vlanOp(op) {
 function laneSentence(kind, r, o, op) {
 	const anyV = r.indexOf('any') >= 0 || o.indexOf('any') >= 0;
 	if (kind === 'tv') {
-		if (anyV)
+		if (o.indexOf('any') >= 0) {
+			if (r.length === 1 && r[0] === 'u')
+				return _('Multicast arrives from the OLT; the module removes the tag for the router.');
+			if (r.length === 1 && /^[0-9]+$/.test(r[0]))
+				return _('Multicast arrives from the OLT; the module sets VLAN %d for the router.').format(+r[0]);
 			return _('Multicast arrives from the OLT on any VLAN.');
-		if (o.length === 1 && o[0] !== 'u')
-			return (op === 'remove') ? _('Multicast arrives on VLAN %d; the module removes the tag for the router.').format(+o[0])
-				: _('Multicast arrives from the OLT on VLAN %d.').format(+o[0]);
+		}
+		if (o.length === 1 && r.length === 1 && r[0] !== 'any') {
+			if (op === 'remove' && o[0] !== 'u')
+				return _('Multicast arrives on VLAN %d; the module removes the tag for the router.').format(+o[0]);
+			if (op === 'add' && r[0] !== 'u')
+				return _('Multicast arrives untagged; the module adds VLAN %d for the router.').format(+r[0]);
+			if (op === 'translate' && /^[0-9]+$/.test(o[0]) && /^[0-9]+$/.test(r[0]))
+				return _('Multicast arrives on VLAN %d; the module changes it to VLAN %d for the router.').format(+o[0], +r[0]);
+			if (op === 'keep' && /^[0-9]+$/.test(o[0]))
+				return _('Multicast arrives on VLAN %d and passes unchanged.').format(+o[0]);
+		}
+		if (o.length && r.length)
+			return _('Multicast arrives on %s; the router receives %s.').format(sideText(o), sideText(r));
 		return _('Multicast arrives from the OLT.');
 	}
 	if (r.length === 1 && o.length === 1 && op === 'set')
@@ -663,9 +695,10 @@ function serviceLanes(map, o) {
 		const why0 = (svc.absent_uni || svc.delivered === 'no') ? reasonText(svc.reason, svc) : null;
 		/* a service this module never delivers by design (no phone port, no RF output, …) is neither working nor broken here */
 		const st0 = (svc.absent_uni || (why0 && why0.normal) || svc.role === 'broadcast') ? null : (LANE_STATUS[svc.delivered] || null);
-		/* a TV lane is 'ok' only on counted frames; set up without them it is information ('info'), and a warning when
-		 * TV arrives and channels are held for the router, yet none passes */
-		const tv = (kind === 'tv' && st0 === 'ok') ? tvTraffic(svc) : null;
+		/* a TV lane is 'ok' on Falcon only when MCC counts frames; on platforms without Falcon MCC counters
+		 * (PRX300 / Saturn) structural delivery + configured forwarding is 'ok'. */
+		const hasMcc = !o.platform || o.platform === 'falcon';
+		const tv = (kind === 'tv' && st0 === 'ok' && hasMcc) ? tvTraffic(svc) : null;
 		const st1 = !tv ? st0 : (tv === 'seen') ? 'ok' : (tv === 'blocked') ? 'warn' : 'info';
 		const held = !(o.flaps && st1 === 'ok');
 		const st = held ? st1 : 'info';

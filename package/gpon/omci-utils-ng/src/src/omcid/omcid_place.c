@@ -3285,7 +3285,7 @@ static void svc_vids_unicast(struct omcid_pl_svc *s, const struct pl_port *p)
 			if (e && f.f_i_prio < 8 && rv >= 0)
 				e->rpcp = (s8)f.f_i_prio;   /* the row keys on the router's priority */
 		}
-		svc_vid(s->ds, &s->nds, rv, ov, -1);
+		svc_vid(s->ds, &s->nds, rv, ov, f.f_i_prio < 8 && rv >= 0 ? (s8)f.f_i_prio : -1);
 	}
 }
 
@@ -3320,7 +3320,7 @@ static u32 svc_vids_broadcast(struct omcid_pl_svc *s, const struct pl_port *p)
 			continue;
 		cand++;
 		if (port_takes(p->me, (u16)ov) && port_takes(M.lan_me, (u16)ov))
-			svc_vid(s->ds, &s->nds, rv, ov, -1);
+			svc_vid(s->ds, &s->nds, rv, ov, f.f_i_prio < 8 && rv >= 0 ? (s8)f.f_i_prio : -1);
 	}
 	return cand;
 }
@@ -3459,7 +3459,7 @@ static u8 svc_vids_78(struct omcid_pl_svc *s, const struct pl_port *p, const str
 			rv = omcid_vid_map_wrapped(&in->tr[i]) ? OMCID_PL_VID_UNTAGGED : (s32)in->tr[i].from_vid;
 			if (us_too)
 				svc_vid(s->us, &s->nus, rv, ov, in->tr[i].to_pcp < 8 ? in->tr[i].to_pcp : -1);
-			svc_vid(s->ds, &s->nds, rv, ov, -1);
+			svc_vid(s->ds, &s->nds, rv, ov, in->tr[i].from_pcp >= 0 && in->tr[i].from_pcp < 8 && rv >= 0 ? in->tr[i].from_pcp : -1);
 			s->rules |= 1u << 6;
 		}
 	}
@@ -4354,9 +4354,20 @@ static void mc_describe(struct omcid_pl_svc *s, const struct pl_port *p)
 	if (!sub && p && M.has_lan && p->bridge == M.lan_bridge)
 		tv_lane_plain(s);
 	else
-		for (u8 i = 0; i < s->nds; i++)
-			s->ds[i].router_vid = !prof || g->zte ? OMCID_PL_VID_NULL :
-					      g->ds_ctrl == 0 ? s->ds[i].olt_vid : mc_ds_router(g->ds_ctrl, g->ds_tci, s->ds[i].olt_vid);
+		for (u8 i = 0; i < s->nds; i++) {
+			if (!prof || g->zte) {
+				s->ds[i].router_vid = OMCID_PL_VID_NULL;
+			} else if (g->ds_ctrl == 0) {
+				s32 v = s->ds[i].olt_vid;
+				s32 o = (p && M.has_lan && p->bridge == M.lan_bridge && v != OMCID_PL_VID_ANY) ?
+					p_walk1(1, v, 0, 1) : PL_OUT_UNKNOWN;
+				s->ds[i].router_vid = o == PL_OUT_UNKNOWN ? v : tv_form(o);
+			} else {
+				s->ds[i].router_vid = mc_ds_router(g->ds_ctrl, g->ds_tci, s->ds[i].olt_vid);
+				if (g->ds_ctrl == 2 || g->ds_ctrl == 3 || g->ds_ctrl == 5 || g->ds_ctrl == 6)
+					s->ds[i].pcp = (s8)((g->ds_tci >> 13) & 7u);
+			}
+		}
 	if (prof)
 		svc_vid(s->us, &s->nus, OMCID_PL_VID_ANY,
 			g->us_ctrl == 0 ? OMCID_PL_VID_ANY : g->us_ctrl <= 3 ? (s32)(g->us_tci & 0x0fffu) : OMCID_PL_VID_NULL,
@@ -4365,8 +4376,24 @@ static void mc_describe(struct omcid_pl_svc *s, const struct pl_port *p)
 	if (g_map.tv_placed && (sub ? sub->instance == g_map.tv_sub && !g_map.tv_nosub : g_map.tv_nosub) && p && M.has_lan &&
 	    p->bridge == M.lan_bridge) {
 		s32 rv = g_map.intent.mc_untag ? OMCID_PL_VID_UNTAGGED : (s32)g_map.intent.mc_vid;
-		for (u8 i = 0; i < s->nds; i++)
+		s8 rpcp = (!g_map.intent.mc_untag && g_map.intent.mc_pcp >= 0 && g_map.intent.mc_pcp <= 7) ? g_map.intent.mc_pcp : -1;
+		if (g_map.intent.mc_olt_vid > 0u) {
+			bool have_olt = false;
+			if (s->nds == 1 && s->ds[0].olt_vid == OMCID_PL_VID_ANY) {
+				s->ds[0].olt_vid = (s32)g_map.intent.mc_olt_vid;
+				have_olt = true;
+			}
+			for (u8 i = 0; i < s->nds && !have_olt; i++)
+				if (s->ds[i].olt_vid == (s32)g_map.intent.mc_olt_vid)
+					have_olt = true;
+			if (!have_olt)
+				svc_vid(s->ds, &s->nds, rv, (s32)g_map.intent.mc_olt_vid, rpcp);
+		}
+		for (u8 i = 0; i < s->nds; i++) {
 			s->ds[i].router_vid = mc_ds_router(g_map.tv_ds_ctrl, g_map.tv_ds_tci, s->ds[i].olt_vid);
+			if (rpcp >= 0)
+				s->ds[i].pcp = rpcp;
+		}
 		s->nus = 0;
 		svc_vid(s->us, &s->nus, rv, g_map.tv_join,
 			(g_map.tv_us_ctrl == 1 || g_map.tv_us_ctrl == 2) ? (s8)(g_map.tv_us_tci >> 13) : -1);
@@ -4972,6 +4999,79 @@ static void bcast_walk(const struct omcid_pl_svc *s, s32 *form, const char **wor
 	}
 }
 
+/* drop shadowed identity rows (router_vid == olt_vid) when an explicit translation
+ * row (router_vid != olt_vid) exists for the same olt_vid on the same service; also
+ * include active N:1 shared-VLAN translation pairs so service_map matches hardware */
+static void svc_clean_effective_vids(struct omcid_pl_svc *s, const struct omcid_intent *in)
+{
+	if (!s || s->mc || !in)
+		return;
+	bool nto1 = (in->nto1_vlan == 1u);
+	if (in->nto1_vlan == 2u) {
+		for (u32 t1 = 0; t1 < in->n_tr && !nto1; t1++) {
+			if (in->tr[t1].to_pcp == 15 || omcid_vid_map_off(&in->tr[t1]) ||
+			    omcid_vid_map_stacked(&in->tr[t1]) || omcid_vid_map_nested(&in->tr[t1]) ||
+			    omcid_vid_map_wrapped(&in->tr[t1]))
+				continue;
+			for (u32 t2 = t1 + 1u; t2 < in->n_tr; t2++) {
+				if (in->tr[t2].to_pcp != 15 && !omcid_vid_map_off(&in->tr[t2]) &&
+				    !omcid_vid_map_stacked(&in->tr[t2]) && !omcid_vid_map_nested(&in->tr[t2]) &&
+				    !omcid_vid_map_wrapped(&in->tr[t2]) &&
+				    in->tr[t1].to_vid == in->tr[t2].to_vid &&
+				    in->tr[t1].from_vid != in->tr[t2].from_vid) {
+					nto1 = true;
+					break;
+				}
+			}
+		}
+	}
+	if (nto1) {
+		for (u32 t = 0; t < in->n_tr; t++) {
+			const struct omcid_vid_map *tm = &in->tr[t];
+			bool has_olt = false;
+			if (tm->to_pcp == 15 || omcid_vid_map_off(tm) || omcid_vid_map_stacked(tm) ||
+			    omcid_vid_map_nested(tm) || omcid_vid_map_wrapped(tm) ||
+			    tm->from_vid < 1u || tm->to_vid < 1u)
+				continue;
+			for (u8 j = 0; j < s->nus && !has_olt; j++)
+				if (s->us[j].olt_vid == (s32)tm->to_vid)
+					has_olt = true;
+			for (u8 j = 0; j < s->nds && !has_olt; j++)
+				if (s->ds[j].olt_vid == (s32)tm->to_vid)
+					has_olt = true;
+			if (!has_olt)
+				continue;
+			struct omcid_pl_vid *ue = svc_vid_ety(s->us, &s->nus, (s32)tm->from_vid, (s32)tm->to_vid,
+							      (tm->to_pcp >= 0 && tm->to_pcp <= 7) ? tm->to_pcp : -1, 0);
+			if (ue && tm->from_pcp >= 0 && tm->from_pcp <= 7)
+				ue->rpcp = tm->from_pcp;
+			svc_vid(s->ds, &s->nds, (s32)tm->from_vid, (s32)tm->to_vid,
+				(tm->from_pcp >= 0 && tm->from_pcp <= 7) ? tm->from_pcp : -1);
+		}
+	}
+	/* remove shadowed identity rows (V -> V) when a non-identity row (? -> V) exists */
+	for (int dir = 0; dir < 2; dir++) {
+		struct omcid_pl_vid *a = dir == 0 ? s->us : s->ds;
+		u8 *pn = dir == 0 ? &s->nus : &s->nds;
+		u8 n = *pn, k = 0;
+		for (u8 i = 0; i < n; i++) {
+			bool shadowed = false;
+			if (a[i].olt_vid >= 0 && a[i].router_vid == a[i].olt_vid) {
+				for (u8 j = 0; j < n; j++) {
+					if (j != i && a[j].olt_vid == a[i].olt_vid &&
+					    a[j].router_vid != a[j].olt_vid) {
+						shadowed = true;
+						break;
+					}
+				}
+			}
+			if (!shadowed)
+				a[k++] = a[i];
+		}
+		*pn = k;
+	}
+}
+
 static void svc_delivery(struct omcid_pl_svc *s, bool yes, const struct omcid_intent *in)
 {
 	s32 own = OMCID_PL_VID_NULL;
@@ -5071,17 +5171,34 @@ static void svc_delivery(struct omcid_pl_svc *s, bool yes, const struct omcid_in
 			if (s->r_vid != rx)
 				s->r_pcp = -1;
 			s->r_vid = rx;
+			if (mine && s->r_pcp < 0 && orp >= 0 && orp <= 7)
+				s->r_pcp = orp;
 			s->d_choice = rx == PL_OUT_UNTAGGED ? "untagged" : rx == s->d_olt_vid ? "tagged" : "vlan";
 			s->d_by = mine && form_is(rx, own, 1) ? "owner" : "engine";
-			if (mine) {   /* the downstream pairs of V: the owner's form alone (the program dropped the others) */
+			if (mine) {   /* keep the owner's active form(s) for V and drop shadowed defaults */
 				u8 k = 0;
 				for (u8 j = 0; j < s->nds; j++)
 					if (s->ds[j].olt_vid != s->d_olt_vid || s->ds[j].router_vid == own)
 						s->ds[k++] = s->ds[j];
 				s->nds = k;
+				k = 0;
+				for (u8 j = 0; j < s->nus; j++)
+					if (s->us[j].olt_vid != s->d_olt_vid || s->us[j].router_vid == own)
+						s->us[k++] = s->us[j];
+				s->nus = k;
 			}
+			svc_clean_effective_vids(s, in);
 			return;
 		}
+	}
+	if (yes && !s->mc && !strcmp(s->role, "unicast"))
+		svc_clean_effective_vids(s, in);
+	if (yes && s->mc && g_map.tv_placed && !g_map.tv_off && (s->rules & (1u << 6))) {
+		s->d_by = "owner";
+		s->r_vid = g_map.intent.mc_untag ? OMCID_PL_VID_UNTAGGED : (s32)g_map.intent.mc_vid;
+		s->r_pcp = (!g_map.intent.mc_untag && g_map.intent.mc_pcp >= 0 && g_map.intent.mc_pcp <= 7) ? g_map.intent.mc_pcp : -1;
+		s->d_choice = g_map.intent.mc_untag ? "untagged" : "vlan";
+		return;
 	}
 	if (!strcmp(s->delivered, "unknown")) {
 		s->d_choice = NULL;

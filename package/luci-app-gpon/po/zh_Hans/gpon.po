@@ -32084,3 +32084,111 @@ msgstr "写入/执行"
 #, python-format
 msgid "… and %d more."
 msgstr ""
+
+msgid "VLAN %d@%d"
+msgstr "VLAN %d@%d"
+
+msgid "priority-tagged (@%d)"
+msgstr "优先级标签 (@%d)"
+
+msgid "VLAN %d → %s"
+msgstr "VLAN %d → %s"
+
+msgid " · Multicast: %s"
+msgstr " · 组播：%s"
+
+msgid "OLT VLAN"
+msgstr "OLT 侧 VLAN"
+
+msgid "Action"
+msgstr "处理动作"
+
+msgid "Status"
+msgstr "状态"
+
+msgid "Active · OLT"
+msgstr "已生效 · OLT"
+
+msgid "Active · Local"
+msgstr "已生效 · 本地"
+
+msgid "Disabled · Local"
+msgstr "已禁用 · 本地"
+
+msgid "Not delivered"
+msgstr "未下发"
+
+msgid "Pending"
+msgstr "待应用"
+
+msgid "Not in force"
+msgstr "未生效"
+
+msgid "QinQ −outer"
+msgstr "QinQ 去外层"
+
+msgid "QinQ +outer"
+msgstr "QinQ 加外层"
+
+msgid "QinQ +2 tags"
+msgstr "QinQ 加双层"
+
+msgid "Multicast VLAN %s"
+msgstr "组播 VLAN %s"
+
+msgid "Priority (PCP)"
+msgstr "优先级 (PCP)"
+
+msgid "OLT Source VLAN"
+msgstr "OLT 源组播 VLAN"
+
+msgid "Specific VLAN / Translation"
+msgstr "指定 VLAN / 组播转换"
+
+msgid "Translate downstream multicast to the router VLAN (optionally with priority @PCP and ISP source multicast VLAN, e.g. 50:45 or 43@5:40)."
+msgstr "将下行组播转换为路由器侧 VLAN（可选填优先级 @PCP 和运营商源组播 VLAN，如 50:45 或 43@5:40）。"
+
+msgid "Enter a VLAN from 0 to 4094."
+msgstr "请输入 0 到 4094 之间的 VLAN。"
+
+msgid "Enter an OLT source VLAN from 1 to 4094 (or leave empty)."
+msgstr "请输入 1 到 4094 之间的 OLT 源组播 VLAN（或留空）。"
+
+msgid "Multicast is disabled by local setting."
+msgstr "组播已被本地设置禁用。"
+
+msgid "Multicast forwarding active (%s)."
+msgstr "组播转发已生效（%s）。"
+
+msgid "Multicast forwarding active."
+msgstr "组播转发已生效。"
+
+msgid "Waiting for OLT multicast provisioning."
+msgstr "等待 OLT 下发组播配置。"
+
+msgid "IGMPv%d (local override)"
+msgstr "IGMPv%d（本地强制）"
+
+msgid "Active (%s)."
+msgstr "已生效（%s）。"
+
+msgid "Multicast arrives from the OLT; the module sets VLAN %d for the router."
+msgstr "组播从 OLT 到达；模块将其设为 VLAN %d 后发往路由器。"
+
+msgid "Multicast arrives from the OLT; the module removes the tag for the router."
+msgstr "组播从 OLT 到达；模块去除标签后发往路由器。"
+
+msgid "Multicast arrives untagged; the module adds VLAN %d for the router."
+msgstr "组播无标签到达；模块添加 VLAN %d 后发往路由器。"
+
+msgid "Multicast arrives on VLAN %d; the module changes it to VLAN %d for the router."
+msgstr "组播经 VLAN %d 到达；模块将其转换为 VLAN %d 发往路由器。"
+
+msgid "Multicast arrives on VLAN %d and passes unchanged."
+msgstr "组播经 VLAN %d 到达并原样透传。"
+
+msgid "Multicast arrives on %s; the router receives %s."
+msgstr "组播经 %s 到达；路由器侧接收 %s。"
+
+msgid "Auto"
+msgstr "自动"
