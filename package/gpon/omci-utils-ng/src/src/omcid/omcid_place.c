@@ -4024,11 +4024,19 @@ static void place_tv(const struct omcid_intent *in)
 		tv_why(g_map.tv_can.reason, "not in force: %s", g_map.tv_can.why);
 		return;
 	}
-	if (e.nosub) {   /* the multicast egress set alone (strip, or replace the VID), realised by tv_realise */
+	if (e.nosub) {   /* the multicast egress set alone (strip, or replace VID / PCP), realised by tv_realise */
 		g_map.tv_want = true;
 		g_map.tv_sub = M.lan_me;
-		g_map.tv_ds_ctrl = in->mc_untag ? 1u : 4u;
-		g_map.tv_ds_tci = in->mc_untag ? 0u : in->mc_vid;
+		if (in->mc_untag) {
+			g_map.tv_ds_ctrl = 1u;
+			g_map.tv_ds_tci = 0u;
+		} else if (in->mc_pcp >= 0 && in->mc_pcp <= 7) {
+			g_map.tv_ds_ctrl = 3u;
+			g_map.tv_ds_tci = (u16)(((u32)in->mc_pcp << 13) | (in->mc_vid & 0x0fffu));
+		} else {
+			g_map.tv_ds_ctrl = 4u;
+			g_map.tv_ds_tci = in->mc_vid;
+		}
 		return;
 	}
 	J = e.J;
@@ -4378,21 +4386,17 @@ static void mc_describe(struct omcid_pl_svc *s, const struct pl_port *p)
 		s32 rv = g_map.intent.mc_untag ? OMCID_PL_VID_UNTAGGED : (s32)g_map.intent.mc_vid;
 		s8 rpcp = (!g_map.intent.mc_untag && g_map.intent.mc_pcp >= 0 && g_map.intent.mc_pcp <= 7) ? g_map.intent.mc_pcp : -1;
 		if (g_map.intent.mc_olt_vid > 0u) {
-			bool have_olt = false;
-			if (s->nds == 1 && s->ds[0].olt_vid == OMCID_PL_VID_ANY) {
-				s->ds[0].olt_vid = (s32)g_map.intent.mc_olt_vid;
-				have_olt = true;
+			/* owner explicitly named the OLT source multicast VLAN (A[@P]:M): emit that single
+			 * mapping instead of leaving unrelated unicast VLANs from tv_lane_plain() in ds[] */
+			s->nds = 0;
+			svc_vid(s->ds, &s->nds, mc_ds_router(g_map.tv_ds_ctrl, g_map.tv_ds_tci, (s32)g_map.intent.mc_olt_vid),
+				(s32)g_map.intent.mc_olt_vid, rpcp);
+		} else {
+			for (u8 i = 0; i < s->nds; i++) {
+				s->ds[i].router_vid = mc_ds_router(g_map.tv_ds_ctrl, g_map.tv_ds_tci, s->ds[i].olt_vid);
+				if (rpcp >= 0)
+					s->ds[i].pcp = rpcp;
 			}
-			for (u8 i = 0; i < s->nds && !have_olt; i++)
-				if (s->ds[i].olt_vid == (s32)g_map.intent.mc_olt_vid)
-					have_olt = true;
-			if (!have_olt)
-				svc_vid(s->ds, &s->nds, rv, (s32)g_map.intent.mc_olt_vid, rpcp);
-		}
-		for (u8 i = 0; i < s->nds; i++) {
-			s->ds[i].router_vid = mc_ds_router(g_map.tv_ds_ctrl, g_map.tv_ds_tci, s->ds[i].olt_vid);
-			if (rpcp >= 0)
-				s->ds[i].pcp = rpcp;
 		}
 		s->nus = 0;
 		svc_vid(s->us, &s->nus, rv, g_map.tv_join,
