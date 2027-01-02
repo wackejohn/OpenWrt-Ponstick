@@ -5652,7 +5652,14 @@ static void svc_columns(const struct omcid_intent *in)
 				s->reason = "no_gem_port";
 			else if (s->mc)
 				s->reason = "olt_incomplete";
-			else if (!strcmp(s->delivered, "unknown"))
+			else if (in->mgmt_vid && g_map.mgmt_placed && p && !strcmp(s->purpose, "management") && !s->nus) {
+				/* the OLT carries the module's own management VLAN (mgmt_vlan) on this bridge port and the module's
+				 * LOCAL IP host ends it: no ext-VLAN row at the router point names it, so it does not reach the
+				 * router. That is the normal shape, not an unknown — say so, and the Connection page draws a cut
+				 * lane ("ends at the module") instead of three question marks. */
+				s->delivered = "no";
+				s->reason = "mgmt_vlan";
+			} else if (!strcmp(s->delivered, "unknown"))
 				s->reason = "unknown";
 			else if (s->plan.nolt && (g_map.untag_placed || g_map.tr_placed))
 				s->reason = "owner_setting";
